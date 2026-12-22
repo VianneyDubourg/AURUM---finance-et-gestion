@@ -77,6 +77,12 @@
     }
     return d;
   }
+  // Écart depuis « de », en ne comparant que des jours où tous les comptes sont connus. null s'il n'y a rien à comparer.
+  function evolution(comptes, idx, table, de, a, devise) {
+    const manque = x => total(comptes, idx, table, x, devise).manque.filter(i => (idx[i] || []).length), deb = debutComparable(comptes, idx);
+    let d = deb && deb > de ? deb : de; const m = manque(d); if (m.length) d = m.map(i => idx[i][0].date).sort().pop(); if (d >= a) return null;
+    const x = total(comptes, idx, table, d, devise).total, y = total(comptes, idx, table, a, devise).total; return { v: y - x, p: x > 0 ? (y - x) / x * 100 : null, d };
+  }
   function serie(comptes, idx, table, de, a, devise) {
     const n0 = num(de), n1 = num(a), pas = Math.max(1, Math.ceil((n1 - n0) / 500)), out = [];
     for (let n = n0; n <= n1; n += pas) out.push({ d: iso(n), v: total(comptes, idx, table, iso(n), devise).total });
@@ -231,6 +237,6 @@
   const PALIERS = [100, 500, 1000, 2500, 5000, 10000, 25000, 50000, 100000, 250000, 500000, 1e6, 2e6, 5e6, 1e7, 1.5e7, 2e7, 5e7, 1e8, 1e9];
   const palier = v => PALIERS.find(p => p > v + 0.005) || null;
 
-  const C = { num, iso, plus, finMois, moisPlus, datePlusMois, aujourdhui, arr, change, convertir, soldeAu, indexerSoldes, total, debutComparable, debutConnu, serie, interetAnnuel, projeter, valeurAu, quand, paques, feries, ouvre, dernierOuvre, ouvreAvant, moisWestpac, bonusWestpac, dansProjet, bilanProjet, financement, slug, idOperation, palier };
+  const C = { num, iso, plus, finMois, moisPlus, datePlusMois, aujourdhui, arr, change, convertir, soldeAu, indexerSoldes, total, debutComparable, debutConnu, evolution, serie, interetAnnuel, projeter, valeurAu, quand, paques, feries, ouvre, dernierOuvre, ouvreAvant, moisWestpac, bonusWestpac, dansProjet, bilanProjet, financement, slug, idOperation, palier };
   if (typeof module !== 'undefined' && module.exports) module.exports = C; else racine.Calcul = C;
 })(typeof self !== 'undefined' ? self : this);

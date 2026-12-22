@@ -9,3 +9,9 @@ Plateforme privée de gestion de patrimoine, publiée comme artifact Claude priv
 - `app/mode-emploi.json` : mode d'emploi pour Claude, copié dans la base sous `guide/claude`. Il n'est pas publié avec la page.
 
 Tests : `node --test tests/*.test.js`
+
+
+## Règles
+
+- Toute fonction ajoutée, changée ou retirée est décrite dans `app/documentation.js` dans la même version, avec une ligne dans « Nouveautés ».
+- `outils/rapport.js` prépare le mail du dimanche, avec le même moteur que la page.

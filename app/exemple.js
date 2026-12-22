@@ -2,7 +2,7 @@
 (function () {
   const C = self.Calcul;
   // Cours réels du 22 décembre 2026, utilisés seulement si la base ne répond pas.
-  const SECOURS = { '2026-12-22': { AUD: 0.60677534, USD: 0.93584341, GBP: 1.1942734, THB: 0.027423022, XAU: 3374.5162 } };
+  const SECOURS = { '2026-12-22': { AUD: 0.60677534, USD: 0.93584341, GBP: 1.1942734, THB: 0.027423022 } };
   const LIFE = { modele: 'westpac-life', base: 0.1, bonus: 5.4, extra: 0.7, plafondExtra: 150000, achatsRequis: 20, verifie: '2026-11-13' };
   function exemple(cas, taux, auj) {
     let g = 77; const r = () => (g = (g * 16807) % 2147483647) / 2147483647, S = { comptes: {}, soldes: {}, operations: {}, projets: {}, previsions: {}, suivi: {}, journal: {}, reglages: {} };
@@ -37,5 +37,5 @@
     [['billet', 'Billet d’avion', 620, 'EUR', 'transport'], ['scooter', 'Scooter d’occasion', 32000, 'THB', 'transport'], ['sac', 'Sac à dos', 140, 'EUR', 'equipement'], ['nuits', 'Nuits, 30 jours', 15000, 'THB', 'surplace'], ['repas', 'Repas, 30 jours', 12000, 'THB', 'surplace']].forEach(([i, l, m, v, c], k) => S.previsions['thailande-scooter_' + i] = { projet: 'thailande-scooter', libelle: l, montant: m, devise: v, categorie: c, payee: false, ordre: k });
     return S;
   }
-  self.Exemple = { exemple, SECOURS };
+  self.Exemple = { exemple, SECOURS, LIFE };
 })();

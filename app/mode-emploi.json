@@ -1,6 +1,6 @@
 {
  "titre": "Aurum : mode d'emploi pour Claude",
- "version": 2,
+ "version": 3,
  "a_quoi_ca_sert": "Aurum suit le patrimoine et les projets d'une seule personne. Elle parle à Claude, Claude remplit cette base, la page se met à jour toute seule. Ne republie jamais la page pour changer un chiffre : écris dans la base.",
  "regles": [
   "N'invente jamais un chiffre. Il manque une information indispensable : pose UNE question courte, puis agis.",
@@ -101,11 +101,11 @@
     "jours": {
      "2026-12-22": {
       "AUD": 0.60677534,
-      "XAU": 3374.5162
+      "THB": 0.027423022
      }
     }
    },
-   "note": "XAU : une once d'or. Mets toutes les devises utilisées par les comptes et les projets (THB pour la Thaïlande). Ajoute un jour avec op merge, pour ne pas écraser les autres. La page le fait seule quand elle peut ; sinon cherche le taux du jour et donne la source."
+   "note": "Mets toutes les devises utilisées par les comptes et les projets (THB pour la Thaïlande). Ajoute un jour avec op merge, pour ne pas écraser les autres. La page le fait seule quand elle peut ; sinon cherche le taux du jour et donne la source."
   },
   "journal/{AAAA-MM-JJTHH-MM-SS}_{4 lettres}": {
    "exemple": {
@@ -137,7 +137,8 @@
   "Crée un projet": "projets/{id} avec type idee, categories, puis un document previsions par dépense, puis journal. Prix estimés par toi : dis-le et mets « note » : « estimation ». epargne et versementMensuel : seulement si la personne les donne.",
   "Combien j'ai dépensé en Australie ce mois-ci ?": "db_query operations où date >= premier du mois et date <= aujourd'hui, limit 1000. Garde depense moins remboursement, rattachées au projet par projet ou par regles. Convertis chaque ligne au taux de son jour (dernier taux connu avant elle, sinon le premier connu après). Réponds en EUR et en AUD. S'il y a des retraits, ajoute : « plus X retirés en espèces, dont Y détaillés ».",
   "Relevé CSV ou PDF": "1) Demande de quel compte il s'agit si ce n'est pas évident. 2) Transforme chaque ligne en opération. 3) Compare à ce qui existe : même id = déjà là ; même compte et même montant à 3 jours près = doublon probable, à montrer. 4) Repère les virements entre comptes. Pour chaque ligne qui y ressemble, cherche aussi les virements où vers = ce compte, à 3 jours près : l'autre relevé l'a peut-être déjà apporté (entre deux devises, compare la date, pas le montant). 5) AVANT d'écrire, montre : nombre de lignes, total des dépenses et des entrées, doublons, lignes douteuses. 6) Après accord, écris par paquets de 45 opérations maximum, un journal par paquet, un appel à la fois en attendant 2 secondes. Un seul solde à la fin, pas un par ligne. 7) Écris le solde de fin de relevé, à la date de fin, et vérifie : solde de début + entrées - sorties = solde de fin. Sinon, dis l'écart.",
-  "Annule": "1) db_query journal, orderBy quand desc, limit 20. Prends la plus récente qui n'est ni annulée ni une annulation (resume qui commence par « Annulé : »). 2) Si c'est un paquet d'un relevé (« 2/2 »), annule tous les paquets du même relevé, du dernier au premier. 3) Lis chaque document cité dans modifs : s'il ne vaut plus apres, dis-le et demande avant de continuer. 4) Dans le même appel : remets avant (supprime si null), passe annule à true sur l'entrée, et ajoute une entrée « Annulé : … » avec avant et apres inversés. « Rétablis » : là seulement, annule la dernière entrée « Annulé : »."
+  "Annule": "1) db_query journal, orderBy quand desc, limit 20. Prends la plus récente qui n'est ni annulée ni une annulation (resume qui commence par « Annulé : »). 2) Si c'est un paquet d'un relevé (« 2/2 »), annule tous les paquets du même relevé, du dernier au premier. 3) Lis chaque document cité dans modifs : s'il ne vaut plus apres, dis-le et demande avant de continuer. 4) Dans le même appel : remets avant (supprime si null), passe annule à true sur l'entrée, et ajoute une entrée « Annulé : … » avec avant et apres inversés. « Rétablis » : là seulement, annule la dernière entrée « Annulé : ».",
+  "Comment marche… ?": "La page a un onglet Documentation (#doc) qui explique chaque fonction et chaque calcul. Réponds court et renvoie vers lui."
  },
  "westpac_life": "Bonus (5,40 %) : au moins un dépôt dans le mois, solde du dernier jour ouvré plus haut que celui du dernier jour ouvré du mois d'avant, jamais sous 0. Vérifié à 23 h 59, heure de Sydney. Les intérêts ne comptent pas comme un dépôt. Extra Spend&Save (0,70 %, 18-40 ans, premiers 150 000 $) : 20 achats avec la carte Westpac Choice, débités au plus tard à 23 h 59 l'avant-dernier jour ouvré. Sans hausse du solde, seul le taux de base de 0,10 % est sûr. Source : westpac.com.au, taux du 13 novembre 2026."
 }

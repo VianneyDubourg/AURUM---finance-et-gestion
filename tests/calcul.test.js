@@ -76,3 +76,17 @@ t('chiffres d’exemple : totaux exacts et aucune ligne rejetée', () => {
     a.deepEqual(S.refus, []); pres(C.total(S.listeComptes, S.idx, self.Exemple.SECOURS, jour, 'EUR').total, v, .011);
   }
 });
+t('mail du dimanche', () => {
+  const { rapport } = require('../outils/rapport.js'); a.equal(rapport({}, '2026-12-27').envoyer, false);
+  const b = { comptes: { f: { nom: 'France', classe: 'liquidites', devise: 'EUR' }, w: { nom: 'Choice <b>', classe: 'liquidites', devise: 'AUD' } }, taux: { t: { jours: { '2026-12-01': { AUD: .6 }, '2026-12-27': { AUD: .7 } } } },
+    soldes: { a: { compte: 'f', date: '2026-12-01', solde: 100 }, b: { compte: 'f', date: '2026-12-26', solde: 90 }, c: { compte: 'w', date: '2026-12-01', solde: 1000 } }, operations: { o: { compte: 'f', date: '2026-12-26', montant: 10, devise: 'EUR', type: 'depense', libelle: 'x' }, v: { compte: 'f', vers: 'w', date: '2026-12-26', montant: 50, devise: 'EUR', type: 'virement', libelle: 'v' } } };
+  const r = rapport(b, '2026-12-27'); pres(r.faits.totalEUR, 790); pres(r.faits.semaine.v, 90); pres(r.faits.effetChange, 100); pres(r.faits.depensesSemaine, 10); a.ok(!r.html.includes('<b>,') && !r.html.includes('Choice <b>'));
+  for (const c of ['p', 'm', 'g']) a.ok(!/NaN|undefined|null|Infinity/.test(rapport({ ...self.Exemple.exemple(c, self.Exemple.SECOURS, '2026-12-22'), taux: { x: { jours: self.Exemple.SECOURS } } }, '2026-12-22', true).html));
+});
+t('documentation : chaque découverte, type et page y est', () => {
+  global.self.Ville = undefined; require('../app/ville.js'); require('../app/documentation.js');
+  const x = { esc: s => s, pct: v => v + ' %', eur: v => v + ' €', date: s => s, taux: self.Exemple.LIFE, aud: null, decouvertes: self.Ville.DECOUVERTES };
+  const ouvert = self.Documentation.sections({ ...x, total: 1e9 }).map(s => s.html).join(''), debut = self.Documentation.sections({ ...x, total: 10 }).map(s => s.html).join(''), ferme = self.Documentation.sections({ ...x, total: null }).map(s => s.html).join('');
+  for (const d of self.Ville.DECOUVERTES) { a.ok(ouvert.includes(d.nom)); a.ok(!debut.includes(d.nom), 'dévoilé trop tôt : ' + d.nom); a.ok(!ferme.includes(d.nom)); }
+  a.ok(!/undefined|NaN/.test(ouvert + debut + ferme));
+});
