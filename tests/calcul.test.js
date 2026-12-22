@@ -59,3 +59,20 @@ t('projets : règles, virements exclus, remboursements, prévu payé non recompt
 t('identifiants stables et sans doublon', () => {
   const o = { date: '2026-12-01', compte: 'choice', montant: 12.35, libelle: 'Café “Élan” & Co' }, i = C.idOperation(o); a.equal(i, '2026-12-01_choice_1235_cafe-elan-co'); a.equal(C.idOperation(o, x => x === i), i + '-2'); a.match(i, /^[\w.~:@+-]+$/);
 });
+t('compte ancien suivi depuis peu : son solde n’est pas un gain', () => {
+  const vieux = { id: 'v', ouvert: '2015-03-01' }, neuf = { id: 'n', ouvert: '2026-12-10' }, idx = { v: [{ date: '2026-12-10', solde: 5 }], n: [{ date: '2026-12-10', solde: 5 }] };
+  a.equal(C.debutComparable([vieux], idx), '2026-12-10'); a.equal(C.debutConnu(vieux, idx.v), '2026-12-10');
+  a.equal(C.debutComparable([neuf], idx), null);
+});
+t('bonus : un vieux solde de référence se voit', () => {
+  const compte = { id: 'l', taux: LIFE }, f = releves => C.bonusWestpac({ compte, releves, operations: [], suivi: { depot: true }, date: '2026-12-22' }), fin = { date: '2026-12-15', solde: 2000 };
+  let b = f([{ date: '2026-08-10', solde: 1000 }, fin]); a.equal(b.refSure, false); a.equal(b.jourRef, '2026-11-30');
+  b = f([{ date: '2026-11-30', solde: 1000 }, fin]); a.equal(b.refSure, true); a.equal(b.bonus, true);
+});
+t('chiffres d’exemple : totaux exacts et aucune ligne rejetée', () => {
+  global.self = { Calcul: C }; require('../app/exemple.js'); require('../app/donnees.js');
+  for (const [cas, v] of [['p', 10], ['m', 500000], ['g', 14e6]]) for (const jour of ['2026-12-22', '2027-01-01', '2027-03-31']) {
+    const S = self.Donnees.lire({ ...self.Donnees.vide(), ...self.Exemple.exemple(cas, self.Exemple.SECOURS, jour) });
+    a.deepEqual(S.refus, []); pres(C.total(S.listeComptes, S.idx, self.Exemple.SECOURS, jour, 'EUR').total, v, .011);
+  }
+});

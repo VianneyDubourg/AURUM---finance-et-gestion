@@ -66,10 +66,13 @@
     return { total: t, manque, sansTaux };
   }
   // Premier jour où tous les comptes sont connus : en dessous, une « évolution » mélangerait argent gagné et comptes ajoutés.
+  // Ouvert depuis longtemps mais suivi depuis peu : son solde d'avant est inconnu, ce n'est pas zéro.
+  const suiviDesOuverture = (c, r) => !!c.ouvert && num(r[0].date) - num(c.ouvert) <= 31;
+  const debutConnu = (c, r) => r && r.length ? suiviDesOuverture(c, r) && c.ouvert < r[0].date ? c.ouvert : r[0].date : null;
   function debutComparable(comptes, idx) {
     let d = null;
     for (const c of comptes) {
-      const r = idx[c.id]; if (!r || !r.length || c.ouvert) continue;
+      const r = idx[c.id]; if (!r || !r.length || suiviDesOuverture(c, r)) continue;
       if (!d || r[0].date > d) d = r[0].date;
     }
     return d;
@@ -169,7 +172,7 @@
     return { mois: m, debut, fin, limiteAchats, debutAchats: plus(ouvreAvant(dernierOuvre(moisPlus(m, -1))), 1) };
   }
   function bonusWestpac({ compte, releves, operations, suivi, date }) {
-    const w = moisWestpac(date), t = compte.taux, entree = o => (o.type === 'virement' ? o.vers === compte.id : o.compte === compte.id && ['depot', 'revenu', 'remboursement'].includes(o.type));
+    const w = moisWestpac(date), t = { base: 0, bonus: 0, extra: 0, plafondExtra: 0, ...compte.taux }, entree = o => (o.type === 'virement' ? o.vers === compte.id : o.compte === compte.id && ['depot', 'revenu', 'remboursement'].includes(o.type));
     const auto = { depot: operations.some(o => entree(o) && o.date >= w.debut && o.date <= w.fin && o.date <= date),
       achats: operations.filter(o => o.type === 'depense' && o.compte === compte.carteLiee && o.moyen !== 'autre' && o.date >= w.debutAchats && o.date <= w.limiteAchats && o.date <= date).length };
     const depot = suivi && suivi.depot != null ? suivi.depot : auto.depot;
@@ -181,7 +184,7 @@
     const gain = cas => interetAnnuel(t, solde, cas) * jours / ann;
     // L'extra Spend&Save se cumule avec la base, que le bonus de croissance soit gagné ou non.
     const gExtra = gain('complet') - gain('bonus');
-    return { ...w, depot, achats, requis, solde, soldeRef: ref ? ref.solde : null, dateRef: ref ? ref.date : null, dateSolde: act ? act.date : null, hausse, bonus, extra,
+    return { ...w, depot, achats, requis, solde, soldeRef: ref ? ref.solde : null, dateRef: ref ? ref.date : null, jourRef: plus(w.debut, -1), refSure: !!ref && ref.date === plus(w.debut, -1), dateSolde: act ? act.date : null, hausse, bonus, extra,
       manuel: { depot: !!(suivi && suivi.depot != null), achats: !!(suivi && suivi.achats != null) },
       gains: { base: gain('base'), bonus: gain('bonus'), complet: gain('complet') }, enCours: gain(bonus ? 'bonus' : 'base') + (extra ? gExtra : 0),
       joursRestants: num(w.fin) - num(date), joursAchats: num(w.limiteAchats) - num(date) };
@@ -228,6 +231,6 @@
   const PALIERS = [100, 500, 1000, 2500, 5000, 10000, 25000, 50000, 100000, 250000, 500000, 1e6, 2e6, 5e6, 1e7, 1.5e7, 2e7, 5e7, 1e8, 1e9];
   const palier = v => PALIERS.find(p => p > v + 0.005) || null;
 
-  const C = { num, iso, plus, finMois, moisPlus, datePlusMois, aujourdhui, arr, change, convertir, soldeAu, indexerSoldes, total, debutComparable, serie, interetAnnuel, projeter, valeurAu, quand, paques, feries, ouvre, dernierOuvre, ouvreAvant, moisWestpac, bonusWestpac, dansProjet, bilanProjet, financement, slug, idOperation, palier };
+  const C = { num, iso, plus, finMois, moisPlus, datePlusMois, aujourdhui, arr, change, convertir, soldeAu, indexerSoldes, total, debutComparable, debutConnu, serie, interetAnnuel, projeter, valeurAu, quand, paques, feries, ouvre, dernierOuvre, ouvreAvant, moisWestpac, bonusWestpac, dansProjet, bilanProjet, financement, slug, idOperation, palier };
   if (typeof module !== 'undefined' && module.exports) module.exports = C; else racine.Calcul = C;
 })(typeof self !== 'undefined' ? self : this);

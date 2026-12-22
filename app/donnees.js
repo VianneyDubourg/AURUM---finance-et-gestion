@@ -1,22 +1,25 @@
 // Les données : lecture en direct de la base, contrôle de chaque ligne, écriture avec historique.
 (function () {
-  const C = self.Calcul, COLL = ['comptes', 'soldes', 'operations', 'projets', 'previsions', 'suivi', 'taux', 'journal', 'reglages', 'guide'];
+  const C = self.Calcul, COLL = ['comptes', 'projets', 'soldes', 'operations', 'previsions', 'suivi', 'taux', 'journal', 'reglages', 'guide'];
   const TYPES = ['depense', 'remboursement', 'revenu', 'depot', 'retrait', 'interet', 'virement'], CLASSES = ['liquidites', 'epargne', 'placements', 'crypto', 'immobilier'];
-  const date = v => typeof v === 'string' && /^\d{4}-\d\d-\d\d$/.test(v) && !isNaN(C.num(v)) && C.iso(C.num(v)) === v, nb = v => typeof v === 'number' && isFinite(v), dev = v => typeof v === 'string' && /^[A-Z]{3}$/.test(v), txt = v => typeof v === 'string' && v.trim() !== '';
+  const date = v => typeof v === 'string' && /^\d{4}-\d\d-\d\d$/.test(v) && !isNaN(C.num(v)) && C.iso(C.num(v)) === v, nb = v => typeof v === 'number' && isFinite(v), dev = v => typeof v === 'string' && /^[A-Z]{3}$/.test(v), txt = v => typeof v === 'string' && v.trim() !== '', obj = v => !!v && typeof v === 'object' && !Array.isArray(v), nbOuVide = v => v == null || nb(v);
+  const tauxOk = t => t == null || obj(t) && ['annuel', 'base', 'bonus', 'extra', 'plafondExtra', 'achatsRequis'].every(k => nbOuVide(t[k])) && (t.verifie == null || date(t.verifie)) && (t.modele !== 'westpac-life' || ['base', 'bonus', 'extra', 'plafondExtra'].every(k => nb(t[k])));
   // Une ligne mal écrite n'est ni affichée ni comptée : elle est signalée dans « Données ».
   const REGLES = {
-    comptes: x => !txt(x.nom) ? 'nom manquant' : !CLASSES.includes(x.classe) ? 'classe inconnue' : !dev(x.devise) ? 'devise invalide' : x.ouvert != null && !date(x.ouvert) ? 'date d’ouverture invalide' : null,
+    comptes: x => !txt(x.nom) ? 'nom manquant' : !CLASSES.includes(x.classe) ? 'classe inconnue' : !dev(x.devise) ? 'devise invalide' : x.ouvert != null && !date(x.ouvert) ? 'date d’ouverture invalide' : !tauxOk(x.taux) ? 'taux invalide' : !nbOuVide(x.impot) ? 'impôt invalide' : null,
     soldes: (x, S) => !(x.compte in S.comptes) ? 'compte inconnu : ' + x.compte : !date(x.date) ? 'date invalide' : !nb(x.solde) ? 'solde invalide' : null,
-    operations: (x, S) => !(x.compte in S.comptes) ? 'compte inconnu : ' + x.compte : !date(x.date) ? 'date invalide' : !(nb(x.montant) && x.montant > 0) ? 'montant invalide (toujours positif)' : !dev(x.devise) ? 'devise invalide' : !TYPES.includes(x.type) ? 'type inconnu : ' + x.type : x.type === 'virement' && x.vers && !(x.vers in S.comptes) ? 'compte de destination inconnu' : null,
-    projets: x => !txt(x.nom) ? 'nom manquant' : !dev(x.devise) ? 'devise invalide' : null,
+    operations: (x, S) => !(x.compte in S.comptes) ? 'compte inconnu : ' + x.compte : !date(x.date) ? 'date invalide' : !(nb(x.montant) && x.montant > 0) ? 'montant invalide (toujours positif)' : !dev(x.devise) ? 'devise invalide' : !TYPES.includes(x.type) ? 'type inconnu : ' + x.type : x.type === 'virement' && x.vers && !(x.vers in S.comptes) ? 'compte de destination inconnu' : x.projet && x.projet !== 'aucun' && !(x.projet in S.projets) ? 'projet inconnu : ' + x.projet : null,
+    projets: x => !txt(x.nom) ? 'nom manquant' : !dev(x.devise) ? 'devise invalide' : ![x.budget, x.epargne, x.versementMensuel].every(nbOuVide) ? 'budget, épargne ou versement invalide' : x.debut != null && !date(x.debut) ? 'date de début invalide' : x.regles != null && !(Array.isArray(x.regles) && x.regles.every(r => obj(r) && txt(r.compte))) ? 'règles mal écrites (une liste est attendue)' : x.categories != null && !(obj(x.categories) && Object.values(x.categories).every(c => obj(c) && nbOuVide(c.budget))) ? 'catégories mal écrites' : null,
     previsions: (x, S) => !(x.projet in S.projets) ? 'projet inconnu : ' + x.projet : !(nb(x.montant) && x.montant >= 0) ? 'montant invalide' : !dev(x.devise) ? 'devise invalide' : !txt(x.libelle) ? 'libellé manquant' : null,
-    suivi: x => !txt(x.compte) || !/^\d{4}-\d\d$/.test(x.mois || '') ? 'compte ou mois manquant' : null
+    suivi: x => !txt(x.compte) || !/^\d{4}-\d\d$/.test(x.mois || '') ? 'compte ou mois manquant' : !nbOuVide(x.achats) ? 'nombre d’achats invalide' : null,
+    taux: x => !obj(x.jours) ? 'jours manquants' : null,
+    journal: x => !txt(x.quand) || isNaN(Date.parse(x.quand)) ? 'date invalide' : !(Array.isArray(x.modifs) && x.modifs.every(m => obj(m) && /^[^/]+\/[^/]+$/.test(m.chemin || ''))) ? 'modifs mal écrites' : null
   };
   const vide = () => Object.fromEntries(COLL.map(c => [c, {}]));
   function lire(brut) { // brut : { collection: { id: données } } → données propres + lignes rejetées
-    const S = { refus: [] }; for (const c of COLL) S[c] = {};
+    const S = { refus: [] }; for (const c of COLL) S[c] = Object.create(null);
     for (const c of COLL) for (const id in brut[c]) { const x = brut[c][id], m = REGLES[c] && REGLES[c](x, S); if (m) S.refus.push({ chemin: c + '/' + id, motif: m }); else S[c][id] = { ...x, id }; }
-    const T = {}; for (const m in S.taux) Object.assign(T, S.taux[m].jours || {}); S.change = T;
+    const T = {}; for (const m in S.taux) for (const j in S.taux[m].jours) { const v = S.taux[m].jours[j]; if (date(j) && obj(v)) T[j] = v; else S.refus.push({ chemin: 'taux/' + m, motif: 'jour mal écrit : ' + j }); } S.change = T;
     S.listeComptes = Object.values(S.comptes).filter(c => !c.archive).sort((a, b) => (a.ordre ?? 99) - (b.ordre ?? 99) || (a.nom < b.nom ? -1 : 1));
     S.idx = C.indexerSoldes(Object.values(S.soldes)); S.ops = Object.values(S.operations).sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : a.id < b.id ? 1 : -1); S.prev = Object.values(S.previsions).sort((a, b) => (a.ordre ?? 99) - (b.ordre ?? 99));
     S.listeProjets = Object.values(S.projets).filter(p => !p.archive).sort((a, b) => (a.ordre ?? 99) - (b.ordre ?? 99));
@@ -26,7 +29,7 @@
   const copie = v => v == null ? null : JSON.parse(JSON.stringify(v));
 
   function Base(db, { change, erreur }) {
-    const brut = vide(), lots = {}; let pret = false, attente = 0, tard;
+    const brut = vide(), lots = {}, echecs = new Set(); let pret = false, perdu = false, attente = 0, tard;
     const signaler = () => { if (!attente) pret = true; change(); };
     const suivre = (coll, req, lot, limite) => {
       attente++; let premier = true; const cle = coll + lot; lots[cle] = {};
@@ -36,7 +39,7 @@
         brut[coll] = Object.assign({}, ...Object.keys(lots).filter(k => k === coll || k.startsWith(coll + '#')).map(k => lots[k]));
         if (limite && s.size >= limite) erreur(`Trop de lignes dans « ${coll} » : certaines ne sont pas affichées.`);
         if (premier) { premier = false; attente--; } clearTimeout(tard); tard = setTimeout(signaler, 30);
-      }, e => { if (premier) { premier = false; attente--; } erreur('La base ne répond plus. Recharge la page. (' + e.code + ')'); });
+      }, e => { perdu = true; if (premier) { premier = false; attente--; echecs.add(coll); } erreur('La base ne répond plus. Recharge la page. (' + e.code + ')'); clearTimeout(tard); tard = setTimeout(signaler, 30); });
     };
     for (const c of ['comptes', 'projets', 'previsions', 'suivi', 'taux', 'reglages', 'guide']) suivre(c, db.collection(c).limit(1000), '', 1000);
     suivre('journal', db.collection('journal').orderBy('quand', 'desc').limit(300), '');
@@ -46,16 +49,26 @@
       for (let a = 2026; a <= an + 1; a++) for (const [x, y] of [[`${a}-01-01`, `${a}-07-01`], [`${a}-07-01`, `${a + 1}-01-01`]]) suivre(c, db.collection(c).where('date', '>=', x).where('date', '<', y).limit(1000), '#' + x, 1000);
     }
     const refDe = ch => db.doc(ch);
-    return { brut, estPret: () => pret, async ecrire(modifs, entree) {
-      await refDe('journal/' + entree.id).set(entree.data);
-      for (const m of modifs) { if (m.apres === null) await refDe(m.chemin).delete(); else await refDe(m.chemin).set(m.apres); }
-      if (entree.annule) await refDe('journal/' + entree.annule).update({ annule: true });
+    const poser = (ch, v) => v === null ? refDe(ch).delete() : refDe(ch).set(v);
+    // Sans ces collections, un total serait faux : mieux vaut ne rien afficher.
+    const incomplet = () => ['comptes', 'soldes', 'operations', 'projets', 'previsions', 'suivi', 'taux'].filter(c => echecs.has(c));
+    return { brut, estPret: () => pret, incomplet, perdu: () => perdu, async ecrire(modifs, entree) {
+      const faits = [], jr = 'journal/' + entree.id;
+      try { await refDe(jr).set(entree.data); } catch { throw new Error('la base ne répond pas, rien n’a changé'); }
+      try {
+        for (const m of modifs) { faits.push(m); await poser(m.chemin, m.apres); }
+        if (entree.annule) await refDe('journal/' + entree.annule).update({ annule: true });
+      } catch (e) { // la base n'a pas d'écriture groupée depuis une page : on remet tout comme avant
+        try { for (const m of faits.reverse()) { const s = await refDe(m.chemin).get(); if (canon(s.exists ? s.data() : null) !== canon(m.avant)) await poser(m.chemin, m.avant); } await refDe(jr).delete(); }
+        catch { throw new Error('la base a coupé au milieu. Regarde le dernier changement dans Historique, puis annule-le si besoin'); }
+        throw new Error('la base a refusé, rien n’a changé');
+      }
     }, async taux(mois, jour, valeurs) { const c = 'taux/' + mois, s = await refDe(c).get(); if (s.exists) await refDe(c).update({ jours: { [jour]: valeurs } }); else if (!s.metadata.fromCache) await refDe(c).set({ mois, source: 'fawazahmed0/currency-api', sens: '1 unité = x EUR', jours: { [jour]: valeurs } }); } };
   }
   function Memoire(donnees, change) { // les exemples : tout marche, rien n'est enregistré
     const brut = Object.assign(vide(), donnees);
     const poser = (ch, v) => { const [c, id] = ch.split('/'); brut[c] = { ...brut[c] }; if (v === null) delete brut[c][id]; else brut[c][id] = v; };
-    return { brut, estPret: () => true, async ecrire(modifs, entree) { poser('journal/' + entree.id, entree.data); modifs.forEach(m => poser(m.chemin, m.apres)); if (entree.annule) poser('journal/' + entree.annule, { ...brut.journal[entree.annule], annule: true }); change(); }, async taux() {} };
+    return { brut, estPret: () => true, incomplet: () => [], perdu: () => false, async ecrire(modifs, entree) { poser('journal/' + entree.id, entree.data); modifs.forEach(m => poser(m.chemin, m.apres)); if (entree.annule) poser('journal/' + entree.annule, { ...brut.journal[entree.annule], annule: true }); change(); }, async taux() {} };
   }
   // Toute modification passe ici : l'état d'avant et d'après part dans l'historique.
   async function enregistrer(source, resume, changements, annule) {

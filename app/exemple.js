@@ -14,7 +14,7 @@
       actions: { nom: 'Portefeuille d’actions', classe: 'placements', pays: 'France', etablissement: 'Courtier', devise: 'EUR', taux: { modele: 'simple', annuel: 0 }, impot: 31.4, ordre: 5 },
       immeuble: { nom: 'Immeuble', classe: 'immobilier', pays: 'France', etablissement: 'En direct', devise: 'EUR', taux: { modele: 'simple', annuel: 0 }, impot: 0, ordre: 6 },
       bitcoin: { nom: 'Bitcoin', classe: 'crypto', pays: 'Monde', etablissement: 'Portefeuille', devise: 'EUR', taux: { modele: 'simple', annuel: 0 }, impot: 31.4, ordre: 7 } };
-    const V = { p: { 'courant-france': 4 }, m: { 'courant-france': 18240.35, 'livret-a': 22950, 'westpac-choice': 31480.2 }, g: { 'courant-france': 184300, 'livret-a': 22950, 'westpac-choice': 96500, actions: 6480000, immeuble: 5150000, bitcoin: 612000 } }[cas];
+    const V = { p: { 'courant-france': 3.2, 'westpac-choice': 3.5 }, m: { 'courant-france': 18240.35, 'livret-a': 22950, 'westpac-choice': 31480.2 }, g: { 'courant-france': 184300, 'livret-a': 22950, 'westpac-choice': 96500, actions: 6480000, immeuble: 5150000, bitcoin: 612000 } }[cas];
     const cible = { p: 10, m: 500000, g: 14000000 }[cas], autres = Object.entries(V).reduce((t, [k, v]) => t + (B[k].devise === 'AUD' ? v * aud : v), 0);
     V['westpac-life'] = C.arr((cible - autres) / aud);
     const debut = C.plus(auj, -364), semaines = 364;
