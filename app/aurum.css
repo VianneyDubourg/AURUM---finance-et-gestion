@@ -76,3 +76,6 @@ dialog{background:var(--salle);color:var(--ivoire);border:1px solid #4a3f32;bord
 /* En petit, on épaissit les déliés pour que les chiffres restent lisibles. À garder en dernier : « font » les remet à zéro. */
 #total,.gros{font-variation-settings:"opsz" 36}.moyen,.bilan b,.quand output,.projet b,.logo b,.bulle .v,dialog h2,.attente{font-variation-settings:"opsz" 11}
 .tete h1+p{margin-top:10px}
+.faits{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:22px 30px;margin:0 0 20px}.faits dt,.faits small{display:block;font-size:14px;color:var(--doux);line-height:1.4}.faits dd{margin:2px 0;font:400 28px/1.25 var(--chiffre);font-variant-numeric:lining-nums;font-variation-settings:"opsz" 11;white-space:nowrap}.faits dd b{font-weight:400;color:var(--or2)}.faits dd b.bas{color:var(--bas)}
+.etsi{display:flex;flex-wrap:wrap;align-items:center;gap:12px 22px}.etsi input[type=range]{flex:1 1 260px;max-width:420px}.etsi output{flex:1 1 320px;font-size:18px;color:var(--doux)}.etsi output b{color:var(--ivoire);font-weight:600}
+.parts+.note{margin-bottom:26px}

@@ -72,7 +72,7 @@ t('bonus : un vieux solde de référence se voit', () => {
 t('chiffres d’exemple : totaux exacts et aucune ligne rejetée', () => {
   global.self = { Calcul: C }; require('../app/exemple.js'); require('../app/donnees.js');
   for (const [cas, v] of [['p', 10], ['m', 500000], ['g', 14e6]]) for (const jour of ['2026-12-22', '2027-01-01', '2027-03-31']) {
-    const S = self.Donnees.lire({ ...self.Donnees.vide(), ...self.Exemple.exemple(cas, self.Exemple.SECOURS, jour) });
+    const S = self.Donnees.lire({ ...self.Donnees.vide(), ...self.Exemple.exemple(cas, self.Exemple.SECOURS, jour) }, jour);
     a.deepEqual(S.refus, []); pres(C.total(S.listeComptes, S.idx, self.Exemple.SECOURS, jour, 'EUR').total, v, .011);
   }
 });
@@ -93,4 +93,46 @@ t('documentation : chaque découverte, type et page y est', () => {
   const ouvert = self.Documentation.sections({ ...x, total: 1e9 }).map(s => s.html).join(''), debut = self.Documentation.sections({ ...x, total: 10 }).map(s => s.html).join(''), ferme = self.Documentation.sections({ ...x, total: null }).map(s => s.html).join('');
   for (const d of self.Ville.DECOUVERTES) { a.ok(ouvert.includes(d.nom)); a.ok(!debut.includes(d.nom), 'dévoilé trop tôt : ' + d.nom); a.ok(!ferme.includes(d.nom)); }
   a.ok(!/undefined|NaN/.test(ouvert + debut + ferme));
+});
+
+t('prêt : mensualité, capital restant dû, vrai relevé qui corrige', () => {
+  pres(C.mensualite(100000, 3, 240), 554.6, .01); pres(C.mensualite(1200, 0, 12), 100);
+  const p = { capital: 1200, taux: 0, mois: 12, debut: '2026-01-31' }; const r = C.relevesPret(p, [], '2026-12-22');
+  a.equal(r[0].solde, -1200); a.equal(r[1].date, '2026-02-28'); a.equal(r.length, 11); a.equal(r[10].solde, -200);
+  const v = C.relevesPret(p, [{ id: 'x', date: '2026-06-10', solde: -300 }], '2026-12-22'); a.equal(v.at(-1).solde, 0); a.equal(v.find(x => x.id === 'x').solde, -300);
+  a.deepEqual(C.relevesPret(p, [], '2026-01-01'), []);
+  const q = { capital: 100000, taux: 3, mois: 240, debut: '2020-01-05' }, e = C.etatPret(q, [], '2026-12-22'); a.equal(e.fin, '2040-01-05'); a.equal(e.echeances, 240 - 83); pres(e.interetsPayes + e.interetsRestants, 554.6 * 240 - 100000, 1);
+  a.equal(C.etatPret(q, [{ date: '2026-12-01', solde: 0 }], '2026-12-22').du, 0);
+  const pj = C.projeter([{ solde: -100000, fx: 1, pret: q }], { debut: '2026-12-22', mois: 240, versement: 200 }); pres(pj[1].v, -100000 - 250 + 554.6, .01); a.equal(pj.at(-1).v, 0); a.equal(pj.at(-1).verse, 0);
+});
+t('un prêt entre dans le total, sans rien écrire', () => {
+  const D = self.Donnees, S = D.lire({ ...D.vide(), comptes: { m: { nom: 'Maison', classe: 'immobilier', devise: 'EUR', ouvert: '2026-01-10' }, p: { nom: 'Prêt', classe: 'dettes', devise: 'EUR', bien: 'm', pret: { capital: 80000, taux: 0, mois: 80, debut: '2026-01-10' } }, x: { nom: 'Faux', classe: 'dettes', devise: 'EUR', pret: { capital: 1000, taux: 60, mois: 12, debut: '2026-01-10', mensualite: 10 } } }, soldes: { m_: { compte: 'm', date: '2026-01-10', solde: 100000 } } });
+  a.equal(S.refus.length, 1); a.equal(C.total(S.listeComptes, S.idx, {}, '2026-01-10', 'EUR').total, 20000); a.equal(C.total(S.listeComptes, S.idx, {}, '2026-02-10', 'EUR').total, 21000); a.equal(C.total(S.listeComptes, S.idx, {}, '2025-12-10', 'EUR').total, 0);
+  a.ok(!('ouvert' in { ...S.comptes.p })); a.equal(D.lire({ ...D.vide(), comptes: { d: { nom: 'D', classe: 'dettes', devise: 'EUR' } }, soldes: { s: { compte: 'd', date: '2026-01-01', solde: 5 } } }).refus.length, 1);
+});
+t('appartement : coût, apport, mensualité, loyer', () => {
+  const p = { id: 'a', type: 'appartement', devise: 'EUR', epargne: 5000, versementMensuel: 1000, achat: { prix: 100000, notairePct: 8, emprunt: 100000, tauxPret: 3, dureeAns: 20, loyer: 700, charges: 100 }, categories: { cuisine: { nom: 'Cuisine', budget: 4000 }, salon: { nom: 'Salon', budget: 1000 } } };
+  const pv = [{ id: 'v', projet: 'a', libelle: 'Meubles', montant: 1500, devise: 'EUR', categorie: 'cuisine' }, { id: 'w', projet: 'a', libelle: 'Sol', montant: 1800, devise: 'EUR', categorie: 'salon' }], b = C.bilanProjet(p, [], pv, {}), f = C.financement(p, b, '2026-12-22');
+  a.equal(f.but, 100000 + 8000 + 4000 + 1800); a.equal(f.apport, 13800); a.equal(f.manque, 8800); a.equal(f.mois, 9); const x = C.achat(p, f); pres(x.mensualite, 554.6, .01); pres(x.parMois, 45.4, .01); pres(x.brut, 8400 / 1138, .001);
+  a.equal(C.aFinancer(p), true); const q = { ...p, achat: { ...p.achat, fait: true } }; a.equal(C.aFinancer(q), false); a.equal(C.bilanProjet(q, [], pv, {}).prevu, 3300);
+  a.equal(C.financement({ id: 'i', type: 'idee', devise: 'EUR', budget: 100, epargne: 40 }, C.bilanProjet({ id: 'i', type: 'idee', devise: 'EUR' }, [], [], {}), '2026-12-22').manque, 60);
+});
+t('parts et cryptos', () => {
+  const x = C.parts([{ parts: 10, prixAchat: 10, prixPart: 12, rendement: 8 }, { parts: 30, prixAchat: 10, rendement: 4 }, { parts: 5, prixAchat: 10, termine: true }]); a.deepEqual([x.valeur, x.investi, x.rendement], [420, 400, 5]); a.equal(C.parts([]).rendement, null);
+  const D = self.Donnees, S = D.lire({ ...D.vide(), comptes: { d: { nom: 'Doge', classe: 'crypto', devise: 'DOGE' }, z: { nom: 'Z', classe: 'crypto', devise: 'ZZZZ' } }, soldes: { d: { compte: 'd', date: '2026-01-01', solde: 100 } }, taux: { t: { jours: { '2026-01-01': { DOGE: .05 } } } } }); a.equal(S.refus.length, 1); pres(C.total(S.listeComptes, S.idx, S.change, '2026-01-02', 'EUR').total, 5);
+  for (const [k, v] of [['p', 10], ['m', 500000], ['g', 14e6]]) { const E = self.Exemple, b = D.lire({ ...D.vide(), ...E.exemple(k, E.SECOURS, '2026-12-22') }); a.deepEqual(b.refus, []); pres(C.total(b.listeComptes, b.idx, E.SECOURS, '2026-12-22', 'EUR').total, v, .02); }
+});
+t('un prêt ancien n’apparaît pas avant son bien', () => {
+  const D = self.Donnees, S = D.lire({ ...D.vide(), comptes: { f: { nom: 'F', classe: 'liquidites', devise: 'EUR' }, m: { nom: 'M', classe: 'immobilier', devise: 'EUR' }, p: { nom: 'P', classe: 'dettes', devise: 'EUR', bien: 'm', pret: { capital: 80000, taux: 0, mois: 80, debut: '2024-01-10' } } }, soldes: { a: { compte: 'f', date: '2026-06-01', solde: 10 }, b: { compte: 'm', date: '2026-12-01', solde: 100000 } } }, '2026-12-22');
+  a.equal(C.total(S.listeComptes, S.idx, {}, '2026-08-01', 'EUR').total, 10); a.equal(C.total(S.listeComptes, S.idx, {}, '2026-12-05', 'EUR').total, 100010 - 46000); a.equal(S.idx.p[0].date, '2026-12-01'); a.equal(S.echeances.p.length, 36);
+  a.equal(C.evolution(S.listeHisto, S.idx, {}, '2026-01-01', '2026-12-22', 'EUR').v, 1000);
+});
+
+t('relecture V2 : achat enregistré, mensualité arrondie, prêt sans valeur du bien, prix manquant', () => {
+  const ap = { id: 'a', type: 'appartement', devise: 'EUR', achat: { prix: 142000, notairePct: 8, fait: true }, categories: { cuisine: { nom: 'C', budget: 5500 } } }, o = (m, c) => ({ id: c, type: 'depense', projet: 'a', montant: m, devise: 'EUR', date: '2026-12-01', categorie: c });
+  a.equal(C.bilanProjet(ap, [o(142000, 'prix'), o(11360, 'notaire')], [], {}).budget, 158860); a.equal(C.bilanProjet(ap, [o(100, 'cuisine')], [], {}).budget, 5500);
+  const e = C.etatPret({ capital: 200000, taux: 4, mois: 240, debut: '2026-12-01', mensualite: 1211.96 }, [], '2026-12-22'); a.equal(e.echeances, 240); a.equal(e.fin, '2046-12-01');
+  const vide = { id: 'a', type: 'appartement', devise: 'EUR', epargne: 20000, categories: { cuisine: { nom: 'C', budget: 5000 } } }; a.equal(C.financement(vide, C.bilanProjet(vide, [], [], {}), '2026-12-22').but, 0);
+  const D = self.Donnees, S = D.lire({ ...D.vide(), comptes: { f: { nom: 'F', classe: 'liquidites', devise: 'EUR' }, m: { nom: 'M', classe: 'immobilier', devise: 'EUR' }, p: { nom: 'P', classe: 'dettes', devise: 'EUR', bien: 'm', pret: { capital: 1000, taux: 0, mois: 10, debut: '2026-12-01' } } }, soldes: { a: { compte: 'f', date: '2026-12-01', solde: 10 } } }, '2026-12-22');
+  const T = C.total(S.listeComptes, S.idx, {}, '2026-12-22', 'EUR'); a.equal(T.total, 10); a.deepEqual(T.manque.sort(), ['m', 'p']); a.equal(S.echeances.p.length, 1);
 });

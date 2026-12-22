@@ -13,6 +13,8 @@
     const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date()).map(x => [x.type, x.value]));
     return `${p.year}-${p.month}-${p.day}`;
   };
+  // Les cryptos se comptent en quantité : le compte a pour devise le code du jeton, et son prix est un taux de change comme un autre.
+  const CRYPTOS = ['BTC', 'ETH', 'SOL', 'BNB', 'XRP', 'ADA', 'DOGE', 'AVAX', 'LINK', 'DOT', 'LTC', 'TRX', 'POL', 'USDT', 'USDC'];
   const arr = (n, k = 2) => { const p = 10 ** k; return Math.sign(n) * Math.round((Math.abs(n) + Number.EPSILON) * p) / p; };
 
   // ---------- Taux de change : table { 'AAAA-MM-JJ': { AUD: 0.61 } }, 1 unité = x EUR ----------
@@ -103,6 +105,45 @@
     return solde * (taux.annuel || 0) / 100;
   }
 
+  // ---------- Prêts ----------
+  // pret : { capital, taux (% par an), mois (durée), debut, mensualite (facultative, sans assurance), assurance (par mois) }. Première échéance un mois après debut.
+  function mensualite(capital, taux, mois) { const r = taux / 1200; return !(mois > 0) ? 0 : r ? capital * r / (1 - (1 + r) ** -mois) : capital / mois; }
+  // Une mensualité arrondie au centime laisse quelques centimes à la fin : la banque les solde avec la dernière échéance.
+  const reliquat = (p, m) => Math.min(p.mois * .02, m * .1);
+  const mensPret = p => p.mensualite || mensualite(p.capital, p.taux, p.mois);
+  // Rejoue le prêt échéance par échéance. Un vrai relevé (solde négatif) remplace le calcul à sa date, puis le calcul repart de lui.
+  function rejouerPret(pret, reels, jusqua) {
+    const m = mensPret(pret), r = pret.taux / 1200, R = reels.filter(x => x.date >= pret.debut), out = []; let du = pret.capital, k = 0, interets = 0;
+    const poser = (date, x) => out.push(x ? { ...x } : { date, solde: 0 - arr(du), calcule: true });
+    if (pret.debut > jusqua) return { releves: [], du: 0, interets: 0, fin: null };
+    if (!(R[0] && R[0].date === pret.debut)) poser(pret.debut);
+    let fin = null; for (let i = 1; i <= 1200; i++) {
+      const d = datePlusMois(pret.debut, i);
+      while (k < R.length && R[k].date < d && R[k].date <= jusqua) { du = Math.max(0, -R[k].solde); poser(null, R[k++]); }
+      if (d > jusqua || du < .005) { if (du < .005) fin = out[out.length - 1].date; break; }
+      const g = du * r, paye = Math.min(m, du + g); du += g - paye; if (du < reliquat(pret, m)) du = 0; interets += g;
+      if (k < R.length && R[k].date === d) { du = Math.max(0, -R[k].solde); poser(null, R[k++]); } else poser(d);
+    }
+    while (k < R.length && R[k].date <= jusqua) { du = Math.max(0, -R[k].solde); poser(null, R[k++]); }
+    return { releves: out, du, interets, fin };
+  }
+  const relevesPret = (pret, reels, date) => rejouerPret(pret, reels, date).releves;
+  function etatPret(pret, reels, date, plus = 0) { // plus : ce que tu rembourserais en plus chaque mois à partir de maintenant
+    const a = rejouerPret(pret, reels.filter(x => !x.calcule && x.date <= date), date), m = mensPret(pret) + plus, r = pret.taux / 1200; let du = date < pret.debut ? pret.capital : a.du, reste = 0, n = 0, fin = a.fin;
+    const base = Math.max(0, (+date.slice(0, 4) - +pret.debut.slice(0, 4)) * 12 + +date.slice(5, 7) - +pret.debut.slice(5, 7) - 1); let i = base; while (datePlusMois(pret.debut, i) <= date || i < 1) i++;
+    while (du >= .005 && n < 1200) { const g = du * r; if (g >= m) return { du: a.du, mensualite: m, interetsPayes: a.interets, interetsRestants: null, fin: null, echeances: null }; reste += g; du = du + g - m; if (du < reliquat(pret, m)) du = 0; fin = datePlusMois(pret.debut, i + n); n++; }
+    return { du: date < pret.debut ? 0 : a.du, mensualite: m, interetsPayes: a.interets, interetsRestants: reste, fin, echeances: n };
+  }
+
+  // ---------- Parts immobilières ----------
+  // bien : { compte, nom, parts, prixAchat, prixPart (sinon prixAchat), rendement (% annoncé), termine }
+  function parts(biens) {
+    const l = biens.filter(b => !b.termine), v = b => b.parts * (b.prixPart ?? b.prixAchat), valeur = l.reduce((t, b) => t + v(b), 0), investi = l.reduce((t, b) => t + b.parts * b.prixAchat, 0), avec = l.filter(b => b.rendement != null), pi = avec.reduce((t, b) => t + b.parts * b.prixAchat, 0);
+    return { valeur: arr(valeur), investi: arr(investi), rendement: pi ? avec.reduce((t, b) => t + b.parts * b.prixAchat * b.rendement, 0) / pi : null };
+  }
+  // Au-delà de ce nombre de jours, le dernier solde d'un compte mérite un rappel. null : jamais (un prêt se calcule tout seul).
+  const delaiNouvelles = c => c.pret ? null : c.classe === 'immobilier' ? 180 : c.classe === 'crypto' ? 120 : 35;
+
   // ---------- Prévisions ----------
   // parts : [{solde, taux, cas, force, impot, capitalisation, fx, recoit}]. force = taux annuel choisi à la main.
   // Intérêts calculés chaque mois, versés chaque mois (ou en fin d'année), versement en fin de mois : estimation prudente.
@@ -114,6 +155,7 @@
     for (let i = 1; i <= mois; i++) {
       const d = datePlusMois(debut, i);
       for (const x of p) {
+        if (x.pret) { const g = -Math.min(0, x.s) * x.pret.taux / 1200; const m = mensPret(x.pret); x.s = x.s - g + m; if (x.s > -reliquat(x.pret, m)) x.s = 0; continue; } // la dette fond, payée par tes revenus
         const nourri = x.recoit && versement > 0;
         let an;
         if (x.taux && x.taux.modele === 'westpac-life' && !nourri) an = interetAnnuel(x.taux, x.s, 'base');
@@ -178,7 +220,7 @@
     return { mois: m, debut, fin, limiteAchats, debutAchats: plus(ouvreAvant(dernierOuvre(moisPlus(m, -1))), 1) };
   }
   function bonusWestpac({ compte, releves, operations, suivi, date }) {
-    const w = moisWestpac(date), t = { base: 0, bonus: 0, extra: 0, plafondExtra: 0, ...compte.taux }, entree = o => (o.type === 'virement' ? o.vers === compte.id : o.compte === compte.id && ['depot', 'revenu', 'remboursement'].includes(o.type));
+    const w = moisWestpac(date), t = { base: 0, bonus: 0, extra: 0, plafondExtra: 0, ...compte.taux }, entree = o => (o.type === 'virement' ? o.vers === compte.id : o.compte === compte.id && ['depot', 'revenu', 'remboursement', 'loyer'].includes(o.type));
     const auto = { depot: operations.some(o => entree(o) && o.date >= w.debut && o.date <= w.fin && o.date <= date),
       achats: operations.filter(o => o.type === 'depense' && o.compte === compte.carteLiee && o.moyen !== 'autre' && o.date >= w.debutAchats && o.date <= w.limiteAchats && o.date <= date).length };
     const depot = suivi && suivi.depot != null ? suivi.depot : auto.depot;
@@ -201,10 +243,13 @@
     if (o.projet) return o.projet === p.id;
     return (p.regles || []).some(r => r.compte === o.compte && (!r.depuis || o.date >= r.depuis) && (!r.jusqua || o.date <= r.jusqua));
   };
+  // Un projet à financer : une idée, ou un appartement pas encore acheté.
+  const aFinancer = p => p.type === 'idee' || p.type === 'appartement' && !(p.achat && p.achat.fait);
+  const POSTES = { prix: 'Prix d’achat', notaire: 'Frais de notaire' };
   function bilanProjet(p, operations, previsions, table) {
     const ops = operations.filter(o => (o.type === 'depense' || o.type === 'remboursement') && dansProjet(p, o));
     const cats = {}; let reel = 0, prevu = 0; const sansTaux = [];
-    const cat = id => cats[id] = cats[id] || { id, nom: (p.categories && p.categories[id] && p.categories[id].nom) || (id === 'autre' ? 'À classer' : id), budget: (p.categories && p.categories[id] && p.categories[id].budget) || 0, reel: 0, prevu: 0, n: 0 };
+    const cat = id => cats[id] = cats[id] || { id, nom: (p.categories && p.categories[id] && p.categories[id].nom) || (id === 'autre' ? 'À classer' : p.type === 'appartement' && POSTES[id] || id), budget: (p.categories && p.categories[id] && p.categories[id].budget) || 0, reel: 0, prevu: 0, n: 0 };
     for (const id in p.categories || {}) cat(id);
     for (const o of ops) {
       const v = convertir(table, o.montant, o.devise, p.devise, o.date);
@@ -218,25 +263,35 @@
       if (v == null) { sansTaux.push(l.id); continue; }
       cat(l.categorie || 'autre').prevu += v; prevu += v;
     }
-    return { ops, lignes, cats: Object.values(cats), reel, prevu, sansTaux, budget: p.budget || 0 };
+    if (p.type === 'appartement' && p.achat && !p.achat.fait) for (const [id, v] of [['prix', p.achat.prix || 0], ['notaire', (p.achat.prix || 0) * (p.achat.notairePct || 0) / 100]]) { const c = cat(id), r = Math.max(0, v - c.reel - c.prevu); c.prevu += r; prevu += r; }
+    // Une fois acheté, le prix et le notaire enregistrés comme dépenses se comparent à ce qui était prévu, pas au budget des travaux.
+    if (p.type === 'appartement' && p.achat && p.achat.fait) for (const [id, v] of [['prix', p.achat.prix || 0], ['notaire', (p.achat.prix || 0) * (p.achat.notairePct || 0) / 100]]) if (cats[id] && cats[id].reel && !cats[id].budget) cats[id].budget = v;
+    return { ops, lignes, cats: Object.values(cats), reel, prevu, sansTaux, budget: p.budget || (p.type === 'appartement' ? Object.values(cats).reduce((t, c) => t + c.budget, 0) : 0) };
   }
   function financement(p, bilan, date) {
-    const cout = bilan.reel + bilan.prevu, but = Math.max(p.budget || 0, cout), pret = (p.epargne || 0) + bilan.reel, manque = Math.max(0, but - pret);
-    if (!but) return { but, manque: 0, part: 0, date: null };
+    // Appartement : une pièce coûte son budget tant que ses dépenses ne le dépassent pas, et la banque prête une partie.
+    const ap = p.type === 'appartement', cout = ap ? bilan.cats.reduce((t, c) => t + Math.max(c.budget, c.reel + c.prevu), 0) : bilan.reel + bilan.prevu, but = ap ? p.achat && p.achat.prix > 0 ? cout : 0 : Math.max(p.budget || 0, cout), emprunt = ap && p.achat ? Math.min(but, p.achat.emprunt || 0) : 0, apport = but - emprunt, pret = (p.epargne || 0) + bilan.reel, manque = Math.max(0, apport - pret);
+    if (!but) return { but, apport, emprunt, manque: 0, part: 0, date: null };
     const n = p.versementMensuel > 0 ? Math.ceil(arr(manque / p.versementMensuel, 6)) : null;
-    return { but, manque, part: Math.min(1, pret / but), mois: n, date: manque === 0 ? date : n != null && n <= 1200 ? datePlusMois(date, n) : null };
+    return { but, apport, emprunt, manque, part: apport > 0 ? Math.max(0, Math.min(1, pret / apport)) : 1, mois: n, date: manque === 0 ? date : n != null && n <= 1200 ? datePlusMois(date, n) : null };
+  }
+
+  // Ce que coûte l'achat une fois signé. Tout est estimé : le notaire et la banque donnent les vrais chiffres.
+  function achat(p, f) {
+    const a = p.achat || {}, mois = (a.dureeAns || 0) * 12, m = mensualite(f.emprunt, a.tauxPret || 0, mois), loyer = a.loyer || 0, charges = a.charges || 0;
+    return { mensualite: m, coutCredit: mois ? Math.max(0, m * mois - f.emprunt) : 0, brut: loyer && f.but ? loyer * 1200 / f.but : null, net: loyer && f.but ? (loyer - charges) * 1200 / f.but : null, parMois: loyer ? loyer - charges - m : null };
   }
 
   // ---------- Identifiants ----------
   const slug = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 24).replace(/-+$/, '') || 'x';
   function idOperation(o, existe = () => false) {
-    const b = `${o.date}_${o.compte}_${Math.round(o.montant * 100)}_${slug(o.libelle)}`; let id = b, n = 2;
+    const b = `${o.date}_${o.compte}_${Math.round(o.montant * (CRYPTOS.includes(o.devise) ? 1e8 : 100))}_${slug(o.libelle)}`; let id = b, n = 2;
     while (existe(id)) id = `${b}-${n++}`;
     return id;
   }
   const PALIERS = [100, 500, 1000, 2500, 5000, 10000, 25000, 50000, 100000, 250000, 500000, 1e6, 2e6, 5e6, 1e7, 1.5e7, 2e7, 5e7, 1e8, 1e9];
   const palier = v => PALIERS.find(p => p > v + 0.005) || null;
 
-  const C = { num, iso, plus, finMois, moisPlus, datePlusMois, aujourdhui, arr, change, convertir, soldeAu, indexerSoldes, total, debutComparable, debutConnu, evolution, serie, interetAnnuel, projeter, valeurAu, quand, paques, feries, ouvre, dernierOuvre, ouvreAvant, moisWestpac, bonusWestpac, dansProjet, bilanProjet, financement, slug, idOperation, palier };
+  const C = { CRYPTOS, mensualite, mensPret, relevesPret, etatPret, parts, delaiNouvelles, aFinancer, POSTES, achat, num, iso, plus, finMois, moisPlus, datePlusMois, aujourdhui, arr, change, convertir, soldeAu, indexerSoldes, total, debutComparable, debutConnu, evolution, serie, interetAnnuel, projeter, valeurAu, quand, paques, feries, ouvre, dernierOuvre, ouvreAvant, moisWestpac, bonusWestpac, dansProjet, bilanProjet, financement, slug, idOperation, palier };
   if (typeof module !== 'undefined' && module.exports) module.exports = C; else racine.Calcul = C;
 })(typeof self !== 'undefined' ? self : this);
