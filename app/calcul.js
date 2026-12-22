@@ -190,7 +190,7 @@
     const gain = cas => interetAnnuel(t, solde, cas) * jours / ann;
     // L'extra Spend&Save se cumule avec la base, que le bonus de croissance soit gagné ou non.
     const gExtra = gain('complet') - gain('bonus');
-    return { ...w, depot, achats, requis, solde, soldeRef: ref ? ref.solde : null, dateRef: ref ? ref.date : null, jourRef: plus(w.debut, -1), refSure: !!ref && ref.date === plus(w.debut, -1), dateSolde: act ? act.date : null, hausse, bonus, extra,
+    return { ...w, depot, achats, requis, solde, soldeRef: ref ? ref.solde : null, dateRef: ref ? ref.date : null, jourRef: plus(w.debut, -1), refSure: !!ref && ref.date >= plus(w.debut, -1), dateSolde: act ? act.date : null, hausse, bonus, extra,
       manuel: { depot: !!(suivi && suivi.depot != null), achats: !!(suivi && suivi.achats != null) },
       gains: { base: gain('base'), bonus: gain('bonus'), complet: gain('complet') }, enCours: gain(bonus ? 'bonus' : 'base') + (extra ? gExtra : 0),
       joursRestants: num(w.fin) - num(date), joursAchats: num(w.limiteAchats) - num(date) };

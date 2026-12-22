@@ -21,7 +21,10 @@
     for (const c of COLL) for (const id in brut[c]) { const x = brut[c][id], m = REGLES[c] && REGLES[c](x, S); if (m) S.refus.push({ chemin: c + '/' + id, motif: m }); else S[c][id] = { ...x, id }; }
     const T = {}; for (const m in S.taux) for (const j in S.taux[m].jours) { const v = S.taux[m].jours[j]; if (date(j) && obj(v)) T[j] = v; else S.refus.push({ chemin: 'taux/' + m, motif: 'jour mal écrit : ' + j }); } S.change = T;
     S.listeComptes = Object.values(S.comptes).filter(c => !c.archive).sort((a, b) => (a.ordre ?? 99) - (b.ordre ?? 99) || (a.nom < b.nom ? -1 : 1));
-    S.idx = C.indexerSoldes(Object.values(S.soldes)); S.ops = Object.values(S.operations).sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : a.id < b.id ? 1 : -1); S.prev = Object.values(S.previsions).sort((a, b) => (a.ordre ?? 99) - (b.ordre ?? 99));
+    S.idx = C.indexerSoldes(Object.values(S.soldes));
+    // Un compte clôturé à zéro reste dans l'historique : sinon l'argent qui en est parti ressemblerait à un gain.
+    S.listeHisto = [...S.listeComptes, ...Object.values(S.comptes).filter(c => c.archive && (S.idx[c.id] || []).length && Math.abs(S.idx[c.id][S.idx[c.id].length - 1].solde) < .005)];
+    S.ops = Object.values(S.operations).sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : a.id < b.id ? 1 : -1); S.prev = Object.values(S.previsions).sort((a, b) => (a.ordre ?? 99) - (b.ordre ?? 99));
     S.listeProjets = Object.values(S.projets).filter(p => !p.archive).sort((a, b) => (a.ordre ?? 99) - (b.ordre ?? 99));
     return S;
   }
