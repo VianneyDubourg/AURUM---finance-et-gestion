@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Aurum</title>
+<meta name="claude:search" content="Aurum, plateforme privée de gestion de patrimoine, dans l'esprit de Finary. On y suit ses comptes en euros et en dollars australiens, la courbe du patrimoine et ses prévisions à intérêts composés, et le budget de ses projets. Fond noir, or discret, grands chiffres, une ville de nuit où chaque compte est une tour.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:opsz,wght@6..96,400..600&family=Hanken+Grotesk:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="aurum.css">
+</head><body>
+<nav id="menu" aria-label="Menu">
+<a href="#accueil" class="logo" aria-label="Aurum, accueil"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 3 5 37h6.200L20 16.500 28.800 37H35z"/><path d="M14.500 27h11l1.900 4.500H12.600z" class="lingot"/></svg><b>Aurum</b></a>
+<div id="liens"></div>
+<div id="bas"><button id="coffre" type="button" aria-pressed="false"></button></div>
+</nav>
+<main id="vue" tabindex="-1"><p class="attente">Ouverture du coffre…</p></main>
+<div id="toast" role="status" hidden></div>
+<dialog id="fiche"></dialog>
+<script src="calcul.js"></script><script src="courbe.js"></script><script src="ville.js"></script><script src="exemple.js"></script><script src="donnees.js"></script><script src="aurum.js"></script>
+</body></html>

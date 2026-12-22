@@ -1,0 +1,61 @@
+const t = require('node:test'), a = require('node:assert/strict'), C = require('../app/calcul.js');
+const pres = (x, y, e = 0.01) => a.ok(Math.abs(x - y) <= e, `${x} ≠ ${y}`);
+const LIFE = { modele: 'westpac-life', base: 0.10, bonus: 5.40, extra: 0.70, plafondExtra: 150000, achatsRequis: 20 };
+t('dates', () => {
+  a.equal(C.datePlusMois('2026-01-31', 1), '2026-02-28'); a.equal(C.datePlusMois('2026-12-22', 51), '2031-03-22'); a.equal(C.finMois('2028-02'), '2028-02-29');
+  a.equal(C.paques(2027), '2027-03-28'); a.equal(C.paques(2026), '2026-04-05'); a.equal(C.paques(2025), '2025-04-20');
+});
+t('mois bancaire Westpac', () => {
+  const w = C.moisWestpac('2026-12-22'); a.deepEqual([w.mois, w.debut, w.fin, w.limiteAchats], ['2026-12', '2026-12-01', '2026-12-31', '2026-12-30']);
+  a.equal(C.dernierOuvre('2027-01'), '2027-01-29'); a.equal(C.moisWestpac('2027-01-30').mois, '2027-02'); // samedi 30 : compte déjà pour février
+  a.equal(C.ouvre('2026-12-28'), false);
+});
+t('intérêts Westpac Life : trois cas', () => {
+  pres(C.interetAnnuel(LIFE, 10000, 'base'), 10); pres(C.interetAnnuel(LIFE, 10000, 'bonus'), 550); pres(C.interetAnnuel(LIFE, 10000, 'complet'), 620);
+  pres(C.interetAnnuel(LIFE, 200000, 'complet'), 200000 * .055 + 150000 * .007);
+});
+t('intérêts composés : comparaison à la formule', () => {
+  const P = [{ solde: 1000, taux: { modele: 'simple', annuel: 6 }, impot: 0, fx: 1, recoit: true }];
+  const p = C.projeter(P, { debut: '2026-01-01', mois: 120, versement: 100 }), r = .005;
+  pres(p[120].v, 1000 * (1 + r) ** 120 + 100 * ((1 + r) ** 120 - 1) / r); pres(p[120].v, 1000 + p[120].verse + p[120].interets);
+  const n = C.projeter([{ ...P[0], impot: 50 }], { debut: '2026-01-01', mois: 12, net: true }); pres(n[12].v, 1000 * 1.0025 ** 12);
+});
+t('capitalisation annuelle', () => {
+  const p = C.projeter([{ solde: 1000, taux: { modele: 'simple', annuel: 12 }, fx: 1, capitalisation: 'annuelle' }], { debut: '2026-01-01', mois: 24 }); pres(p[24].v, 1254.4);
+});
+t('sans versement, le bonus Westpac saute', () => {
+  const p = [{ solde: 10000, taux: LIFE, cas: 'complet', fx: 1, recoit: true, impot: 0 }];
+  pres(C.projeter(p, { debut: '2026-01-01', mois: 12, versement: 0 })[12].v, 10000 * (1 + .001 / 12) ** 12);
+  a.ok(C.projeter(p, { debut: '2026-01-01', mois: 12, versement: 1 })[12].v > 10600);
+});
+t('quand', () => {
+  const p = [{ solde: 0, taux: { modele: 'simple', annuel: 0 }, fx: 1, recoit: true }];
+  a.equal(C.quand(p, 1200, { debut: '2026-01-01', versement: 100 }).date, '2027-01-01'); a.equal(C.quand(p, 10, { debut: '2026-01-01', versement: 0 }), null);
+  a.equal(C.quand([{ ...p[0], solde: 50 }], 50, { debut: '2026-01-01', versement: 0 }).deja, true);
+});
+t('change : dernier taux connu, jamais inventé', () => {
+  const T = { '2026-12-01': { AUD: .6 }, '2026-12-05': { AUD: .61 } };
+  a.equal(C.change(T, 'AUD', '2026-12-04').taux, .6); a.equal(C.change(T, 'AUD', '2026-12-09').date, '2026-12-05'); a.equal(C.convertir(T, 10, 'THB', 'EUR', '2026-12-09'), null);
+});
+t('soldes', () => {
+  const c = { id: 'x', devise: 'EUR' }, r = [{ date: '2026-10-01', solde: 5 }, { date: '2026-11-01', solde: 9 }];
+  a.equal(C.soldeAu(c, r, '2026-10-15').solde, 5); a.equal(C.soldeAu(c, r, '2026-09-01'), null); a.equal(C.soldeAu({ ...c, ouvert: '2026-10-01' }, r, '2026-09-01').solde, 0);
+});
+t('bonus du mois', () => {
+  const compte = { id: 'life', carteLiee: 'choice', taux: LIFE }, releves = [{ date: '2026-11-30', solde: 1000 }, { date: '2026-12-04', solde: 1200 }];
+  const operations = [{ type: 'virement', compte: 'choice', vers: 'life', montant: 200, date: '2026-12-04' }, ...Array.from({ length: 19 }, () => ({ type: 'depense', compte: 'choice', date: '2026-12-10', montant: 5 }))];
+  let b = C.bonusWestpac({ compte, releves, operations, date: '2026-12-22' }); a.deepEqual([b.bonus, b.extra, b.achats], [true, false, 19]);
+  b = C.bonusWestpac({ compte, releves, operations, date: '2026-12-22', suivi: { achats: 20 } }); a.equal(b.extra, true); pres(b.enCours, 1200 * .062 * 31 / 365);
+  b = C.bonusWestpac({ compte, releves, operations: [{ type: 'interet', compte: 'life', date: '2026-12-02', montant: 3 }], date: '2026-12-22' }); a.equal(b.depot, false); a.equal(b.bonus, false);
+});
+t('projets : règles, virements exclus, remboursements, prévu payé non recompté', () => {
+  const p = { id: 'au', devise: 'EUR', budget: 100, regles: [{ compte: 'fr', depuis: '2026-09-15' }, { compte: 'choice' }], categories: { vol: { nom: 'Vol', budget: 50 } } }, T = { '2026-01-01': { AUD: .5 } };
+  const ops = [{ id: 1, type: 'depense', compte: 'fr', date: '2026-09-14', montant: 9, devise: 'EUR' }, { id: 2, type: 'depense', compte: 'fr', date: '2026-09-15', montant: 10, devise: 'EUR' },
+    { id: 3, type: 'depense', compte: 'fr', date: '2026-06-01', montant: 40, devise: 'EUR', projet: 'au', categorie: 'vol' }, { id: 4, type: 'virement', compte: 'fr', vers: 'choice', date: '2026-10-01', montant: 500, devise: 'EUR' },
+    { id: 5, type: 'depense', compte: 'choice', date: '2026-10-02', montant: 20, devise: 'AUD' }, { id: 6, type: 'remboursement', compte: 'choice', date: '2026-10-03', montant: 4, devise: 'AUD' }, { id: 7, type: 'depense', compte: 'choice', date: '2026-10-02', montant: 20, devise: 'AUD', projet: 'aucun' }];
+  const b = C.bilanProjet(p, ops, [{ id: 'a', projet: 'au', montant: 40, devise: 'EUR', payee: true }, { id: 'b', projet: 'au', montant: 30, devise: 'EUR' }], T); pres(b.reel, 58); pres(b.prevu, 30);
+  const f = C.financement({ budget: 1000, epargne: 100, versementMensuel: 300 }, { reel: 0, prevu: 900 }, '2026-12-22'); a.deepEqual([f.manque, f.mois, f.date], [900, 3, '2027-03-22']);
+});
+t('identifiants stables et sans doublon', () => {
+  const o = { date: '2026-12-01', compte: 'choice', montant: 12.35, libelle: 'Café “Élan” & Co' }, i = C.idOperation(o); a.equal(i, '2026-12-01_choice_1235_cafe-elan-co'); a.equal(C.idOperation(o, x => x === i), i + '-2'); a.match(i, /^[\w.~:@+-]+$/);
+});
