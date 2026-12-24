@@ -284,7 +284,7 @@ Mercado Pago|mercadopago.com|#00a1e4|`;
   const lisible = (c, min = 3) => { let t = rvb(c); for (let i = 0; i < 60 && contraste(hexa(t)) < min; i++) t = t.map(x => x * .95); return hexa(t); };
   const teinteDe = c => { const [r, g, b] = rvb(c), M = Math.max(r, g, b), d = M - Math.min(r, g, b); return d < 30 ? null : 60 * (M === r ? ((g - b) / d + 6) % 6 : M === g ? (b - r) / d + 2 : (r - g) / d + 4); };
   // Couleur d'une banque : celle de la liste si elle va avec son logo, sinon celle mesurée sur le logo.
-  function accorder(prevue, mesuree) { const a = teinteDe(prevue), b = mesuree ? teinteDe(mesuree) : null; if (b === null) return prevue; const e = a === null ? 360 : Math.abs(a - b); return Math.min(e, 360 - e) <= 25 && a !== null ? prevue : mesuree; }
+  function accorder(prevue, mesuree) { const a = teinteDe(prevue), b = mesuree ? teinteDe(mesuree) : null; if (b === null) return prevue; const t = rvb(mesuree), M = Math.max(...t); if ((M - Math.min(...t)) / M < .65) return prevue; /* teinte terne : mélange de deux couleurs, pas la bonne */ const e = a === null ? 360 : Math.abs(a - b); return Math.min(e, 360 - e) <= 25 && a !== null ? prevue : mesuree; }
   // Couleur principale d'une image : la teinte vive la plus présente ; à défaut, le ton sombre. p : octets [r, v, b, a…].
   function dominante(p) {
     const T = Array.from({ length: 24 }, () => [0, 0, 0, 0, 0]); let sombre = 0, n = 0;
