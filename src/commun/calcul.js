@@ -1,0 +1,97 @@
+// Calculs purs, partagés entre le programme et l'écran. Aucun accès au disque ni au réseau.
+(function (racine, fabrique) { if (typeof module === 'object' && module.exports) module.exports = fabrique(); else racine.Calcul = fabrique(); })(typeof self !== 'undefined' ? self : this, function () {
+  const J = 864e5;
+  const MONNAIES = { EUR: ['Euro', '€'], AUD: ['Dollar australien', '$'], USD: ['Dollar américain', '$'], GBP: ['Livre sterling', '£'], CHF: ['Franc suisse', 'CHF'], CAD: ['Dollar canadien', '$'], NZD: ['Dollar néo-zélandais', '$'], JPY: ['Yen', '¥'], SGD: ['Dollar de Singapour', '$'], HKD: ['Dollar de Hong Kong', '$'], THB: ['Baht thaïlandais', '฿'], IDR: ['Roupie indonésienne', 'Rp'], INR: ['Roupie indienne', '₹'], CNY: ['Yuan', '¥'], KRW: ['Won sud-coréen', '₩'], MAD: ['Dirham marocain', 'MAD'], PLN: ['Zloty', 'zł'], SEK: ['Couronne suédoise', 'kr'], NOK: ['Couronne norvégienne', 'kr'], DKK: ['Couronne danoise', 'kr'], BRL: ['Réal brésilien', 'R$'], MXN: ['Peso mexicain', '$'], ZAR: ['Rand sud-africain', 'R'], AED: ['Dirham des Émirats', 'AED'], TRY: ['Livre turque', '₺'] };
+  const CRYPTOS = { BTC: 'Bitcoin', ETH: 'Ethereum', SOL: 'Solana', XRP: 'XRP', ADA: 'Cardano', DOGE: 'Dogecoin', LTC: 'Litecoin', DOT: 'Polkadot', LINK: 'Chainlink', AVAX: 'Avalanche', USDC: 'USD Coin', USDT: 'Tether' };
+  const TYPES = { courant: 'Compte courant', epargne: 'Épargne', placement: 'Placement', crypto: 'Crypto', autre: 'Autre' };
+
+  const COULEURS = ['#1f6f5c', '#c8102e', '#1f63e0', '#e07a1f', '#6b5bd2', '#0f7c90', '#a63a79', '#4b5b73'];
+
+  const num = d => Date.parse(d + 'T00:00:00Z') / J;
+  const iso = n => new Date(Math.round(n) * J).toISOString().slice(0, 10);
+  const plus = (d, jours) => iso(num(d) + jours);
+  const jourLocal = (t = new Date()) => `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
+  const estDate = d => typeof d === 'string' && /^\d{4}-\d\d-\d\d$/.test(d) && !Number.isNaN(num(d)) && iso(num(d)) === d;
+  function plusMois(d, m) { const [a, b, c] = d.split('-').map(Number), t = a * 12 + b - 1 + m, y = Math.floor(t / 12), k = t % 12, fin = new Date(Date.UTC(y, k + 1, 0)).getUTCDate(); return new Date(Date.UTC(y, k, Math.min(c, fin))).toISOString().slice(0, 10); }
+
+  // Lit « 1 234,56 », « 1234.56 », « 1.234,56 », « 1,234.56 ». Renvoie null si ce n'est pas un nombre sûr.
+  function lireNombre(s) {
+    if (typeof s === 'number') return Number.isFinite(s) ? s : null;
+    let t = String(s ?? '').replace(/[\s\u00a0\u202f'’]/g, '').replace(/−/g, '-').replace(/(€|\$|£|[A-Za-z]{3,4})$/, '');
+    if (!/^[+-]?[\d.,]*\d[\d.,]*$/.test(t)) return null;
+    const v = t.lastIndexOf(','), p = t.lastIndexOf('.');
+    if (v >= 0 && p >= 0) { const dec = v > p ? ',' : '.', mil = dec === ',' ? '.' : ','; if (t.split(dec).length > 2) return null; const [ent, fr] = t.split(dec); if (!/^[+-]?\d{1,3}$/.test(ent.split(mil)[0]) || ent.split(mil).slice(1).some(x => x.length !== 3) || fr.includes(mil)) return null; t = ent.split(mil).join('') + '.' + fr; }
+    else if (v >= 0) { if (t.split(',').length > 2) return null; t = t.replace(',', '.'); }
+    else if (t.split('.').length > 2) { const g = t.split('.'); if (g.slice(1).some(x => x.length !== 3)) return null; t = g.join(''); }
+    const n = Number(t); return Number.isFinite(n) ? n : null;
+  }
+
+  // cours : { '2026-12-24': { AUD: 1.65, BTC: 0.0000116 } }, en unités pour 1 euro.
+  function Cours(cours) {
+    const par = {};
+    for (const d of Object.keys(cours).sort()) for (const [k, v] of Object.entries(cours[d])) if (v > 0) (par[k] ||= []).push([d, v]);
+    const lire = (code, date) => { // dernier cours connu à cette date, sinon le premier d'après
+      if (code === 'EUR') return { v: 1, date }; const l = par[code]; if (!l) return null;
+      let a = 0, b = l.length; while (a < b) { const m = (a + b) >> 1; if (l[m][0] <= date) a = m + 1; else b = m; }
+      const p = l[Math.max(0, a - 1)]; return { v: p[1], date: p[0] };
+    };
+    return { lire, convertir(montant, de, vers, date) { if (de === vers) return montant; const x = lire(de, date), y = lire(vers, date); return x && y ? montant / x.v * y.v : null; } };
+  }
+
+  // Soldes d'un compte triés par date : [{ d, v }]
+  const historique = (releves, compte) => Object.values(releves).filter(r => r.compte === compte).map(r => ({ d: r.date, v: r.montant })).sort((a, b) => a.d < b.d ? -1 : 1);
+  const soldeA = (h, date) => { let r = null; for (const p of h) { if (p.d > date) break; r = p; } return r; };
+
+  // Total jour par jour. v : total connu ce jour-là. c : variation cumulée, sans compter comme un gain l'arrivée d'un compte que l'on vient d'ajouter.
+  function total(comptes, releves, cours, devise, aujourdhui) {
+    const C = Cours(cours), par = {}, manque = new Set();
+    for (const r of Object.values(releves)) if (r.date <= aujourdhui) (par[r.compte] ||= []).push({ d: r.date, v: r.montant });
+    const L = Object.keys(comptes).filter(k => par[k]).map(k => ({ id: k, dev: comptes[k].devise, h: par[k].sort((a, b) => a.d < b.d ? -1 : 1) }));
+    if (!L.length) return { serie: [], manque: [], parCompte: {} };
+    const debut = L.reduce((m, x) => x.h[0].d < m ? x.h[0].d : m, aujourdhui), jours = new Set([aujourdhui]);
+    for (const x of L) for (const p of x.h) jours.add(p.d);
+    if (L.some(x => x.dev !== devise)) for (const d of Object.keys(cours)) if (d >= debut && d <= aujourdhui) jours.add(d);
+    const base = {}, parCompte = {}, pos = L.map(() => 0);
+    const serie = [...jours].sort().map(d => {
+      let v = 0, c = 0;
+      L.forEach((x, i) => {
+        while (pos[i] < x.h.length && x.h[pos[i]].d <= d) pos[i]++;
+        if (!pos[i]) return; const e = C.convertir(x.h[pos[i] - 1].v, x.dev, devise, d);
+        if (e === null) { manque.add(x.id); return; }
+        if (!(x.id in base)) base[x.id] = e; v += e; c += e - base[x.id]; parCompte[x.id] = e;
+      });
+      return { d, v, c };
+    });
+    return { serie, manque: [...manque], parCompte };
+  }
+  const pointA = (serie, date) => { let r = serie[0]; for (const p of serie) { if (p.d > date) break; r = p; } return r; };
+
+  // Tendance : pente médiane (Theil-Sen) des six derniers mois, une mesure par semaine. Un gros mouvement isolé ne la fait donc pas dérailler.
+  function tendance(serie, datesSaisies, aujourdhui, jours = 90) {
+    const MINI = 30, premiere = serie.length ? serie[0].d : aujourdhui, debut = plus(aujourdhui, -180) > premiere ? plus(aujourdhui, -180) : premiere;
+    const duree = num(aujourdhui) - num(debut), saisies = new Set(datesSaisies.filter(d => d >= debut && d <= aujourdhui)).size;
+    if (duree < MINI || saisies < 3) return { ok: false, joursRestants: Math.max(0, MINI - duree), saisiesRestantes: Math.max(0, 3 - saisies) };
+    const pts = []; for (let t = num(aujourdhui); t >= num(debut); t -= 7) pts.push([t, pointA(serie, iso(t)).c]);
+    const pentes = []; for (let i = 0; i < pts.length; i++) for (let k = i + 1; k < pts.length; k++) if (pts[i][0] - pts[k][0] >= 21) pentes.push((pts[i][1] - pts[k][1]) / (pts[i][0] - pts[k][0]));
+    pentes.sort((a, b) => a - b); const q = x => { const p = x * (pentes.length - 1), i = Math.floor(p); return pentes[i] + (pentes[Math.min(i + 1, pentes.length - 1)] - pentes[i]) * (p - i); };
+    const v = serie[serie.length - 1].v, date = plusMois(aujourdhui, 3), n = num(date) - num(aujourdhui);
+    return { ok: true, date, valeur: v + q(.5) * n, bas: v + q(.2) * n, haut: v + q(.8) * n, parMois: q(.5) * 30.44, depuis: debut };
+  }
+
+  // Solde futur si rien ne change : intérêts composés chaque mois.
+  const prevoir = (solde, taux, date, mois = 6) => Array.from({ length: mois + 1 }, (_, i) => ({ d: plusMois(date, i), v: solde * (1 + taux / 1200) ** i }));
+
+  const decimales = (code, v) => CRYPTOS[code] ? 8 : ['JPY', 'KRW', 'IDR'].includes(code) ? 0 : 2;
+  function format(v, code, k) {
+    if (v === null || v === undefined || !Number.isFinite(v)) return '–';
+    const c = CRYPTOS[code], n = k ?? decimales(code);
+    const s = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: c ? Math.min(2, n) : n, maximumFractionDigits: n }).format(Math.abs(v)).replace(/\u202f/g, '\u00a0');
+    return (v < 0 && /[1-9]/.test(s) ? '−' : '') + s + '\u00a0' + (c ? code : MONNAIES[code]?.[1] ?? code);
+  }
+  const signe = (v, code, k) => { const s = format(v, code, k); return /[1-9]/.test(s) && v > 0 ? '+\u00a0' + s : s.replace('−', '−\u00a0'); };
+  const dateLongue = d => new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(d + 'T00:00:00Z')).replace(/^1 /, '1er ');
+  const pct = (v, k = 1) => new Intl.NumberFormat('fr-FR', { maximumFractionDigits: k, minimumFractionDigits: 0 }).format(v).replace('-', '−') + '\u00a0%';
+  const simple = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim().replace(/\s+/g, ' ');
+
+  return { COULEURS, MONNAIES, CRYPTOS, TYPES, num, iso, plus, plusMois, jourLocal, estDate, lireNombre, Cours, historique, soldeA, total, pointA, tendance, prevoir, format, signe, dateLongue, pct, simple };
+});

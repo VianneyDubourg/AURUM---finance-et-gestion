@@ -1,0 +1,56 @@
+// Petits outils partagés par les pages. S = tout ce que le programme nous a envoyé.
+'use strict';
+const K = Calcul; let S = null;
+const $ = (q, r = document) => r.querySelector(q), $$ = (q, r = document) => [...r.querySelectorAll(q)];
+const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const auj = () => K.jourLocal(), id = () => [...crypto.getRandomValues(new Uint8Array(8))].map(x => x.toString(16).padStart(2, '0')).join('');
+const tri = o => Object.entries(o).sort((a, b) => (a[1].nom || '').localeCompare(b[1].nom || '', 'fr'));
+const I = Object.fromEntries(Object.entries({
+  tableau: '<path d="M2.5 14.5l4.6-5 3.6 3 6.8-7.6"/><path d="M13 4.6h4.6v4.6"/>', comptes: '<path d="M3 5.5h14M3 10h14M3 14.5h14"/>', projets: '<path d="M4.5 17.5v-15M4.5 3.5h11l-2.6 3.7 2.6 3.8h-11"/>', immobilier: '<path d="M3 9.2L10 3l7 6.2"/><path d="M5 8v9h10V8"/><path d="M8.3 17v-4.6h3.4V17"/>',
+  reglages: '<path d="M3 6h7M14 6h3M3 14h3M10 14h7"/><circle cx="12" cy="6" r="2"/><circle cx="8" cy="14" r="2"/>', ia: '<circle cx="6.5" cy="13.5" r="3.5"/><path d="M9 11l7.5-7.5M13.5 6.5l2.5 2.5"/>', verrou: '<rect x="4" y="9" width="12" height="8" rx="2"/><path d="M6.8 9V6.4a3.2 3.2 0 0 1 6.4 0V9"/>',
+  ajour: '<path d="M5.6 15.5a3.6 3.6 0 0 1-.3-7.2 5 5 0 0 1 9.6.9 3.2 3.2 0 0 1-.4 6.3z"/><path d="M7.6 11.6l1.8 1.8 3.2-3.4"/>', envoi: '<path d="M5.6 15.5a3.6 3.6 0 0 1-.3-7.2 5 5 0 0 1 9.6.9 3.2 3.2 0 0 1-.4 6.3"/><path d="M10 16.8v-5.6M7.9 13L10 10.9l2.1 2.1"/>', attente: '<path d="M5.6 15.5a3.6 3.6 0 0 1-.3-7.2 5 5 0 0 1 9.6.9 3.2 3.2 0 0 1-.4 6.3z"/><path d="M10 8.6v3M10 13.6v.01"/>', local: '<rect x="3" y="4" width="14" height="9.5" rx="1.5"/><path d="M7 17h6"/>',
+  crayon: '<path d="M12.8 4.2l3 3L7 16l-3.6.6L4 13z"/>', plus: '<path d="M10 4v12M4 10h12"/>', retour: '<path d="M16 10H4M9 5l-5 5 5 5"/>', loupe: '<circle cx="8.8" cy="8.8" r="5"/><path d="M12.6 12.6L17 17"/>', corbeille: '<path d="M3.5 5.5h13M8 5.5V3.5h4v2M5.2 5.5l.8 11h8l.8-11"/>', document: '<path d="M5 2.8h6.5L15.5 7v10.2H5z"/><path d="M11.3 3v4.2h4"/>', haut: '<path d="M10 16V4M5 9l5-5 5 5"/>', bas: '<path d="M10 4v12M5 11l5 5 5-5"/>', fleche: '<path d="M5 7.5l5 5 5-5"/>', maj: '<path d="M10 3v9M6.3 8.5L10 12.2l3.7-3.7M4 16.5h12"/>', visage: '<path d="M3 7V4.5A1.5 1.5 0 0 1 4.5 3H7M13 3h2.5A1.5 1.5 0 0 1 17 4.5V7M17 13v2.5a1.5 1.5 0 0 1-1.5 1.5H13M7 17H4.5A1.5 1.5 0 0 1 3 15.5V13"/><path d="M7.5 8v.8M12.5 8v.8M7.4 12.2a3.7 3.7 0 0 0 5.2 0"/>'
+}).map(([k, v]) => [k, `<svg viewBox="0 0 20 20" aria-hidden="true">${v}</svg>`]));
+
+function message(t, annuler) {
+  const e = document.createElement('div'); e.className = 'message'; e.textContent = t;
+  if (annuler) { const b = document.createElement('button'); b.textContent = 'Annuler'; b.onclick = () => { e.remove(); defaire(); }; e.append(b); }
+  $('#messages').replaceChildren(e); setTimeout(() => e.remove(), annuler ? 8000 : 5000);
+}
+// Appelle le programme. Une erreur remonte sous forme de phrase.
+async function appel(nom, ...x) { const r = await aurum.appel(nom, ...x); if (r.erreur) throw new Error(r.erreur); return r.ok; }
+const tenter = f => async (...x) => { try { return await f(...x); } catch (e) { message(e.message); } };
+const recevoir = e => { S = e; afficher(); };
+const defaire = tenter(async () => { const r = await appel('annulerDernier'); recevoir(r.etat); message(`Annulé : ${r.titre}`); });
+async function noter(l, titre) { recevoir(await appel('ecrire', l, titre)); message(titre, true); }
+
+const droit = z => S.acces.admin ? 2 : S.acces.droits[z] || 0;
+const devise = () => S.reglages.devise1;
+let _c, _cs; const cours = () => _cs === S ? _c : (_cs = S, _c = K.Cours(S.cours));
+const enPrincipale = (v, dev, date = auj()) => cours().convertir(v, dev, devise(), date);
+const soldeDe = cid => K.historique(S.releves, cid).at(-1);
+const initiales = n => n.split(/[\s-]+/).filter(Boolean).slice(0, 2).map(x => x[0]).join('').toUpperCase();
+const clairOuFonce = c => { const [r, g, b] = [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)); return (r * 299 + g * 587 + b * 114) / 1000 > 150 ? '#0e1a2f' : '#fff'; };
+const tuile = b => b.logo ? `<span class="tuile logo"><img src="${h(b.logo)}" alt=""></span>` : `<span class="tuile" style="background:${h(b.couleur)};color:${clairOuFonce(b.couleur)}">${h(initiales(b.nom))}</span>`;
+const gros = (v, dev) => { const s = K.format(v, dev), i = s.indexOf(','); return i < 0 ? h(s) : `${h(s.slice(0, i))}<small>${h(s.slice(i))}</small>`; };
+const lireDate = v => v || undefined;
+
+// Boîte de saisie : champs = [{ n, nom, type, v, options, aide, oblige }]. Entrée valide, Échap ferme.
+function saisir({ titre, champs, ok = 'Enregistrer', surOk, supprimer, large, apres }) {
+  const B = $('#boite'), un = c => {
+    const at = `id="c-${c.n}" name="${c.n}" ${c.oblige ? 'required' : ''} autocomplete="off"`, v = c.v ?? '';
+    const corps = c.type === 'choix' ? `<span class="choix"><select ${at}>${c.options.map(o => Array.isArray(o) ? o : [o, o]).map(([k, t]) => `<option value="${h(k)}" ${String(k) === String(v) ? 'selected' : ''}>${h(t)}</option>`).join('')}</select>${I.fleche}</span>`
+      : c.type === 'texte' ? `<textarea ${at} rows="3">${h(v)}</textarea>` : c.type === 'case' ? `<input type="checkbox" ${at} ${v ? 'checked' : ''}>` : c.type === 'html' ? c.html
+      : `<input ${at} type="${c.type === 'date' ? 'date' : c.type === 'mdp' ? 'password' : c.type === 'couleur' ? 'color' : 'text'}" ${c.type === 'date' ? 'max="2199-12-31"' : ''} ${c.type === 'nombre' ? 'inputmode="decimal"' : ''} ${c.liste ? `list="l-${c.n}"` : ''} placeholder="${h(c.exemple || '')}" value="${h(c.type === 'nombre' && v !== '' ? String(v).replace('.', ',') : v)}">${c.liste ? `<datalist id="l-${c.n}">${c.liste.map(x => `<option value="${h(x)}">`).join('')}</datalist>` : ''}`;
+    return `<div class="champ ${c.type === 'case' ? 'coche' : ''} ${c.demi ? 'demi' : ''}" data-champ="${c.n}"><label for="c-${c.n}">${h(c.nom)}</label>${corps}${c.aide ? `<small>${h(c.aide)}</small>` : ''}</div>`;
+  };
+  B.className = large ? 'large' : ''; B.innerHTML = `<form method="dialog"><h2>${h(titre)}</h2><div class="champs">${champs.map(un).join('')}</div><p class="erreur" role="alert"></p><div class="actions">${supprimer ? `<button type="button" class="discret rouge" data-suppr>${h(supprimer.nom)}</button>` : ''}<span class="vide"></span><button type="button" class="discret" data-fermer>Annuler</button><button class="principal">${h(ok)}</button></div></form>`;
+  const f = $('form', B), err = $('.erreur', B); $('[data-fermer]', B).onclick = () => B.close();
+  if (supprimer) $('[data-suppr]', B).onclick = async e => { if (!e.target.dataset.sur) { e.target.dataset.sur = 1; e.target.textContent = supprimer.sur; return; } try { await supprimer.faire(); B.close(); } catch (x) { err.textContent = x.message; } };
+  let encours = false; f.onsubmit = async e => {
+    e.preventDefault(); if (encours) return; err.textContent = ''; const r = {};
+    for (const c of champs) { const el = f.elements[c.n]; if (!el) continue; const v = c.type === 'case' ? el.checked : el.value.trim(); if (c.type === 'nombre') { if (v === '') r[c.n] = undefined; else { const n = K.lireNombre(v); if (n === null) { err.textContent = `« ${v} » n’est pas un montant.`; el.focus(); return; } r[c.n] = n; } } else r[c.n] = v === '' ? undefined : c.type === 'mdp' ? el.value : v; }
+    encours = true; try { if (await surOk(r) !== false) B.close(); } catch (x) { err.textContent = x.message; } finally { encours = false; }
+  };
+  if (B.open) B.close(); B.showModal(); apres?.(f, B); const p = $('[autofocus],input:not([type=color]):not([type=checkbox]),select,textarea', f); p?.focus(); if (p?.select && p.type !== 'date') p.select();
+}

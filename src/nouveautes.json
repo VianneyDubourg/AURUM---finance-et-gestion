@@ -1,0 +1,8 @@
+[
+  { "version": "1.0.0", "points": [
+    { "icone": "tableau", "nom": "Tableau de bord", "detail": "Ton total, sa courbe, ce que tu as gagné ou perdu, et une prévision à trois mois." },
+    { "icone": "comptes", "nom": "Comptes par banque", "detail": "Chaque compte a sa page, avec son passé et, s’il est rémunéré, les six prochains mois." },
+    { "icone": "immobilier", "nom": "Immobilier", "detail": "Une fiche par bien, avec le prix, les frais et les documents rangés à côté de ton fichier." },
+    { "icone": "ia", "nom": "Accès IA", "detail": "Une seule page où une IA lit tout et met tout à jour, avec vérification avant d’enregistrer." }
+  ] }
+]

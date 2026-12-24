@@ -1,0 +1,30 @@
+// Menu, navigation et messages venus du programme.
+'use strict';
+const MENU = [['tableau', 'Tableau de bord', 'tableau', 'tableau'], ['comptes', 'Comptes', 'comptes', 'comptes'], ['projets', 'Projets', 'projets', 'projets'], ['immobilier', 'Immobilier', 'immobilier', 'immobilier'], ['reglages', 'Réglages', 'reglages', null]];
+const NUAGE = { ajour: ['À jour', 'Ton fichier est bien sur Nextcloud.'], envoi: ['Envoi en cours', 'Nextcloud envoie la dernière version.'], attente: ['Pas envoyé', 'Tes changements sont sur cet ordinateur, mais pas encore sur Nextcloud. Connecte-toi à Internet et vérifie que Nextcloud est ouvert.'], erreur: ['Erreur d’envoi', 'Nextcloud signale un problème avec ton fichier. Ouvre Nextcloud pour voir le détail.'], local: ['Enregistré', 'Ton fichier est enregistré sur cet ordinateur.'] };
+const ZONE = { compte: 'comptes', projet: 'projets', bien: 'immobilier' };
+const route = () => location.hash.slice(1).split('/'), aller = r => { if (location.hash === '#' + r) afficher(); else location.hash = r; };
+const permise = p => p === 'reglages' || (Pages[p] && droit(ZONE[p] || p));
+let derniere = '';
+function afficher() {
+  if (!S) return; let [p, k] = route(); if (!permise(p)) { p = MENU.find(m => m[3] && droit(m[3]))?.[0] || (droit('ia') ? 'ia' : 'reglages'); k = undefined; history.replaceState(null, '', '#' + p); }
+  const actif = ZONE[p] || p, n = NUAGE[S.infos.nuage], m = S.infos.maj;
+  $('#menu').innerHTML = MENU.filter(x => !x[3] || droit(x[3])).map(([r, t, i]) => `<a href="#${r}" ${r === actif ? 'class="actif" aria-current="page"' : ''}>${I[i]}${t}${r === 'reglages' && m.etat === 'dispo' ? '<i class="point" title="Mise à jour disponible"></i>' : ''}</a>`).join('') + `<div class="bas">${droit('ia') ? `<a href="#ia" ${actif === 'ia' ? 'class="actif" aria-current="page"' : ''}>${I.ia}Accès IA</a>` : ''}<button data-verrou title="Ctrl+L">${I.verrou}Verrouiller</button><p class="nuage ${S.infos.nuage}" title="${h(n[1])}">${I[S.infos.nuage] || I.attente}<span>${n[0]}</span></p></div>`;
+  $('[data-verrou]').onclick = () => appel('verrouiller'); const v = $('#vue'), cle = p + '/' + (k || ''), haut = v.scrollTop; v.className = 'p-' + p;
+  if (p === 'ia' && derniere === cle && document.activeElement?.id === 'ia-texte') { const s = document.activeElement.selectionStart; Promise.resolve(Pages.ia(v)).then(() => { const t = $('#ia-texte'); t?.focus(); t?.setSelectionRange(s, s); }); }
+  else if (derniere === cle && document.activeElement?.id === 'cherche') { Pages[p](v, k); const t = $('#cherche'); t.focus(); t.setSelectionRange(t.value.length, t.value.length); }
+  else Pages[p](v, k);
+  v.scrollTop = derniere === cle ? haut : 0; derniere = cle;
+}
+window.onhashchange = () => { if ($('#boite').open) $('#boite').close(); afficher(); };
+let averti = '';
+aurum.sur((nom, x) => {
+  if (nom === 'etat' && S) { S = x; afficher(); } else if (nom === 'verrou') ouvrirPorte({ ...x, verrouille: true }); else if (nom === 'message') message(x);
+  else if (nom === 'nuage' && S) { S.infos.nuage = x; const n = NUAGE[x], p = $('.nuage'); if (p) { p.className = 'nuage ' + x; p.title = n[1]; p.innerHTML = `${I[x] || I.attente}<span>${n[0]}</span>`; } }
+  else if (nom === 'maj' && S) { S.infos.maj = x; if (x.etat === 'dispo' && averti !== x.version) { averti = x.version; avertir(); } if (route()[0] === 'reglages') Pages.reglages($('#vue')); else if (x.etat === 'dispo') afficher(); }
+});
+function avertir() { const e = document.createElement('div'); e.className = 'message'; e.textContent = `La version ${S.infos.maj.version} est disponible.`; const b = document.createElement('button'); b.textContent = 'Voir'; b.onclick = () => { e.remove(); aller('reglages'); }; e.append(b); $('#messages').replaceChildren(e); setTimeout(() => e.remove(), 12000); }
+document.addEventListener('keydown', e => { if (!S || !e.ctrlKey) return; if (e.key === 'l') { e.preventDefault(); appel('verrouiller'); } else if (e.key === 'z' && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName)) { e.preventDefault(); defaire(); } });
+document.addEventListener('dragover', e => e.preventDefault()); document.addEventListener('drop', e => e.preventDefault());
+const _entrer = entrer; entrer = e => { _entrer(e); if (e.infos.maj.etat === 'dispo' && averti !== e.infos.maj.version) { averti = e.infos.maj.version; avertir(); } appel('nouveautes').then(l => { if (l.length) { montrerNouveautes(l); appel('nouveautesVues'); } }).catch(() => {}); };
+appel('debut').then(d => d.ecran === 'ouvert' ? entrer(d.etat) : ouvrirPorte(d)).catch(e => message(e.message));

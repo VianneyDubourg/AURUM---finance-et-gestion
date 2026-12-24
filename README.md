@@ -1,17 +1,23 @@
 # Aurum
 
-Plateforme privée de gestion de patrimoine, publiée comme artifact Claude privé avec base de données. Aucun vrai chiffre dans ce dépôt.
+Un logiciel Windows pour savoir combien tu as d'argent en tout. Tes données tiennent dans un seul fichier chiffré, rangé où tu veux : sur ton ordinateur, dans Nextcloud, dans Google Drive.
 
-- `app/calcul.js` : calculs purs (intérêts, prévisions, bonus Westpac Life, prêts, parts immobilières, projets).
-- `app/donnees.js` : lecture en direct, contrôle, écriture avec historique.
-- `app/aurum.js`, `courbe.js`, `ville.js`, `aurum.css` : l'interface.
-- `app/exemple.js` : chiffres fictifs, affichés tant que la base n'a aucun compte.
-- `app/mode-emploi.json` : mode d'emploi pour Claude, copié dans la base sous `guide/claude`. Il n'est pas publié avec la page.
+## Pour développer
 
-Tests : `node --test tests/*.test.js`
+```bash
+npm install
+npm start
+npm test
+```
 
+- `src/commun/calcul.js` : calculs purs (total, tendance, intérêts, taux de change).
+- `src/principal/` : le programme. `coffre.js` chiffre le fichier, `donnees.js` contrôle, enregistre et réunit deux versions, `commandes.js` est le langage de la page Accès IA, `nuage.js` lit l'état de Nextcloud, `cours.js` va chercher les taux et les prix, `maj.js` les mises à jour.
+- `src/ecran/` : l'interface.
+- `tests/ecran.js` : parcours complet dans le vrai logiciel. `tests/maj.js` : installation et mise à jour sur Windows.
 
-## Règles
+## Sortir une version
 
-- Toute fonction ajoutée, changée ou retirée est décrite dans `app/documentation.js` dans la même version, avec une ligne dans « Nouveautés ».
-- `outils/rapport.js` prépare le mail du dimanche, avec le même moteur que la page.
+1. Changer `version` dans `package.json` et ajouter une entrée en haut de `src/nouveautes.json`.
+2. Lancer l'action GitHub « Logiciel » avec « Sortir cette version » coché.
+
+Aucune donnée personnelle ne doit entrer dans ce dépôt.
