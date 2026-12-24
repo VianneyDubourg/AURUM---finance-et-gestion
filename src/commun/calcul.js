@@ -71,8 +71,8 @@
     }).filter(Boolean);
     return { serie, manque: [...manque], partiel: manque.size ? null : partiel, parCompte };
   }
-  // Ce qu'un bien pèse dans le patrimoine : (valeur du bien entier - crédit restant) x part détenue. Sans valeur notée, le prix d'achat sert de valeur.
-  const netBien = b => { const v = b.valeur ?? b.prix; return v === undefined ? null : (v - (b.dette || 0)) * (b.part ?? 100) / 100; };
+  // Ce qu'un bien pèse dans le patrimoine : (valeur du bien entier - crédit restant) x part détenue. Sans valeur notée, le prix d'achat sert de valeur, sauf pour une part : on ne sait pas si ce prix est celui du tout ou de la part.
+  const netBien = b => { const v = b.valeur ?? ((b.part ?? 100) === 100 ? b.prix : undefined); return v === undefined ? null : (v - (b.dette || 0)) * (b.part ?? 100) / 100; };
   function patrimoine(biens, cours, devise, date) { // biens achetés à cette date, dans la monnaie demandée
     const C = Cours(cours), r = { biens: 0, compte: 0, sansValeur: 0, sansCours: 0 };
     for (const b of Object.values(biens)) { if (b.dateAchat > date) continue; const n = netBien(b); if (n === null) { r.sansValeur++; continue; } const e = C.convertir(n, b.devise, devise, date); if (e === null) { r.sansCours++; continue; } r.biens += e; r.compte++; }

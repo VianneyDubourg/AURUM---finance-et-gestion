@@ -164,3 +164,9 @@ test('patrimoine : comptes, bien à crédit, part de SCI, bien sans valeur ou ac
   const id = Object.keys(D.liste('biens'))[0]; D.ecrire([{ c: 'biens', id, v: { ...D.lire('biens', id), dateAchat: il(-30) } }], 'x'); assert.equal(D.vue(acces).patrimoine.biens, 81000);
   assert.equal(K.netBien({ valeur: 100, dette: 150, part: 50 }), -25); assert.equal(K.netBien({}), null);
 });
+
+test('patrimoine : part sans valeur, SCI sans part, achat futur, incomplet dit à l’IA', async () => {
+  assert.equal(K.netBien({ prix: 60000, part: 20 }), null); const { D, acces } = await neuf(); const dit = t => Cmd.analyser(D, acces, t).lignes[0];
+  assert.equal(dit('bien | S | sci | | | | | 500000').ok, false); assert.match(dit(`bien | F | maison | 300000 | EUR | ${il(-30)}`).message, /comptera pour .* à partir du/); assert.match(dit('bien | S | sci | 60000 | | | | | 20').message, /valeur à noter/);
+  appliquer(D, acces, 'bien | S | sci | 60000 | | | | | 20'); assert.match(Cmd.etat(D, acces), /immobilier compris : .*\(incomplet, biens sans valeur : 1\)\n/); appliquer(D, acces, 'bien | S | | | | | | 500000'); assert.equal(D.vue(acces).patrimoine.biens, 100000); assert.match(Cmd.etat(D, acces), /immobilier compris : [^(\n]*\n/);
+});
