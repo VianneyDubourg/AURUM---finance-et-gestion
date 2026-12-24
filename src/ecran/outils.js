@@ -33,8 +33,8 @@ const initiales = n => n.split(/[\s-]+/).filter(Boolean).slice(0, 2).map(x => x[
 const clairOuFonce = c => { const [r, g, b] = [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)); return (r * 299 + g * 587 + b * 114) / 1000 > 150 ? '#0e1a2f' : '#fff'; };
 // Une banque connue prend son logo et sa couleur toute seule, sauf si on en a choisi d'autres.
 const connue = b => Banques.trouver(b.nom);
-const logoDe = b => { const x = b.logo || b.sans ? null : connue(b); return b.logo || (x && S.infos.logos.includes(x.id) ? `../logos/${x.id}.png` : null); };
-const couleurDe = b => K.COULEURS.includes(b.couleur) && connue(b)?.couleur || b.couleur;
+const logoDe = b => { const x = b.logo || b.sans ? null : connue(b); return b.logo || (x && S.infos.logos[x.id] ? `../logos/${x.id}.png` : null); };
+const couleurDe = b => { const x = K.COULEURS.includes(b.couleur) && connue(b); return x ? S.infos.logos[x.id] || x.couleur : b.couleur; };
 const tuile = b => logoDe(b) ? `<span class="tuile logo"><img src="${h(logoDe(b))}" alt=""></span>` : `<span class="tuile" style="background:${h(couleurDe(b))};color:${clairOuFonce(couleurDe(b))}">${h(initiales(b.nom))}</span>`;
 const gros = (v, dev) => { const s = K.format(v, dev), i = s.indexOf(','); return i < 0 ? h(s) : `${h(s.slice(0, i))}<small>${h(s.slice(i))}</small>`; };
 const jour = () => S.jour > auj() ? S.jour : auj();

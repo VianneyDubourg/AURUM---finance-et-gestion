@@ -2,26 +2,24 @@
 (function (racine, fabrique) { if (typeof module === 'object' && module.exports) module.exports = fabrique(require('./calcul')); else racine.Banques = fabrique(racine.Calcul); })(typeof self !== 'undefined' ? self : this, function (K) {
   const TEXTE = `
 France EUR
-BoursoBank|boursobank.com|#d6006f|Boursorama,Bourso
-BNP Paribas|mabanque.bnpparibas|#00915a|BNP
+BoursoBank|boursobank.com+boursorama.com|#d6006f|Boursorama,Bourso
+BNP Paribas|mabanque.bnpparibas+group.bnpparibas+bnpparibas.com|#00915a|BNP
 Crédit Agricole|credit-agricole.fr|#007d8f|CA
 LCL|lcl.fr|#1f3f9a|Le Crédit Lyonnais
-Société Générale|societegenerale.fr|#e60028|SG
-Caisse d’Épargne|caisse-epargne.fr|#e3001b|CE,Caisse Epargne
+Société Générale|particuliers.sg.fr+sg.fr+societegenerale.com|#e60028|SG
+Caisse d’Épargne|caisse-epargne.fr+groupebpce.com|#e3001b|CE,Caisse Epargne
 Banque Populaire|banquepopulaire.fr|#0a6eb4|BP
 Crédit Mutuel|creditmutuel.fr|#1d4f9c|CM
-Crédit Mutuel de Bretagne|cmb.fr|#00703c|CMB
-Arkéa|arkea.com|#e4003a|
+Crédit Mutuel de Bretagne|cmb.fr+cmb.bzh|#00703c|CMB
+Arkéa|arkea.com+cm-arkea.com|#e4003a|
 CIC|cic.fr|#0a6b9d|
 La Banque Postale|labanquepostale.fr|#0b3a82|Banque Postale,LBP
 Crédit Coopératif|credit-cooperatif.coop|#0067a5|
-Crédit du Nord|credit-du-nord.fr|#0a4c8c|
 Fortuneo|fortuneo.fr|#7ab317|
 Hello bank!|hellobank.fr|#1eb4c8|Hellobank
 Monabanq|monabanq.com|#e5007d|
 BforBank|bforbank.com|#003a70|
 Orange Bank|orangebank.fr|#ff7900|
-Ma French Bank|mafrenchbank.fr|#0a3cff|
 AXA Banque|axabanque.fr|#00008f|AXA
 Louvre Banque Privée|louvrebanqueprivee.fr|#1b2a49|
 Nickel|nickel.eu|#ff5f00|Compte Nickel
@@ -33,7 +31,7 @@ Shine|shine.fr|#5b3df5|
 Pixpay|pixpay.fr|#5a31f4|
 Kard|kard.eu|#4b2bff|
 Cofidis|cofidis.fr|#f5a800|
-Cetelem|cetelem.fr|#4ea52b|
+Cetelem|cetelem.fr+cetelem.com|#4ea52b|
 Floa|floabank.fr|#ff4f5e|
 Distingo Bank|distingobank.fr|#0b5cab|Distingo
 Milleis|milleis.fr|#1f2a44|
@@ -50,7 +48,7 @@ Linxea|linxea.com|#0f4c81|
 Spirica|spirica.fr|#00826e|
 Suravenir|suravenir.fr|#e4003a|
 Generali|generali.fr|#c21b17|
-Natixis Interépargne|natixis.com|#581d74|Natixis
+Natixis Interépargne|natixis.com+interepargne.natixis.com|#581d74|Natixis
 Amundi|amundi-ee.com|#003c71|
 Epsor|epsor.fr|#3b35d9|
 DEGIRO|degiro.fr|#009fdf|
@@ -116,7 +114,7 @@ UBank|ubank.com.au|#6b3df0|
 ME Bank|mebank.com.au|#e6007e|
 Great Southern Bank|greatsouthernbank.com.au|#0a6e5c|
 Bank Australia|bankaust.com.au|#e4002b|
-AMP|amp.com.au|#0a2f87|AMP Bank
+AMP|amp.com.au+amp.com|#0a2f87|AMP Bank
 Rabobank Australie|rabobank.com.au|#000099|Rabobank Australia
 HSBC Australie|hsbc.com.au|#db0011|HSBC Australia
 People First Bank|peoplefirstbank.com.au|#0f3a5f|
@@ -129,7 +127,7 @@ SelfWealth|selfwealth.com.au|#0e2a5c|
 Raiz|raizinvest.com.au|#2a7de1|
 Spaceship|spaceship.com.au|#ff4b3e|
 Pearler|pearler.com|#0f5257|
-Vanguard Australie|vanguard.com.au|#c20029|Vanguard Australia
+Vanguard Australie|vanguard.com.au+vanguard.com|#c20029|Vanguard Australia
 AustralianSuper|australiansuper.com|#00558c|
 Australian Retirement Trust|australianretirementtrust.com.au|#1b365d|ART
 Hostplus|hostplus.com.au|#0085ca|
@@ -167,7 +165,7 @@ Comdirect|comdirect.de|#fff500|
 Sparkasse|sparkasse.de|#ff0000|
 Postbank|postbank.de|#ffcc00|
 Rabobank|rabobank.nl|#000099|
-ABN AMRO|abnamro.nl|#009286|
+ABN AMRO|abnamro.nl+abnamro.com|#009286|
 ASN Bank|asnbank.nl|#0a6b3d|
 Santander|santander.com|#ec0000|
 BBVA|bbva.com|#001391|
@@ -175,7 +173,7 @@ CaixaBank|caixabank.es|#007eae|La Caixa
 Sabadell|bancsabadell.com|#006dff|Banco Sabadell
 Bankinter|bankinter.com|#ff6200|
 Openbank|openbank.es|#e4002b|
-Intesa Sanpaolo|intesasanpaolo.com|#258900|
+Intesa Sanpaolo|intesasanpaolo.com+group.intesasanpaolo.com|#258900|
 UniCredit|unicredit.it|#e2001a|
 Fineco|finecobank.com|#0a3a6b|FinecoBank
 Banco BPM|bancobpm.it|#0a7a4c|
@@ -250,14 +248,14 @@ SCB|scb.co.th|#4e2e7f|Siam Commercial Bank
 Krungthai|krungthai.com|#1ba5e1|
 DBS|dbs.com|#e60000|
 OCBC|ocbc.com|#e1251b|
-UOB|uobgroup.com|#0b3b8c|
+UOB|uobgroup.com+uob.com.sg|#0b3b8c|
 BCA|bca.co.id|#0060af|
 Bank Mandiri|bankmandiri.co.id|#003d79|Mandiri
-MUFG|mufg.jp|#e60000|
+MUFG|mufg.jp+bk.mufg.jp|#e60000|
 Sony Bank|sonybank.net|#1b1b1b|
 Rakuten Bank|rakuten-bank.co.jp|#bf0000|
 ICBC|icbc.com.cn|#c7000b|
-HDFC Bank|hdfcbank.com|#004b8d|
+HDFC Bank|hdfcbank.com+hdfcbank.bank.in|#004b8d|
 ICICI Bank|icicibank.com|#ae282e|
 Afrique et Amérique du Sud -
 Attijariwafa Bank|attijariwafabank.com|#f39200|
@@ -269,7 +267,7 @@ Itaú|itau.com.br|#ec7000|
 Bradesco|banco.bradesco|#cc092f|
 Mercado Pago|mercadopago.com|#00a1e4|`;
   const cle = s => K.simple(s).replace(/œ/g, 'oe').replace(/[^a-z0-9]/g, ''), LISTE = []; let pays, devise;
-  for (const l of TEXTE.trim().split('\n')) if (!l.includes('|')) { const i = l.lastIndexOf(' '); pays = l.slice(0, i); devise = l.slice(i + 1).replace('-', ''); } /* devise : seulement là où elle est évidente */ else { const [nom, site, couleur, autres] = l.split('|'); LISTE.push({ id: cle(nom), nom, site, couleur, pays, devise, cles: [nom, ...autres.split(',').filter(Boolean)].map(cle) }); }
+  for (const l of TEXTE.trim().split('\n')) if (!l.includes('|')) { const i = l.lastIndexOf(' '); pays = l.slice(0, i); devise = l.slice(i + 1).replace('-', ''); } /* devise : seulement là où elle est évidente */ else { const [nom, sites, couleur, autres] = l.split('|'); LISTE.push({ id: cle(nom), nom, site: sites.split('+')[0], sites: sites.split('+'), couleur, pays, devise, cles: [nom, ...autres.split(',').filter(Boolean)].map(cle) }); }
   const EXACT = new Map(); for (const b of LISTE) for (const k of b.cles) if (!EXACT.has(k)) EXACT.set(k, b);
   // « Boursorama », « BOURSO », « Crédit Agricole Normandie », « Banque BNP » : on cherche le nom entier, puis sans le mot banque, puis un début de nom assez long pour être sûr.
   const vus = new Map();
@@ -284,11 +282,14 @@ Mercado Pago|mercadopago.com|#00a1e4|`;
   const rvb = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)), hexa = t => '#' + t.map(x => Math.round(Math.max(0, Math.min(255, x))).toString(16).padStart(2, '0')).join('');
   const lum = t => t.map(x => (x /= 255) <= .04045 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4).reduce((s, x, i) => s + x * [.2126, .7152, .0722][i], 0), contraste = c => 1.05 / (lum(rvb(c)) + .05);
   const lisible = (c, min = 3) => { let t = rvb(c); for (let i = 0; i < 60 && contraste(hexa(t)) < min; i++) t = t.map(x => x * .95); return hexa(t); };
+  const teinteDe = c => { const [r, g, b] = rvb(c), M = Math.max(r, g, b), d = M - Math.min(r, g, b); return d < 30 ? null : 60 * (M === r ? ((g - b) / d + 6) % 6 : M === g ? (b - r) / d + 2 : (r - g) / d + 4); };
+  // Couleur d'une banque : celle de la liste si elle va avec son logo, sinon celle mesurée sur le logo.
+  function accorder(prevue, mesuree) { const a = teinteDe(prevue), b = mesuree ? teinteDe(mesuree) : null; if (b === null) return prevue; const e = a === null ? 360 : Math.abs(a - b); return Math.min(e, 360 - e) <= 25 && a !== null ? prevue : mesuree; }
   // Couleur principale d'une image : la teinte vive la plus présente ; à défaut, le ton sombre. p : octets [r, v, b, a…].
   function dominante(p) {
-    const T = Array.from({ length: 24 }, () => [0, 0, 0, 0]); let sombre = 0, n = 0;
-    for (let i = 0; i < p.length; i += 4) { const [r, g, b, a] = [p[i], p[i + 1], p[i + 2], p[i + 3]]; if (a < 128) continue; n++; const M = Math.max(r, g, b), m = Math.min(r, g, b), d = M - m; if (M < 60) sombre++; if (d < 45 || d / M < .3) continue; const teinte = M === r ? ((g - b) / d + 6) % 6 : M === g ? (b - r) / d + 2 : (r - g) / d + 4, x = T[Math.floor(teinte * 4) % 24]; x[0]++; x[1] += r; x[2] += g; x[3] += b; }
-    const g = T.reduce((a, b) => b[0] > a[0] ? b : a); return !n ? null : g[0] > n * .04 ? hexa(g.slice(1).map(x => x / g[0])) : sombre > n * .1 ? '#1b1b1b' : null;
+    const T = Array.from({ length: 24 }, () => [0, 0, 0, 0, 0]); let sombre = 0, n = 0;
+    for (let i = 0; i < p.length; i += 4) { const [r, g, b, a] = [p[i], p[i + 1], p[i + 2], p[i + 3]]; if (a < 128) continue; n++; const M = Math.max(r, g, b), m = Math.min(r, g, b), d = M - m; if (M < 60) sombre++; if (d < 45 || d / M < .3) continue; const teinte = M === r ? ((g - b) / d + 6) % 6 : M === g ? (b - r) / d + 2 : (r - g) / d + 4, x = T[Math.floor(teinte * 4) % 24], p2 = d * d; x[0]++; x[1] += r * p2; x[2] += g * p2; x[3] += b * p2; x[4] += p2; }
+    const g = T.reduce((a, b) => b[0] > a[0] ? b : a); return !n ? null : g[0] > n * .04 ? hexa(g.slice(1, 4).map(x => x / g[4])) : sombre > n * .1 ? '#1b1b1b' : null;
   }
-  return { LISTE, trouver, chercher, lisible, contraste, dominante, cle };
+  return { LISTE, trouver, chercher, lisible, contraste, accorder, dominante, cle };
 });

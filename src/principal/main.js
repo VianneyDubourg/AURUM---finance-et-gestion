@@ -13,7 +13,7 @@ const options = () => ({ sauvegardes: path.join(sauvegardes(), D?.id || 'attente
 const docs = () => path.join(path.dirname(D.chemin), path.basename(D.chemin, '.aurum') + ' documents');
 const moi = () => { const a = D && D.droits(acces); if (!a) throw new Error('Aurum est verrouillé.'); return a; };
 const admin = () => { if (!moi().admin) throw new Error('Réservé à l’administrateur.'); };
-const LOGOS = (() => { try { return JSON.parse(fs.readFileSync(path.join(__dirname, '../logos/liste.json'), 'utf8')); } catch { return []; } })(); // logos rangés dans le logiciel à sa fabrication
+const LOGOS = (() => { try { return JSON.parse(fs.readFileSync(path.join(__dirname, '../logos/liste.json'), 'utf8')); } catch { return {}; } })(); // logos et couleurs rangés dans le logiciel à sa fabrication
 const { logoDuSite, petit } = require('./logos');
 const infos = () => ({ version: app.getVersion(), chemin: conf.chemin, nuage: nuage.etat, maj: maj.etat, cours: cours.info, roles: ROLES, logos: LOGOS });
 const etat = () => ({ ...D.vue(acces), infos: infos() });
