@@ -1,5 +1,20 @@
 [
  {
+  "version": "1.2.0",
+  "points": [
+   {
+    "icone": "comptes",
+    "nom": "Banques connues",
+    "detail": "Plus de 250 banques et plateformes dans la liste, avec leur vrai logo."
+   },
+   {
+    "icone": "tableau",
+    "nom": "Courbes à leurs couleurs",
+    "detail": "La courbe d’un compte prend la couleur principale de sa banque."
+   }
+  ]
+ },
+ {
   "version": "1.1.0",
   "points": [
    {

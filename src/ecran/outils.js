@@ -31,7 +31,11 @@ const enPrincipale = (v, dev, date = auj()) => cours().convertir(v, dev, devise(
 const soldeDe = cid => K.historique(S.releves, cid).at(-1);
 const initiales = n => n.split(/[\s-]+/).filter(Boolean).slice(0, 2).map(x => x[0]).join('').toUpperCase();
 const clairOuFonce = c => { const [r, g, b] = [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)); return (r * 299 + g * 587 + b * 114) / 1000 > 150 ? '#0e1a2f' : '#fff'; };
-const tuile = b => b.logo ? `<span class="tuile logo"><img src="${h(b.logo)}" alt=""></span>` : `<span class="tuile" style="background:${h(b.couleur)};color:${clairOuFonce(b.couleur)}">${h(initiales(b.nom))}</span>`;
+// Une banque connue prend son logo et sa couleur toute seule, sauf si on en a choisi d'autres.
+const connue = b => Banques.trouver(b.nom);
+const logoDe = b => { const x = b.logo || b.sans ? null : connue(b); return b.logo || (x && S.infos.logos.includes(x.id) ? `../logos/${x.id}.png` : null); };
+const couleurDe = b => K.COULEURS.includes(b.couleur) && connue(b)?.couleur || b.couleur;
+const tuile = b => logoDe(b) ? `<span class="tuile logo"><img src="${h(logoDe(b))}" alt=""></span>` : `<span class="tuile" style="background:${h(couleurDe(b))};color:${clairOuFonce(couleurDe(b))}">${h(initiales(b.nom))}</span>`;
 const gros = (v, dev) => { const s = K.format(v, dev), i = s.indexOf(','); return i < 0 ? h(s) : `${h(s.slice(0, i))}<small>${h(s.slice(i))}</small>`; };
 const jour = () => S.jour > auj() ? S.jour : auj();
 const actuel = k => { const c = S.comptes[k], s = soldeDe(k); return c.ferme && s ? { d: c.ferme, v: 0 } : s; };
@@ -48,6 +52,7 @@ function saisir({ titre, champs, ok = 'Enregistrer', surOk, supprimer, large, ap
     const at = `id="c-${c.n}" name="${c.n}" ${c.oblige ? 'required' : ''} autocomplete="off"`, v = c.v ?? '';
     const corps = c.type === 'choix' ? `<span class="choix"><select ${at}>${c.options.map(o => Array.isArray(o) ? o : [o, o]).map(([k, t]) => `<option value="${h(k)}" ${String(k) === String(v) ? 'selected' : ''}>${h(t)}</option>`).join('')}</select>${I.fleche}</span>`
       : c.type === 'texte' ? `<textarea ${at} rows="3">${h(v)}</textarea>` : c.type === 'case' ? `<input type="checkbox" ${at} ${v ? 'checked' : ''}>` : c.type === 'html' ? c.html
+      : c.type === 'banque' ? `<span class="combo"><input ${at} type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="l-${c.n}" placeholder="${h(c.exemple || '')}" value="${h(v)}"><ul id="l-${c.n}" role="listbox" hidden></ul></span>`
       : `<input ${at} type="${c.type === 'date' ? 'date' : c.type === 'mdp' ? 'password' : c.type === 'couleur' ? 'color' : 'text'}" ${c.type === 'date' ? 'max="2199-12-31"' : ''} ${c.type === 'nombre' ? 'inputmode="decimal"' : ''} ${c.liste ? `list="l-${c.n}"` : ''} placeholder="${h(c.exemple || '')}" value="${h(c.type === 'nombre' && v !== '' ? K.ecrit(v) : v)}">${c.liste ? `<datalist id="l-${c.n}">${c.liste.map(x => `<option value="${h(x)}">`).join('')}</datalist>` : ''}`;
     return `<div class="champ ${c.type === 'case' ? 'coche' : ''} ${c.demi ? 'demi' : ''}" data-champ="${c.n}"><label for="c-${c.n}">${h(c.nom)}</label>${corps}${c.aide ? `<small>${h(c.aide)}</small>` : ''}</div>`;
   };
@@ -59,5 +64,23 @@ function saisir({ titre, champs, ok = 'Enregistrer', surOk, supprimer, large, ap
     for (const c of champs) { const el = f.elements[c.n]; if (!el) continue; const v = c.type === 'case' ? el.checked : el.value.trim(); if (c.type === 'nombre') { if (v === '') r[c.n] = undefined; else { const pour = c.nom.includes('%'), n = K.lireNombre(pour ? v.replace(/\s*%$/, '') : v); if (n === null) { err.textContent = `« ${v} » n’est pas un ${pour ? 'pourcentage' : 'montant'}.`; el.focus(); return; } if (K.ambigu(v) && v !== el.defaultValue && !(typeof c.libre === 'function' ? c.libre(f) : c.libre)) { err.textContent = K.precise(v); el.focus(); return; } r[c.n] = n; } } else r[c.n] = v === '' ? undefined : c.type === 'mdp' ? el.value : v; }
     encours = true; try { if (await surOk(r) !== false) B.close(); } catch (x) { err.textContent = x.message; } finally { encours = false; }
   };
+  for (const c of champs) if (c.type === 'banque') listeBanques(f.elements[c.n], $(`#l-${c.n}`, f), x => c.choisie?.(f, x));
   if (B.open) B.close(); B.showModal(); apres?.(f, B); const p = $('[autofocus],input:not([type=color]):not([type=checkbox]),select,textarea', f); p?.focus(); if (p?.select && p.type !== 'date') p.select();
 }
+
+// Liste des banques sous le champ : les tiennes d'abord, puis les banques connues. Un autre nom reste permis.
+function listeBanques(champ, ul, choisie) {
+  let l = [], i = -1; const fermer = () => { ul.hidden = true; i = -1; champ.setAttribute('aria-expanded', 'false'); champ.removeAttribute('aria-activedescendant'); };
+  const prendre = b => { champ.value = b.nom; fermer(); choisie(connue(b)); };
+  const viser = n => { i = n; [...ul.children].forEach((e, k) => e.setAttribute('aria-selected', k === i)); ul.children[i]?.scrollIntoView({ block: 'nearest' }); champ.setAttribute('aria-activedescendant', ul.children[i]?.id || ''); };
+  const montrer = () => {
+    const q = Banques.cle(champ.value), miennes = tri(S.banques).map(([, b]) => b).filter(b => !q || Banques.cle(b.nom).includes(q)), deja = new Set(tri(S.banques).map(([, b]) => connue(b)?.id)); l = [...miennes, ...Banques.chercher(champ.value).filter(b => !deja.has(b.id))].slice(0, 8);
+    if (!l.length || (l.length === 1 && l[0].nom === champ.value)) return fermer();
+    ul.innerHTML = l.map((b, k) => `<li role="option" id="${ul.id}-${k}" aria-selected="false">${tuile(b)}<span>${h(b.nom)}</span><small>${h(miennes.includes(b) ? 'Déjà dans Aurum' : b.pays)}</small></li>`).join(''); ul.hidden = false; i = -1; champ.setAttribute('aria-expanded', 'true');
+    [...ul.children].forEach((e, k) => { e.onpointerdown = ev => { ev.preventDefault(); prendre(l[k]); }; });
+  };
+  champ.oninput = champ.onclick = montrer; champ.onblur = fermer;
+  champ.onkeydown = e => { if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (ul.hidden) return montrer(); viser((i + (e.key === 'ArrowDown' ? 1 : l.length + (i < 0 ? 1 : 0) - 1)) % l.length); } else if (ul.hidden) return; else if (e.key === 'Enter' && i >= 0) { e.preventDefault(); prendre(l[i]); } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); fermer(); } };
+}
+// Couleur principale d'un logo choisi à la main.
+async function couleurLogo(url) { const im = new Image(); im.src = url; await im.decode(); const t = document.createElement('canvas'); t.width = t.height = 64; const g = t.getContext('2d'); g.drawImage(im, 0, 0, 64, 64); return Banques.dominante(g.getImageData(0, 0, 64, 64).data); }

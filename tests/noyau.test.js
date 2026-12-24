@@ -170,3 +170,8 @@ test('patrimoine : part sans valeur, SCI sans part, achat futur, incomplet dit �
   assert.equal(dit('bien | S | sci | | | | | 500000').ok, false); assert.match(dit(`bien | F | maison | 300000 | EUR | ${il(-30)}`).message, /comptera pour .* à partir du/); assert.match(dit('bien | S | sci | 60000 | | | | | 20').message, /valeur à noter/);
   appliquer(D, acces, 'bien | S | sci | 60000 | | | | | 20'); assert.match(Cmd.etat(D, acces), /immobilier compris : .*\(incomplet, biens sans valeur : 1\)\n/); appliquer(D, acces, 'bien | S | | | | | | 500000'); assert.equal(D.vue(acces).patrimoine.biens, 100000); assert.match(Cmd.etat(D, acces), /immobilier compris : [^(\n]*\n/);
 });
+test('banques connues : noms, couleurs lisibles, couleur d’un logo', () => {
+  const B = require('../src/commun/banques'); assert.ok(B.LISTE.length > 250); assert.equal(new Set(B.LISTE.map(b => b.id)).size, B.LISTE.length); for (const b of B.LISTE) { assert.match(b.couleur, /^#[0-9a-f]{6}$/, b.nom); assert.ok(b.site.includes('.') && !/[\s/]/.test(b.site), b.nom); assert.equal(B.trouver(b.nom), b); assert.ok(B.contraste(B.lisible(b.couleur)) >= 3, b.nom); }
+  for (const [n, a] of [['Boursorama', 'BoursoBank'], ['WESTPAC life', 'Westpac'], ['Brix', 'Bricks'], ['Crédit Agricole Normandie', 'Crédit Agricole'], ['Banque BNP', 'BNP Paribas']]) assert.equal(B.trouver(n)?.nom, a); for (const n of ['Banque française', 'Tirelire', 'Upstairs', 'Banque', '']) assert.equal(B.trouver(n), null, n);
+  const p = []; for (let i = 0; i < 400; i++) p.push(...(i % 4 ? [255, 255, 255, 255] : [213, 0, 43, 255])); assert.equal(B.dominante(p), '#d5002b'); assert.equal(B.dominante([0, 0, 0, 0]), null);
+});

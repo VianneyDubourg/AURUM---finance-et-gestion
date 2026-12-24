@@ -13,7 +13,9 @@ const options = () => ({ sauvegardes: path.join(sauvegardes(), D?.id || 'attente
 const docs = () => path.join(path.dirname(D.chemin), path.basename(D.chemin, '.aurum') + ' documents');
 const moi = () => { const a = D && D.droits(acces); if (!a) throw new Error('Aurum est verrouillé.'); return a; };
 const admin = () => { if (!moi().admin) throw new Error('Réservé à l’administrateur.'); };
-const infos = () => ({ version: app.getVersion(), chemin: conf.chemin, nuage: nuage.etat, maj: maj.etat, cours: cours.info, roles: ROLES });
+const LOGOS = (() => { try { return JSON.parse(fs.readFileSync(path.join(__dirname, '../logos/liste.json'), 'utf8')); } catch { return []; } })(); // logos rangés dans le logiciel à sa fabrication
+const { logoDuSite, petit } = require('./logos');
+const infos = () => ({ version: app.getVersion(), chemin: conf.chemin, nuage: nuage.etat, maj: maj.etat, cours: cours.info, roles: ROLES, logos: LOGOS });
 const etat = () => ({ ...D.vue(acces), infos: infos() });
 const pousser = () => { if (D) { if (!D.droits(acces)) return verrouiller(); dire('etat', etat()); } };
 const fait = () => { setTimeout(avertir, 50); nuage.aEcrit(D.rev); return etat(); };
@@ -85,8 +87,8 @@ const F = {
   documentOuvrir: async id => { const p = fichierDoc(id); if (!fs.existsSync(p)) throw new Error('Le fichier n’est plus dans le dossier.'); if (OUVRABLES.test(p)) { const e = await shell.openPath(p); if (e) throw new Error('Aucun logiciel n’a pu ouvrir ce fichier.'); } else shell.showItemInFolder(p); },
   documentMontrer: id => shell.showItemInFolder(fichierDoc(id)),
 
-  logoImage: async () => { D.exiger(acces, 'banques'); const r = await dialog.showOpenDialog(fen, { title: 'Logo de la banque', filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp', 'ico', 'bmp'] }], properties: ['openFile'] }); if (r.canceled) return null; const i = nativeImage.createFromPath(r.filePaths[0]); if (i.isEmpty()) throw new Error('Cette image ne se laisse pas lire.'); return petit(i); },
-  logoSite: site => { D.exiger(acces, 'banques'); return logoDuSite(site); },
+  logoImage: async () => { D.exiger(acces, 'banques'); const r = await dialog.showOpenDialog(fen, { title: 'Logo de la banque', filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp', 'ico', 'bmp'] }], properties: ['openFile'] }); if (r.canceled) return null; const i = nativeImage.createFromPath(r.filePaths[0]); if (i.isEmpty()) throw new Error('Cette image ne se laisse pas lire.'); return petit(i).toDataURL(); },
+  logoSite: async site => { D.exiger(acces, 'banques'); return (await logoDuSite(site)).toDataURL(); },
 
   deplacer: async () => {
     admin(); const E = D, d = await chercherDossier(path.dirname(D.chemin)); if (D !== E || !d || path.resolve(d) === path.dirname(path.resolve(D.chemin))) return null;
@@ -110,15 +112,6 @@ const F = {
   coursMaintenant: async () => { moi(); await cours.actualiser(D); return etat(); }
 };
 function plusRecent(a, b) { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i]; return false; }
-const petit = i => { const { width: w, height: h } = i.getSize(), k = 128 / Math.max(w, h); return (k < 1 ? i.resize({ width: Math.round(w * k), height: Math.round(h * k), quality: 'best' }) : i).toDataURL(); };
-async function logoDuSite(site) { // lit l'icône sur le site de la banque lui-même, uniquement quand on clique sur le bouton
-  let u; try { u = new URL(/^https?:/.test(site) ? site : 'https://' + site); } catch { throw new Error('Adresse incomprise. Exemple : westpac.com.au'); } if (u.protocol !== 'https:') u.protocol = 'https:';
-  const lire = async x => { const r = await net.fetch(x, { signal: AbortSignal.timeout(10000) }); if (!r.ok) throw new Error(); const b = Buffer.from(await r.arrayBuffer()); if (b.length > 5e6) throw new Error(); return { b, url: r.url }; }, essais = [];
-  try { const { b, url } = await lire(u.href); for (const m of b.toString('utf8').matchAll(/<link\b[^>]*>/gi)) { const rel = /rel=["']?([^"'>]*)/i.exec(m[0])?.[1] || '', href = /href=["']?([^"'\s>]+)/i.exec(m[0])?.[1]; if (href && /icon/i.test(rel) && !/mask/i.test(rel) && !/\.svg/i.test(href)) essais.push([/apple/i.test(rel) ? 999 : Number(/sizes=["']?(\d+)/i.exec(m[0])?.[1] || 1), new URL(href.replace(/&amp;/g, '&'), url).href]); } } catch { /* on tente les adresses habituelles */ }
-  essais.sort((a, b) => b[0] - a[0]); for (const x of [...essais.map(e => e[1]), new URL('/apple-touch-icon.png', u).href, new URL('/favicon.ico', u).href].slice(0, 8)) try { const { b } = await lire(x); let i = nativeImage.createFromBuffer(b); if (i.isEmpty()) { const g = icoPng(b); if (g) i = nativeImage.createFromBuffer(g); } if (!i.isEmpty()) return petit(i); } catch { /* suivante */ }
-  throw new Error('Pas de logo trouvé sur ce site. Tu peux choisir une image.');
-}
-function icoPng(b) { if (b.length < 22 || b.readUInt32LE(0) !== 0x10000) return null; let m = null; for (let i = 0; i < b.readUInt16LE(4) && 22 + i * 16 <= b.length; i++) { const o = 6 + i * 16, s = b.readUInt32LE(o + 8), d = b.readUInt32LE(o + 12); if (b.subarray(d, d + 4).toString('hex') === '89504e47' && (!m || s > m.length)) m = b.subarray(d, d + s); } return m; }
 
 if (!app.requestSingleInstanceLock()) app.quit();
 else {

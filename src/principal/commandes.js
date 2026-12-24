@@ -28,6 +28,7 @@ Tu peux tout faire depuis cette page : lire l'état, écrire des commandes, vér
 
 ## Commandes
 banque | nom | site web
+  Banque connue (Westpac, BoursoBank…) : écris son nom courant, son logo et sa couleur viennent seuls.
 compte | banque | nom | type | devise | taux par an | argent mis | origine
   type : courant, epargne, placement, crypto, autre. Devise : EUR, AUD, USD… ou BTC, ETH… pour une crypto.
   Origine : « virement » si l'argent vient d'un autre compte déjà noté ici dont le solde va baisser d'autant. S'il est déjà à jour, laisse vide.

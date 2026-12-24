@@ -22,7 +22,7 @@ function erreur(m) { throw new Error(m); }
 const CODES = [...Object.keys(K.MONNAIES), ...Object.keys(K.CRYPTOS)], G = 1e12;
 const image = v => v === undefined || v === '' ? undefined : typeof v === 'string' && v.length < 4e5 && /^data:image\/(png|jpeg|webp|gif|svg\+xml|x-icon|vnd\.microsoft\.icon);base64,[A-Za-z0-9+/=]+$/.test(v) ? v : erreur('image refusée');
 const FORME = {
-  banques: { nom: texte(60, 1), couleur: v => v === undefined ? '#1f63e0' : /^#[0-9a-f]{6}$/i.test(v) ? v : erreur('couleur invalide'), logo: image, site: texte(200) },
+  banques: { nom: texte(60, 1), couleur: v => v === undefined ? '#1f63e0' : /^#[0-9a-f]{6}$/i.test(v) ? v : erreur('couleur invalide'), logo: image, sans: v => v ? true : undefined, site: texte(200) },
   comptes: { banque: texte(40, 1), nom: texte(80, 1), type: parmi(Object.keys(K.TYPES), 'courant'), devise: parmi(CODES, 'EUR'), taux: nombre(0, 100), investi: nombre(0, G), investiDevise: v => v === undefined ? undefined : parmi(Object.keys(K.MONNAIES))(v), note: texte(2000), ferme: date(), vire: v => v ? true : undefined },
   releves: { compte: texte(40, 1), date: date(1), montant: nombre(-G, G, 1) },
   projets: { nom: texte(80, 1), budget: nombre(0, G), devise: parmi(Object.keys(K.MONNAIES), 'EUR'), note: texte(4000) },
@@ -100,7 +100,7 @@ class Donnees {
         for (const f of x.v.faits) { const [a, b] = x.v.annule ? [f.b, f.a] : [f.a, f.b], e = r[f.c + '/' + f.id] ||= { c: f.c, id: f.id, champs: new Set() }; e.b = b; e.j = k + (x.v.annule ? '-' : ''); if (!a !== !b) e.existence = true; for (const q of Object.keys(FORME[f.c])) if (js(a?.[q]) !== js(b?.[q])) e.champs.add(q); }
       } return r; };
     const A = bilan(this.d.journal, autre.journal), B = bilan(autre.journal, this.d.journal), r = [];
-    for (const k of Object.keys(A)) { const x = A[k], y = B[k]; if (!y || js(x.b) === js(y.b)) continue; const champs = x.b && y.b ? Object.keys(FORME[x.c]).filter(q => x.champs.has(q) && y.champs.has(q) && js(x.b[q]) !== js(y.b[q])) : []; if (champs.length || !x.b || !y.b) r.push({ x, y, champs }); }
+    for (const k of Object.keys(A)) { const x = A[k], y = B[k]; if (!y || js(x.b) === js(y.b)) continue; const champs = x.b && y.b ? Object.keys(FORME[x.c]).filter(q => q !== 'sans' && x.champs.has(q) && y.champs.has(q) && js(x.b[q]) !== js(y.b[q])) : []; if (champs.length || !x.b || !y.b) r.push({ x, y, champs }); }
     return r;
   }
   signaler({ x, y, champs }) {
