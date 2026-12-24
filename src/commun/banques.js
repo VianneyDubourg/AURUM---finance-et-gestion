@@ -276,7 +276,7 @@ Mercado Pago|mercadopago.com|#00a1e4|`;
     const r = EXACT.get(n) || EXACT.get(cle(mots.filter(m => !['banque', 'bank', 'banco', 'la', 'le'].includes(m)).join(''))) || LISTE.flatMap(b => b.cles.filter(k => k.length >= 5 && mots.some((_, i) => cle(mots.slice(0, i + 1).join('')) === k)).map(k => [k.length, b])).sort((a, b) => b[0] - a[0])[0]?.[1] || null;
     vus.set(nom, r); return r;
   }
-  function chercher(q, max = 8) { const n = cle(q); if (!n) return []; const note = b => Math.min(...b.cles.map(k => k === n ? 0 : k.startsWith(n) ? 1 : k.includes(n) && n.length > 2 ? 2 : 9)); return LISTE.map((b, i) => [note(b), i, b]).filter(x => x[0] < 9).sort((a, b) => a[0] - b[0] || a[1] - b[1]).slice(0, max).map(x => x[2]); }
+  function chercher(q, max = 8) { const n = cle(q); if (!n) return []; const note = b => Math.min(...b.cles.map(k => k === n ? 0 : k.startsWith(n) ? 1 : k.includes(n) && n.length > 3 ? 2 : 9)); return LISTE.map((b, i) => [note(b), i, b]).filter(x => x[0] < 9).sort((a, b) => a[0] - b[0] || a[1] - b[1]).slice(0, max).map(x => x[2]); }
 
   // Couleurs : la même teinte, foncée juste ce qu'il faut pour se lire sur fond blanc.
   const rvb = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)), hexa = t => '#' + t.map(x => Math.round(Math.max(0, Math.min(255, x))).toString(16).padStart(2, '0')).join('');

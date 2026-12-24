@@ -34,7 +34,7 @@ const clairOuFonce = c => { const [r, g, b] = [1, 3, 5].map(i => parseInt(c.slic
 // Une banque connue prend son logo et sa couleur toute seule, sauf si on en a choisi d'autres.
 const connue = b => Banques.trouver(b.nom);
 const logoDe = b => { const x = b.logo || b.sans ? null : connue(b); return b.logo || (x && S.infos.logos[x.id] ? `../logos/${x.id}.png` : null); };
-const couleurDe = b => { const x = K.COULEURS.includes(b.couleur) && connue(b); return x ? S.infos.logos[x.id] || x.couleur : b.couleur; };
+const couleurDe = b => { const x = !b.teinte && K.COULEURS.includes(b.couleur) && connue(b); return x ? S.infos.logos[x.id] || x.couleur : b.couleur; };
 const tuile = b => logoDe(b) ? `<span class="tuile logo"><img src="${h(logoDe(b))}" alt=""></span>` : `<span class="tuile" style="background:${h(couleurDe(b))};color:${clairOuFonce(couleurDe(b))}">${h(initiales(b.nom))}</span>`;
 const gros = (v, dev) => { const s = K.format(v, dev), i = s.indexOf(','); return i < 0 ? h(s) : `${h(s.slice(0, i))}<small>${h(s.slice(i))}</small>`; };
 const jour = () => S.jour > auj() ? S.jour : auj();
@@ -74,12 +74,12 @@ function listeBanques(champ, ul, choisie) {
   const prendre = b => { champ.value = b.nom; fermer(); choisie(connue(b)); };
   const viser = n => { i = n; [...ul.children].forEach((e, k) => e.setAttribute('aria-selected', k === i)); ul.children[i]?.scrollIntoView({ block: 'nearest' }); champ.setAttribute('aria-activedescendant', ul.children[i]?.id || ''); };
   const montrer = () => {
-    const q = Banques.cle(champ.value), miennes = tri(S.banques).map(([, b]) => b).filter(b => !q || Banques.cle(b.nom).includes(q)), deja = new Set(tri(S.banques).map(([, b]) => connue(b)?.id)); l = [...miennes, ...Banques.chercher(champ.value).filter(b => !deja.has(b.id))].slice(0, 8);
-    if (!l.length || (l.length === 1 && l[0].nom === champ.value)) return fermer();
+    const q = Banques.cle(champ.value), trouvees = new Set(Banques.chercher(champ.value).map(b => b.id)), miennes = tri(S.banques).map(([, b]) => b).filter(b => !q || Banques.cle(b.nom).includes(q) || trouvees.has(connue(b)?.id)), deja = new Set(miennes.map(b => connue(b)?.id)); l = [...miennes, ...Banques.chercher(champ.value).filter(b => !deja.has(b.id))].slice(0, 8);
+    if (!l.length || (l.length === 1 && l[0].nom === champ.value)) { if (l.length) choisie(connue(l[0])); return fermer(); }
     ul.innerHTML = l.map((b, k) => `<li role="option" id="${ul.id}-${k}" aria-selected="false">${tuile(b)}<span>${h(b.nom)}</span><small>${h(miennes.includes(b) ? 'Déjà dans Aurum' : b.pays)}</small></li>`).join(''); ul.hidden = false; i = -1; champ.setAttribute('aria-expanded', 'true');
     [...ul.children].forEach((e, k) => { e.onpointerdown = ev => { ev.preventDefault(); prendre(l[k]); }; });
   };
-  champ.oninput = champ.onclick = montrer; champ.onblur = fermer;
+  ul.onmousedown = e => e.preventDefault(); /* garder le champ actif quand on fait défiler */ champ.oninput = champ.onclick = montrer; champ.onblur = fermer;
   champ.onkeydown = e => { if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (ul.hidden) return montrer(); viser((i + (e.key === 'ArrowDown' ? 1 : l.length + (i < 0 ? 1 : 0) - 1)) % l.length); } else if (ul.hidden) return; else if (e.key === 'Enter' && i >= 0) { e.preventDefault(); prendre(l[i]); } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); fermer(); } };
 }
 // Couleur principale d'un logo choisi à la main.
