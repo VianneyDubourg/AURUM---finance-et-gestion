@@ -71,6 +71,13 @@
     }).filter(Boolean);
     return { serie, manque: [...manque], partiel: manque.size ? null : partiel, parCompte };
   }
+  // Ce qu'un bien pèse dans le patrimoine : (valeur du bien entier - crédit restant) x part détenue. Sans valeur notée, le prix d'achat sert de valeur.
+  const netBien = b => { const v = b.valeur ?? b.prix; return v === undefined ? null : (v - (b.dette || 0)) * (b.part ?? 100) / 100; };
+  function patrimoine(biens, cours, devise, date) { // biens achetés à cette date, dans la monnaie demandée
+    const C = Cours(cours), r = { biens: 0, compte: 0, sansValeur: 0, sansCours: 0 };
+    for (const b of Object.values(biens)) { if (b.dateAchat > date) continue; const n = netBien(b); if (n === null) { r.sansValeur++; continue; } const e = C.convertir(n, b.devise, devise, date); if (e === null) { r.sansCours++; continue; } r.biens += e; r.compte++; }
+    return r;
+  }
   const pointA = (serie, date) => { let r = serie[0]; for (const p of serie) { if (p.d > date) break; r = p; } return r; };
 
   // Tendance : pente médiane (Theil-Sen) des six derniers mois, une mesure par semaine. Un gros mouvement isolé ne la fait donc pas dérailler.
@@ -102,5 +109,5 @@
   const pct = (v, k = 1) => new Intl.NumberFormat('fr-FR', { maximumFractionDigits: k, minimumFractionDigits: 0 }).format(v).replace('-', '−') + '\u00a0%';
   const simple = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim().replace(/\s+/g, ' ');
 
-  return { COULEURS, MONNAIES, CRYPTOS, TYPES, num, iso, plus, plusMois, jourLocal, estDate, lireNombre, ambigu, precise, ecrit, Cours, historique, soldeA, total, pointA, tendance, prevoir, format, signe, dateLongue, pct, simple };
+  return { COULEURS, MONNAIES, CRYPTOS, TYPES, num, iso, plus, plusMois, jourLocal, estDate, lireNombre, ambigu, precise, ecrit, Cours, historique, soldeA, total, netBien, patrimoine, pointA, tendance, prevoir, format, signe, dateLongue, pct, simple };
 });

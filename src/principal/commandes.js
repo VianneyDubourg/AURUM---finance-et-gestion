@@ -1,6 +1,6 @@
 // Le langage de la page « Accès IA » : une ligne par action, des champs séparés par |. L'état d'Aurum s'écrit dans ce même langage.
 const crypto = require('node:crypto'), K = require('../commun/calcul'), { ZONE, nouvelId } = require('./donnees');
-const TYPES_BIEN = ['appartement', 'maison', 'immeuble', 'terrain', 'parking', 'autre'];
+const TYPES_BIEN = ['appartement', 'maison', 'immeuble', 'terrain', 'parking', 'sci', 'autre'];
 const empreinte = (...x) => crypto.createHash('sha256').update(x.join('\u0000')).digest('hex').slice(0, 16);
 
 const GUIDE = `# Aurum, mode d'emploi pour une IA
@@ -44,8 +44,10 @@ renommer | banque | compte | nouveau nom
 projet | nom | budget | devise | note
 depense | projet | libellé | montant | date | payé ou prévu
   Une dépense payée remplace la dépense prévue qui porte le même libellé.
-bien | nom | type | prix | devise | date d'achat | adresse
-  type : appartement, maison, immeuble, terrain, parking, autre.
+bien | nom | type | prix | devise | date d'achat | adresse | valeur | part | crédit restant
+  type : appartement, maison, immeuble, terrain, parking, sci, autre.
+  Prix, valeur actuelle et crédit restant : pour le bien entier (ou la SCI entière), jamais multipliés par la part. Part : le pourcentage détenu, vide = 100.
+  Le patrimoine compte (valeur - crédit restant) x part. Sans valeur, c'est le prix d'achat.
 frais | bien | libellé | montant | date
 note | compte ou projet ou bien | nom | texte   (pour un compte : banque / compte)
 supprimer | banque ou projet ou bien | nom
@@ -68,6 +70,7 @@ const ligne = (...x) => { const l = x.map(champ); while (l.at(-1) === '') l.pop(
 function etat(D, acces) {
   const V = D.vue(acces), d = V.reglages.devise1, a = V.acces.droits, s = [`# Monnaie principale : ${d}. Date : ${K.jourLocal()}.`];
   if (V.tableau?.serie.length) s.push(`# Total : ${K.format(V.tableau.serie.at(-1).v, d)}${V.tableau.incomplet ? ' (incomplet, il manque un cours)' : ''}`);
+  if (V.patrimoine?.compte && V.tableau) s.push(`# Patrimoine, immobilier compris : ${K.format((V.tableau.serie.at(-1)?.v || 0) + V.patrimoine.biens, d)}${V.tableau.incomplet || V.patrimoine.sansCours ? ' (incomplet, il manque un cours)' : ''}`);
   if (a.comptes) for (const [bid, b] of Object.entries(V.banques)) {
     s.push('', ligne('banque', b.nom, b.site));
     for (const [cid, c] of Object.entries(V.comptes)) if (c.banque === bid) {
@@ -76,7 +79,7 @@ function etat(D, acces) {
     }
   }
   if (a.projets) for (const [id, p] of Object.entries(V.projets)) { s.push('', ligne('projet', p.nom, n2(p.budget), p.devise, p.note)); for (const x of Object.values(V.depenses)) if (x.projet === id) s.push(ligne('depense', p.nom, x.libelle, n2(x.montant), x.date, x.payee ? 'payé' : 'prévu')); }
-  if (a.immobilier) for (const [id, p] of Object.entries(V.biens)) { s.push('', ligne('bien', p.nom, p.type, n2(p.prix), p.devise, p.dateAchat, p.adresse)); if (p.note) s.push(ligne('note', 'bien', p.nom, p.note)); for (const x of Object.values(V.frais)) if (x.bien === id) s.push(ligne('frais', p.nom, x.libelle, n2(x.montant), x.date)); }
+  if (a.immobilier) for (const [id, p] of Object.entries(V.biens)) { s.push('', ligne('bien', p.nom, p.type, n2(p.prix), p.devise, p.dateAchat, p.adresse, n2(p.valeur), n2(p.part), n2(p.dette))); if (p.note) s.push(ligne('note', 'bien', p.nom, p.note)); for (const x of Object.values(V.frais)) if (x.bien === id) s.push(ligne('frais', p.nom, x.libelle, n2(x.montant), x.date)); }
   return s.join('\n');
 }
 
@@ -131,7 +134,7 @@ function analyser(D, acces, script) {
     renommer(b, n, neuf) { const { id, c, nom } = compte(b, n); if (!neuf) throw new Error('Il manque le nouveau nom.'); const x = chercher('comptes', neuf, y => y.banque === c.banque); if (x && x[0] !== id) throw new Error(`« ${neuf} » existe déjà.`); mettre('comptes', id, { ...c, nom: neuf }); return `${nom} devient ${neuf}.`; },
     projet(nom, budget, devise, note) { const x = chercher('projets', nom, undefined, 'projet'), v = { devise: principale, ...(x?.[1] || { nom }) }; v.devise = dev(devise, v.devise); const bu = nb(budget, 'budget', false, v.devise); if (bu !== undefined) v.budget = bu; if (note && champ(v.note) !== note) v.note = note; if (x && pareils(v, x[1])) return 'Déjà là, rien à changer.'; mettre('projets', x ? x[0] : nouvelId(), v); return `${x ? 'Projet modifié' : 'Nouveau projet'} : ${nom}${v.budget !== undefined ? `, budget ${K.format(v.budget, v.devise)}` : ''}.`; },
     depense(p, lib, m, d, etat) { const [pid, pr] = exige('projets', p, 'Projet'); if (!lib) throw new Error('Il manque le libellé.'); const v = nb(m, 'montant', true, pr.devise), e = choix(etat, ['paye', 'prevu'], 'paye', 'État'), date = d ? dt(d) : e === 'paye' ? auj : undefined, [id, x] = place('depenses', 'projet', pid, lib, v, date, !d, e === 'paye'); if (x && x.payee === (e === 'paye')) return 'Déjà notée, ignorée.'; const prevues = !x && e === 'paye' ? Object.entries(T.depenses).filter(([, y]) => y.projet === pid && !y.payee && K.simple(y.libelle) === K.simple(lib)) : []; if (prevues.length === 1) { const [k, y] = prevues[0]; mettre('depenses', k, { ...y, montant: v, ...(date ? { date } : {}), payee: true }); return `${pr.nom} : ${lib}, ${K.format(v, pr.devise)}, payé. Remplace la dépense prévue de ${K.format(y.montant, pr.devise)}.`; } mettre('depenses', id, { projet: pid, libelle: lib, montant: v, ...(date ? { date } : {}), payee: e === 'paye' }); return `${pr.nom} : ${lib}, ${K.format(v, pr.devise)}, ${e === 'paye' ? 'payé' : 'prévu'}.`; },
-    bien(nom, type, prix, devise, d, adresse) { const x = chercher('biens', nom, undefined, 'bien'), v = { type: 'appartement', devise: principale, ...(x?.[1] || { nom }) }; v.type = choix(type, TYPES_BIEN, v.type, 'Type'); v.devise = dev(devise, v.devise); const p = nb(prix, 'prix', false, v.devise); if (p !== undefined) v.prix = p; if (d) v.dateAchat = dt(d); if (adresse) v.adresse = adresse; if (x && pareils(v, x[1])) return 'Déjà là, rien à changer.'; mettre('biens', x ? x[0] : nouvelId(), v); return `${x ? 'Bien modifié' : 'Nouveau bien'} : ${nom}${v.prix !== undefined ? `, ${K.format(v.prix, v.devise)}` : ''}.`; },
+    bien(nom, type, prix, devise, d, adresse, valeur, part, dette) { const x = chercher('biens', nom, undefined, 'bien'), v = { type: 'appartement', devise: principale, ...(x?.[1] || { nom }) }; v.type = choix(type, TYPES_BIEN, v.type, 'Type'); v.devise = dev(devise, v.devise); const p = nb(prix, 'prix', false, v.devise); if (p !== undefined) v.prix = p; const va = nb(valeur, 'valeur', false, v.devise), de = nb(dette, 'crédit restant', false, v.devise), pa = nb(part, 'taux', false); if (va !== undefined) v.valeur = va; if (de !== undefined) v.dette = de; if (pa !== undefined) { if (pa < 0 || pa > 100) throw new Error('La part est un pourcentage entre 0 et 100.'); v.part = pa; } if (d) v.dateAchat = dt(d); if (adresse) v.adresse = adresse; if (x && pareils(v, x[1])) return 'Déjà là, rien à changer.'; mettre('biens', x ? x[0] : nouvelId(), v); return `${x ? 'Bien modifié' : 'Nouveau bien'} : ${nom}${v.prix !== undefined ? `, acheté ${K.format(v.prix, v.devise)}` : ''}${K.netBien(v) !== null ? `, compte pour ${K.format(K.netBien(v), v.devise)} dans le patrimoine` : ''}.`; },
     frais(b, lib, m, d) { const [bid, bi] = exige('biens', b, 'Bien'); if (!lib) throw new Error('Il manque le libellé.'); const v = nb(m, 'montant', true, bi.devise), date = d ? dt(d) : undefined, [id, x] = place('frais', 'bien', bid, lib, v, date); if (x) return 'Déjà noté, ignoré.'; mettre('frais', id, { bien: bid, libelle: lib, montant: v, ...(date ? { date } : {}) }); return `${bi.nom} : ${lib}, ${K.format(v, bi.devise)}.`; },
     note(quoi, nom, texte) { const q = choix(quoi, ['compte', 'projet', 'bien'], null, 'Élément'); if (!q) throw new Error('Note sur quoi : compte, projet ou bien ?'); if (!texte) throw new Error('Il manque le texte.'); if (q === 'compte') { if (!nom?.includes('/')) throw new Error('Pour un compte, écris « banque / compte ».'); let x, err; for (let i = nom.indexOf('/'); i >= 0 && !x; i = nom.indexOf('/', i + 1)) try { x = compte(nom.slice(0, i).trim(), nom.slice(i + 1).trim()); } catch (e) { err ||= e; } if (!x) throw err; if (champ(x.c.note) === texte) return 'Déjà là, rien à changer.'; mettre('comptes', x.id, { ...x.c, note: texte }); return `Note sur ${x.nom}.`; } const c = q + 's', [id, v] = exige(c, nom, q === 'projet' ? 'Projet' : 'Bien'); if (champ(v.note) === texte) return 'Déjà là, rien à changer.'; mettre(c, id, { ...v, note: texte }); return `Note sur ${v.nom}.`; },
     supprimer(quoi, a, b, d) {

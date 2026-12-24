@@ -27,7 +27,7 @@ const FORME = {
   releves: { compte: texte(40, 1), date: date(1), montant: nombre(-G, G, 1) },
   projets: { nom: texte(80, 1), budget: nombre(0, G), devise: parmi(Object.keys(K.MONNAIES), 'EUR'), note: texte(4000) },
   depenses: { projet: texte(40, 1), libelle: texte(120, 1), montant: nombre(-G, G, 1), date: date(), payee: v => !!v },
-  biens: { nom: texte(80, 1), type: parmi(['appartement', 'maison', 'immeuble', 'terrain', 'parking', 'autre'], 'appartement'), adresse: texte(300), dateAchat: date(), prix: nombre(0, G), devise: parmi(Object.keys(K.MONNAIES), 'EUR'), note: texte(4000) },
+  biens: { nom: texte(80, 1), type: parmi(['appartement', 'maison', 'immeuble', 'terrain', 'parking', 'sci', 'autre'], 'appartement'), adresse: texte(300), dateAchat: date(), prix: nombre(0, G), valeur: nombre(0, G), part: nombre(0, 100), dette: nombre(0, G), devise: parmi(Object.keys(K.MONNAIES), 'EUR'), note: texte(4000) },
   frais: { bien: texte(40, 1), libelle: texte(120, 1), montant: nombre(-G, G, 1), date: date() },
   documents: { bien: texte(40, 1), nom: texte(200, 1), fichier: texte(400, 1), taille: nombre(0, G), date: date(1) },
   acces: { nom: texte(40, 1), role: parmi(Object.keys(ROLES)), droits: v => { const r = {}; for (const [k, max] of [['tableau', 1], ['comptes', 2], ['projets', 2], ['immobilier', 2], ['ia', 1]]) r[k] = Number.isInteger(v?.[k]) && v[k] >= 0 && v[k] <= max ? v[k] : 0; return r; } },
@@ -204,6 +204,7 @@ class Donnees {
     const a = this.droits(acces); if (!a) return null; const v = { acces: a, reglages: { devise1: this.reglage('devise1', 'EUR'), devise2: this.reglage('devise2', 'USD') } };
     for (const [c, z] of Object.entries(ZONE)) v[c] = a.droits[z] ? this.liste(c) : {};
     const cours = this.liste('cours'), ici = K.jourLocal(), demain = K.plus(ici, 1), auj = Object.values(this.liste('releves')).some(r => r.date === demain) ? demain : ici, T = K.total(this.liste('comptes'), this.liste('releves'), cours, v.reglages.devise1, auj);
+    if (a.droits.tableau && a.droits.immobilier) v.patrimoine = K.patrimoine(this.liste('biens'), cours, v.reglages.devise1, auj);
     v.jour = auj; // un solde noté en Australie peut être daté de demain vu de France
     if (a.droits.tableau) v.tableau = { serie: T.serie, incomplet: T.manque.length, partiel: T.partiel, tendance: K.tendance(T.serie, Object.values(this.liste('releves')).map(r => r.date), auj) };
     v.cours = a.droits.comptes || a.droits.projets || a.droits.immobilier || a.droits.tableau ? cours : {}; v.valeurs = a.droits.comptes ? T.parCompte : {};

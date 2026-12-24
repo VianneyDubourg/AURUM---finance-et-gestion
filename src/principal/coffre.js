@@ -2,6 +2,7 @@
 // Une seule clé chiffre les données ; elle est elle-même chiffrée une fois par accès (mot de passe) et une fois avec la clé de secours.
 const crypto = require('node:crypto'), zlib = require('node:zlib');
 const SCRYPT = { N: 1 << 16, r: 8, p: 1, maxmem: 128 * 1024 * 1024 };
+const FORMAT = 2; // 2 : valeur, part et crédit des biens. Un Aurum plus ancien effacerait ces champs, il doit donc refuser le fichier.
 const b = x => Buffer.from(x, 'base64');
 
 function fermer(cle, clair, lie) { const iv = crypto.randomBytes(12), c = crypto.createCipheriv('aes-256-gcm', cle, iv); if (lie) c.setAAD(Buffer.from(lie)); const t = Buffer.concat([c.update(clair), c.final()]); return { iv: iv.toString('base64'), sceau: c.getAuthTag().toString('base64'), texte: t.toString('base64') }; }
@@ -19,12 +20,12 @@ const cleSecours = () => Array.from({ length: 5 }, () => Array.from({ length: 5 
 const lireSecours = s => String(s).toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/(.{5})(?=.)/g, '$1-');
 
 function ecrire({ id, rev, serrures, secours }, cle, contenu) {
-  return JSON.stringify({ format: 'aurum', version: 1, id, rev, serrures, secours, ...fermer(cle, zlib.deflateRawSync(Buffer.from(JSON.stringify(contenu))), id) });
+  return JSON.stringify({ format: 'aurum', version: FORMAT, id, rev, serrures, secours, ...fermer(cle, zlib.deflateRawSync(Buffer.from(JSON.stringify(contenu))), id) });
 }
 function entete(texte) {
   let x; try { x = JSON.parse(texte); } catch { throw new Error('Ce fichier est abîmé ou n’est pas un fichier Aurum.'); }
   if (x?.format !== 'aurum' || !x.serrures || !x.texte) throw new Error('Ce n’est pas un fichier Aurum.');
-  if (x.version > 1) throw new Error('Ce fichier vient d’une version plus récente d’Aurum. Mets le logiciel à jour.');
+  if (x.version > FORMAT) throw new Error('Ce fichier vient d’une version plus récente d’Aurum. Mets le logiciel à jour.');
   return x;
 }
 const lire = (x, cle) => { try { return JSON.parse(zlib.inflateRawSync(ouvrir(cle, x, x.id)).toString()); } catch { throw new Error('Le contenu de ce fichier est abîmé.'); } };

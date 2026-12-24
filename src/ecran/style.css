@@ -45,6 +45,7 @@ main>*{flex:none}
 .duree{display:flex;gap:2px}
 .duree button{height:34px;padding:0 13px;border-radius:17px;color:var(--gris);font-weight:500}
 .duree button:hover{background:var(--fond)}.duree button[aria-pressed=true]{background:var(--pale);color:#1650bd;font-weight:600}
+.patrimoine{margin-top:16px;font-size:17px;color:var(--gris)}.patrimoine b{font-size:28px;font-weight:600;letter-spacing:-.02em;color:var(--encre);margin:0 10px 0 6px;white-space:nowrap}.patrimoine .g{font-size:15px}
 .alerte{color:#8a4b00;margin-top:8px}
 .courbe{position:relative;flex:1 0 230px;height:230px;margin-top:14px}
 .courbe>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}

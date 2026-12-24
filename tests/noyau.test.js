@@ -156,3 +156,11 @@ test('langage IA : corriger et supprimer une dépense, monnaie de l’argent mis
   appliquer(D, acces, 'compte | Bit | BTC | crypto | BTC | | 400'); D.ecrire([{ c: 'reglages', id: 'devise1', v: { valeur: 'AUD' } }]); assert.match(Cmd.etat(D, acces), /BTC \|  \| 400 EUR/); assert.equal(Cmd.analyser(D, acces, Cmd.etat(D, acces)).changements.length, 0); assert.equal(Cmd.analyser(D, acces, 'argent mis | Bit | BTC | $704').lignes[0].ok, false);
   assert.equal(K.lireNombre('$11,240.55'), 11240.55); assert.equal(K.lireNombre('-€5'), -5); assert.ok(K.ambigu('$11,240')); appliquer(D, acces, 'compte | W | L | epargne | AUD\nsolde | W | L | A$13,000.55'); assert.ok(Object.values(D.liste('releves')).some(x => x.montant === 13000.55));
 });
+test('patrimoine : comptes, bien à crédit, part de SCI, bien sans valeur ou acheté plus tard', async () => {
+  const { D, acces } = await neuf(); appliquer(D, acces, `compte | B | Un\nsolde | B | Un | 10000\nbien | Appart | appartement | 280000 | EUR | ${il(30)} | | 300000 | | 250000\nbien | SCI Test | sci | | EUR | | | 500000 | 20 | 100000\nbien | Terrain | terrain | 1000\nbien | Flou | autre\nfrais | Appart | Notaire | 20000`);
+  let v = D.vue(acces); assert.equal(v.patrimoine.biens, 50000 + 80000 + 1000); assert.deepEqual([v.patrimoine.compte, v.patrimoine.sansValeur, v.patrimoine.sansCours], [3, 1, 0]); assert.equal(v.tableau.serie.at(-1).v, 10000);
+  assert.match(Cmd.etat(D, acces), /# Patrimoine, immobilier compris : 141.000,00/); assert.equal(Cmd.analyser(D, acces, Cmd.etat(D, acces)).changements.length, 0);
+  assert.equal(Cmd.analyser(D, acces, 'bien | X | sci | | EUR | | | 5 | 120').lignes[0].ok, false);
+  const id = Object.keys(D.liste('biens'))[0]; D.ecrire([{ c: 'biens', id, v: { ...D.lire('biens', id), dateAchat: il(-30) } }], 'x'); assert.equal(D.vue(acces).patrimoine.biens, 81000);
+  assert.equal(K.netBien({ valeur: 100, dette: 150, part: 50 }), -25); assert.equal(K.netBien({}), null);
+});
