@@ -9,8 +9,9 @@ function ouvrir(cle, x, lie) { const d = crypto.createDecipheriv('aes-256-gcm', 
 const deriver = (mdp, sel) => new Promise((ok, non) => crypto.scrypt(String(mdp).normalize('NFKC'), sel, 32, SCRYPT, (e, k) => e ? non(e) : ok(k)));
 
 const nouvelleCle = () => crypto.randomBytes(32);
-async function emballer(cle, mdp, m = Date.now()) { const sel = crypto.randomBytes(16); return { m, sel: sel.toString('base64'), ...fermer(await deriver(mdp, sel), cle) }; }
-async function deballer(serrure, mdp) { try { return ouvrir(await deriver(mdp, b(serrure.sel)), serrure); } catch { return null; } }
+// lie : à qui appartient cette serrure. Recopiée sur un autre accès, elle n'ouvre plus rien.
+async function emballer(cle, mdp, m, lie) { const sel = crypto.randomBytes(16); return { m, sel: sel.toString('base64'), ...fermer(await deriver(mdp, sel), cle, lie) }; }
+async function deballer(serrure, mdp, lie) { try { return ouvrir(await deriver(mdp, b(serrure.sel)), serrure, lie); } catch { return null; } }
 
 // 25 caractères sans lettres ambiguës, soit environ 122 bits.
 const ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -26,5 +27,5 @@ function entete(texte) {
   if (x.version > 1) throw new Error('Ce fichier vient d’une version plus récente d’Aurum. Mets le logiciel à jour.');
   return x;
 }
-const lire = (x, cle) => JSON.parse(zlib.inflateRawSync(ouvrir(cle, x, x.id)).toString());
+const lire = (x, cle) => { try { return JSON.parse(zlib.inflateRawSync(ouvrir(cle, x, x.id)).toString()); } catch { throw new Error('Le contenu de ce fichier est abîmé.'); } };
 module.exports = { nouvelleCle, emballer, deballer, cleSecours, lireSecours, ecrire, entete, lire };

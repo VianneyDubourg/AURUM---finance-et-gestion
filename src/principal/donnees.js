@@ -23,7 +23,7 @@ const CODES = [...Object.keys(K.MONNAIES), ...Object.keys(K.CRYPTOS)], G = 1e12;
 const image = v => v === undefined || v === '' ? undefined : typeof v === 'string' && v.length < 4e5 && /^data:image\/(png|jpeg|webp|gif|svg\+xml|x-icon|vnd\.microsoft\.icon);base64,[A-Za-z0-9+/=]+$/.test(v) ? v : erreur('image refusée');
 const FORME = {
   banques: { nom: texte(60, 1), couleur: v => v === undefined ? '#1f63e0' : /^#[0-9a-f]{6}$/i.test(v) ? v : erreur('couleur invalide'), logo: image, site: texte(200) },
-  comptes: { banque: texte(40, 1), nom: texte(80, 1), type: parmi(Object.keys(K.TYPES), 'courant'), devise: parmi(CODES, 'EUR'), taux: nombre(0, 100), investi: nombre(0, G), investiDevise: v => v === undefined ? undefined : parmi(Object.keys(K.MONNAIES))(v), note: texte(2000), ferme: date() },
+  comptes: { banque: texte(40, 1), nom: texte(80, 1), type: parmi(Object.keys(K.TYPES), 'courant'), devise: parmi(CODES, 'EUR'), taux: nombre(0, 100), investi: nombre(0, G), investiDevise: v => v === undefined ? undefined : parmi(Object.keys(K.MONNAIES))(v), note: texte(2000), ferme: date(), vire: v => v ? true : undefined },
   releves: { compte: texte(40, 1), date: date(1), montant: nombre(-G, G, 1) },
   projets: { nom: texte(80, 1), budget: nombre(0, G), devise: parmi(Object.keys(K.MONNAIES), 'EUR'), note: texte(4000) },
   depenses: { projet: texte(40, 1), libelle: texte(120, 1), montant: nombre(-G, G, 1), date: date(), payee: v => !!v },
@@ -39,10 +39,19 @@ function valider(c, v) {
   return r;
 }
 
-// Deux versions du même fichier : on garde, élément par élément, la plus récente.
+// Chaque élément garde la date de sa dernière modification (m), et f donne celle des champs plus anciens. Deux versions se réunissent donc champ par champ.
+const GROUPES = { comptes: [['type', 'devise'], ['investi', 'investiDevise']], acces: [['role', 'droits']] }, PARENTS = ['banques', 'comptes', 'projets', 'biens'], js = v => JSON.stringify(v ?? null);
+const quand = (x, k) => x.f?.[k] ?? (k in x.v ? x.m : 0);
 const recent = (x, y) => !x ? y : !y ? x : x.m !== y.m ? (x.m > y.m ? x : y) : JSON.stringify(x) >= JSON.stringify(y) ? x : y;
-function fusionner(a, z) { const r = vide(); for (const c of COLLECTIONS) for (const id of new Set([...Object.keys(a[c] || {}), ...Object.keys(z[c] || {})])) r[c][id] = recent(a[c]?.[id], z[c]?.[id]); return r; }
-const memes = (a, z) => COLLECTIONS.every(c => { const x = a[c] || {}, y = z[c] || {}, k = Object.keys(x); return k.length === Object.keys(y).length && k.every(i => y[i] && x[i].m === y[i].m && JSON.stringify(x[i]) === JSON.stringify(y[i])); });
+function joindre(c, x, y) {
+  if (!x || !y || x.sup || y.sup || JSON.stringify(x) === JSON.stringify(y)) return recent(x, y); const m = Math.max(x.m, y.m);
+  if (c === 'cours') { const n = recent(x, y); return { m, v: { ...(n === x ? y : x).v, ...n.v } }; } if (!FORME[c]) return recent(x, y);
+  const v = {}, f = {}; for (const k of Object.keys(FORME[c])) { const a = quand(x, k), b = quand(y, k), t = Math.max(a, b), s = a !== b ? (a > b ? x : y) : js(x.v[k]) >= js(y.v[k]) ? x : y; if (!t) continue; if (k in s.v) { v[k] = s.v[k]; if (t !== m) f[k] = t; } else f[k] = t; }
+  return { m, v, ...(Object.keys(f).length ? { f } : {}) };
+}
+function fusionner(a, z) { const r = vide(); for (const c of COLLECTIONS) for (const id of new Set([...Object.keys(a[c] || {}), ...Object.keys(z[c] || {})])) r[c][id] = joindre(c, a[c]?.[id], z[c]?.[id]); return r; }
+const memes = (a, z, l = COLLECTIONS) => l.every(c => { const x = a[c] || {}, y = z[c] || {}, k = Object.keys(x); return k.length === Object.keys(y).length && k.every(i => y[i] && JSON.stringify(x[i]) === JSON.stringify(y[i])); });
+const VRAIES = COLLECTIONS.filter(c => c !== 'cours' && c !== 'journal');
 
 function remplacer(chemin, contenu) { // écrit à côté puis remplace d'un coup : une coupure ne laisse jamais un fichier à moitié écrit
   const tmp = path.join(path.dirname(chemin), `.~${path.basename(chemin)}.${process.pid}.tmp`), f = fs.openSync(tmp, 'w');
@@ -51,20 +60,22 @@ function remplacer(chemin, contenu) { // écrit à côté puis remplace d'un cou
 }
 
 class Donnees {
-  constructor(chemin, x, cle, contenu, options = {}) { Object.assign(this, { chemin, id: x.id, rev: x.rev, serrures: x.serrures, secours: x.secours, cle, sauvegardes: options.sauvegardes, horloge: options.horloge || Date.now }); this.d = { ...vide(), ...contenu }; this.direct = {}; this.dernierM = 0; }
+  constructor(chemin, x, cle, contenu, options = {}) { Object.assign(this, { chemin, id: x.id, rev: x.rev, serrures: x.serrures, secours: x.secours, cle, sauvegardes: options.sauvegardes, horloge: options.horloge || Date.now }); this.d = { ...vide(), ...contenu }; this.miens = []; this.avis = []; this.aRendre = false; this.dernierM = 0; this.horlogeCommune(); }
+  horlogeCommune() { for (const l of [...Object.values(this.d), this.serrures, [this.secours]]) for (const e of Object.values(l)) if (e?.m > this.dernierM) this.dernierM = e.m; } // une correction faite après avoir lu une valeur est toujours plus récente qu'elle, même si les horloges ne sont pas d'accord
+  lie(qui) { return `${this.id}:${qui}`; }
 
   static async creer(chemin, { nom, motdepasse, reglages = {} }, options) {
     if (fs.existsSync(chemin)) throw new Error('Il y a déjà un fichier Aurum à cet endroit.');
-    const cle = coffre.nouvelleCle(), secours = coffre.cleSecours(), acces = nouvelId(), m = Date.now();
-    const D = new Donnees(chemin, { id: nouvelId(), rev: '', serrures: { [acces]: await coffre.emballer(cle, motdepasse) }, secours: await coffre.emballer(cle, secours) }, cle, {}, options);
+    const cle = coffre.nouvelleCle(), secours = coffre.cleSecours(), acces = nouvelId(), m = Date.now(), id = nouvelId();
+    const D = new Donnees(chemin, { id, rev: '', serrures: { [acces]: await coffre.emballer(cle, motdepasse, m, `${id}:${acces}`) }, secours: await coffre.emballer(cle, secours, m, `${id}:secours`) }, cle, {}, options);
     D.d.acces[acces] = { m, v: valider('acces', { nom, role: 'admin', droits: ROLES.admin.droits }) }; D.noms();
     for (const [k, v] of Object.entries({ devise1: 'EUR', devise2: 'USD', ...reglages })) D.d.reglages[k] = { m, v: valider('reglages', { valeur: v }) };
     D.enregistrer(); return { D, acces, secours };
   }
   static entete(chemin) { return coffre.entete(fs.readFileSync(chemin, 'utf8')); }
-  static async ouvrir(chemin, acces, motdepasse, options) { const x = Donnees.entete(chemin), s = x.serrures[acces]; const cle = s && !s.sup && await coffre.deballer(s, motdepasse); return cle ? Donnees.avecCle(chemin, x, cle, options) : null; }
+  static async ouvrir(chemin, acces, motdepasse, options) { const x = Donnees.entete(chemin), s = x.serrures[acces]; const cle = s && !s.sup && await coffre.deballer(s, motdepasse, `${x.id}:${acces}`); return cle ? Donnees.avecCle(chemin, x, cle, options) : null; }
   static avecCle(chemin, x, cle, options) { return new Donnees(chemin, x, cle, coffre.lire(x, cle), options); }
-  static async secourir(chemin, secours, options) { const x = Donnees.entete(chemin), cle = await coffre.deballer(x.secours, coffre.lireSecours(secours)); return cle ? Donnees.avecCle(chemin, x, cle, options) : null; }
+  static async secourir(chemin, secours, options) { const x = Donnees.entete(chemin), cle = await coffre.deballer(x.secours, coffre.lireSecours(secours), `${x.id}:secours`); return cle ? Donnees.avecCle(chemin, x, cle, options) : null; }
 
   maintenant() { return this.dernierM = Math.max(this.horloge(), this.dernierM + 1); }
   lire(c, id) { return this.d[c][id] && !this.d[c][id].sup ? this.d[c][id].v : undefined; }
@@ -73,19 +84,34 @@ class Donnees {
   noms() { for (const [k, s] of Object.entries(this.serrures)) { const a = this.lire('acces', k); if (a) s.nom = a.nom; else if (!s.sup) this.serrures[k] = { m: this.maintenant(), sup: 1 }; } } // le nom reste lisible sur l'écran d'ouverture
 
   absorber(x) { // réunit une autre version du même fichier ; renvoie vrai si elle nous a appris quelque chose
-    if (x.id !== this.id) return false; const autre = { ...vide(), ...coffre.lire(x, this.cle) }, f = fusionner(this.d, autre), appris = !memes(f, this.d);
+    if (x.id !== this.id) return false; const autre = { ...vide(), ...coffre.lire(x, this.cle) }, f = fusionner(this.d, autre), appris = !memes(f, this.d), doutes = this.doutes(autre);
     this.d = f; for (const k of Object.keys(x.serrures)) this.serrures[k] = recent(this.serrures[k], x.serrures[k]); this.secours = recent(this.secours, x.secours);
-    for (const c of COLLECTIONS) for (const e of Object.values(this.d[c])) if (e.m > this.dernierM) this.dernierM = Math.min(e.m, this.horloge() + 6e4);
-    this.nettoyer(); return appris;
+    this.horlogeCommune(); this.nettoyer(); for (const z of doutes) this.signaler(z);
+    this.aRendre = !memes(this.d, autre, VRAIES) || Object.entries(this.serrures).some(([k, s]) => s.m !== x.serrures[k]?.m) || this.secours.m !== x.secours.m; return appris;
   }
-  nettoyer() { // un compte supprimé sur un ordinateur pendant qu'on lui ajoutait un solde sur l'autre : le solde orphelin part aussi
-    for (let n = 1; n;) { n = 0; for (const [c, k, vers] of LIENS) for (const [id, x] of Object.entries(this.liste(c))) if (!this.lire(vers, x[k])) { this.d[c][id] = { m: this.maintenant(), sup: 1 }; n++; } }
+  // Changements faits chacun de son côté sur le même champ : une seule valeur reste, on le dit.
+  doutes(autre) {
+    const J = l => Object.entries(l).filter(([, x]) => x.v && !x.v.annule), debut = l => l.length < 150 ? 0 : Math.min(...l.map(([, x]) => x.m)), A = J(this.d.journal), B = J(autre.journal), dA = debut(A), dB = debut(B), r = [];
+    const seuls = (l, l2, d) => l.filter(([k, x]) => !l2[k] && x.m >= d).flatMap(([k, x]) => x.v.faits.map(f => ({ ...f, j: k, m: x.m }))), a = seuls(A, autre.journal, dB), b = seuls(B, this.d.journal, dA);
+    for (const x of a) for (const y of b) if (x.c === y.c && x.id === y.id && js(x.b) !== js(y.b)) {
+      const champs = !x.b || !y.b ? ['suppression'] : Object.keys(FORME[x.c]).filter(k => js(x.a?.[k]) !== js(x.b[k]) && js(y.a?.[k]) !== js(y.b[k]) && js(x.b[k]) !== js(y.b[k])); if (champs.length) r.push({ x, y, champs });
+    } return r;
+  }
+  signaler({ x, y, champs }) {
+    const v = this.lire(x.c, x.id), de = o => x.c === 'releves' ? this.lire('comptes', o?.compte)?.nom : o?.nom ?? o?.libelle, nom = de(v || x.b || y.b) || NOM[x.c], k = champs[0], perdu = v && x.b && y.b && [x.b[k], y.b[k]].find(q => js(q) !== js(v[k])), court = q => String(q ?? 'vide').slice(0, 30).replace(/^(-?\d+)\.(\d+)$/, '$1,$2');
+    const titre = `À vérifier, « ${nom} » a changé sur deux ordinateurs` + (v && x.b && y.b && k !== 'logo' ? `. Gardé : ${court(v[k])}. L’autre disait : ${court(perdu)}` : v ? '. Il a été gardé' : '. Il a été supprimé');
+    const id = crypto.createHash('sha256').update([x.j, y.j].sort().join() + x.c + x.id).digest('hex').slice(0, 16); if (this.d.journal[id]) return;
+    this.d.journal[id] = { m: this.maintenant(), v: { date: new Date(this.horloge()).toISOString(), titre, par: '', zone: ZONE[x.c] || 'admin', faits: [] } }; this.avis.push(titre + '.');
+  }
+  nettoyer() { // supprimé sur un ordinateur pendant qu'on y ajoutait quelque chose sur l'autre : on garde, rien ne doit disparaître sans qu'on l'ait voulu
+    for (let n = 1; n;) { n = 0; for (const [c, k, vers] of LIENS) for (const [id, x] of Object.entries(this.liste(c))) if (!this.lire(vers, x[k])) { n++; const p = this.d[vers][x[k]]; if (p?.v) { this.d[vers][x[k]] = { m: this.maintenant(), v: p.v }; this.avis.push(`« ${p.v.nom} » avait été supprimé, mais quelque chose y a été ajouté sur un autre ordinateur : il est revenu.`); } else this.d[c][id] = { m: this.maintenant(), sup: 1 }; } }
   }
   relire() { // le fichier a-t-il changé sur le disque (autre ordinateur) ?
     let x; try { x = Donnees.entete(this.chemin); } catch (e) { if (e.code === 'ENOENT') return false; throw e; }
     if (x.rev === this.rev) return false; if (x.id !== this.id) throw new Error('Un autre fichier Aurum a pris la place du tien. Rien n’a été enregistré par-dessus.');
     const appris = this.absorber(x); this.rev = x.rev; return appris;
   }
+  synchroniser() { const r = this.relire(); if (this.aRendre) this.enregistrer(); return r; } // si le disque a perdu quelque chose que l'on connaît, on le lui rend
   reunirCopies(motif) { // copies créées par Nextcloud quand deux ordinateurs ont écrit en même temps
     const dir = path.dirname(this.chemin), base = path.basename(this.chemin, '.aurum'); let n = 0;
     for (const f of fs.readdirSync(dir)) {
@@ -98,36 +124,48 @@ class Donnees {
     if (fs.existsSync(this.chemin)) this.relire();
     const j = Object.entries(this.d.journal).sort((a, z) => z[1].m - a[1].m); for (const [k] of j.slice(150)) delete this.d.journal[k];
     this.noms(); const rev = nouvelId(), t = coffre.ecrire({ id: this.id, rev, serrures: this.serrures, secours: this.secours }, this.cle, this.d);
-    remplacer(this.chemin, t); this.rev = rev; this.sauver(t);
+    remplacer(this.chemin, t); this.rev = rev; this.aRendre = false; this.ecritures = (this.ecritures || 0) + 1; this.sauver(t);
   }
   sauver(t) { // une copie par jour, trente jours, sur cet ordinateur
     if (!this.sauvegardes) return;
-    try { fs.mkdirSync(this.sauvegardes, { recursive: true }); fs.writeFileSync(path.join(this.sauvegardes, `aurum-${K.jourLocal()}.aurum`), t); const l = fs.readdirSync(this.sauvegardes).filter(f => /^aurum-\d{4}-\d\d-\d\d\.aurum$/.test(f)).sort(); for (const f of l.slice(0, -30)) fs.rmSync(path.join(this.sauvegardes, f)); } catch { /* la sauvegarde ne doit jamais bloquer l'enregistrement */ }
+    try { fs.mkdirSync(this.sauvegardes, { recursive: true }); fs.writeFileSync(path.join(this.sauvegardes, `aurum-${K.jourLocal()}.aurum`), t); const l = fs.readdirSync(this.sauvegardes).filter(f => path.join(this.sauvegardes, f) !== this.chemin).filter(f => /^aurum-\d{4}-\d\d-\d\d\.aurum$/.test(f)).sort(); for (const f of l.slice(0, -30)) fs.rmSync(path.join(this.sauvegardes, f)); } catch { /* la sauvegarde ne doit jamais bloquer l'enregistrement */ }
   }
 
-  // changements : [{ c, id, v }] ; v = null supprime. Tout passe ou rien ne passe.
-  ecrire(changements, titre, par) {
-    const avant = structuredClone(this.d), serrures = structuredClone(this.serrures), m = this.maintenant(), faits = [];
-    try {
+  essayer(f) { // tout passe, ou rien n'a bougé, ni en mémoire ni sur le disque
+    const avant = { d: structuredClone(this.d), serrures: structuredClone(this.serrures), secours: this.secours, rev: this.rev, aRendre: this.aRendre };
+    try { const r = f(); this.enregistrer(); return r; } catch (e) { Object.assign(this, avant); throw e; }
+  }
+  poser(c, id, v, m) {
+    const x = this.d[c][id]; if (v === null) { this.d[c][id] = { m, sup: 1, ...(PARENTS.includes(c) && x?.v ? { v: x.v } : {}) }; return; }
+    const f = {}; if (x && !x.sup) { const change = k => js(x.v[k]) !== js(v[k]); for (const k of Object.keys(FORME[c])) { const t = (GROUPES[c]?.find(g => g.includes(k)) || [k]).some(change) ? m : quand(x, k); if (t && (t !== m || !(k in v))) f[k] = t; } }
+    this.d[c][id] = { m, v, ...(Object.keys(f).length ? { f } : {}) };
+  }
+  // changements : [{ c, id, v }] ; v = null supprime. serrures : mots de passe à poser en même temps. annule : changement du journal que l'on défait.
+  ecrire(changements, titre, par, { serrures = {}, annule } = {}) {
+    const cle = nouvelId();
+    this.essayer(() => {
+      const m = this.maintenant(), faits = [];
       for (const { c, id, v } of changements) {
         if (!COLLECTIONS.includes(c) || c === 'journal' || c === 'cours' || !/^[\w-]{1,80}$/.test(id)) erreur('Changement refusé.');
-        faits.push({ c, id, a: this.lire(c, id) ?? null, b: v === null ? null : valider(c, v) });
-        this.d[c][id] = v === null ? { m, sup: 1 } : { m, v: faits.at(-1).b };
+        const b = v === null ? null : valider(c, v); faits.push({ c, id, a: this.lire(c, id) ?? null, b }); this.poser(c, id, b, m);
       }
-      this.controler(); if (titre) this.d.journal[nouvelId()] = { m, v: { date: new Date(this.horloge()).toISOString(), titre: String(titre).slice(0, 200), par: par || '', faits: faits.filter(f => f.c !== 'acces') } };
-      this.enregistrer();
-    } catch (e) { this.d = avant; this.serrures = serrures; throw e; }
+      Object.assign(this.serrures, serrures); this.controler(changements);
+      if (titre) this.d.journal[cle] = { m, v: { date: new Date(this.horloge()).toISOString(), titre: String(titre).slice(0, 200), par: par || '', faits: faits.filter(f => f.c !== 'acces' && f.c !== 'documents') } };
+      if (annule) this.d.journal[annule] = { m: this.maintenant(), v: { ...this.lire('journal', annule), annule: true } };
+    });
+    if (titre) this.miens.push(cle);
   }
-  controler() { // les liens entre éléments doivent tous exister, et il reste toujours un administrateur
+  controler(changements) { // les liens entre éléments doivent tous exister, et il reste toujours un administrateur
     for (const [c, k, vers] of LIENS) for (const x of Object.values(this.liste(c))) if (!this.lire(vers, x[k])) erreur(`${NOM[c]} sans ${NOM[vers].toLowerCase()}.`);
-    if (!Object.values(this.liste('acces')).some(a => a.role === 'admin')) erreur('Il faut garder au moins un administrateur.');
+    if (changements.some(x => x.c === 'acces') && !Object.values(this.liste('acces')).some(a => a.role === 'admin')) erreur('Il faut garder au moins un administrateur.');
+    const vus = new Set(changements.map(x => x.c === 'comptes' ? x.id : x.c === 'releves' ? x.v?.compte : null));
+    for (const id of vus) { const c = id && this.lire('comptes', id); if (c?.ferme && Object.values(this.liste('releves')).some(r => r.compte === id && r.date > c.ferme)) erreur(`${c.nom} est fermé depuis le ${K.dateLongue(c.ferme)} : rouvre-le, ou choisis une autre date.`); }
   }
   annuler(id, peut) {
     const j = this.lire('journal', id); if (!j || j.annule) erreur('Ce changement ne peut plus être annulé.');
-    if (peut) for (const f of j.faits) peut(f.c);
-    for (const f of j.faits) if (JSON.stringify(this.lire(f.c, f.id) ?? null) !== JSON.stringify(f.b)) erreur('Cet élément a été modifié depuis : annule d’abord le changement le plus récent.');
-    if (!j.faits.length) erreur('Ce changement ne s’annule pas.');
-    this.ecrire(j.faits.map(f => ({ c: f.c, id: f.id, v: f.a })), null); this.d.journal[id] = { m: this.maintenant(), v: { ...j, annule: true } }; this.enregistrer();
+    if (!j.faits.length) erreur('Ce changement ne s’annule pas.'); if (peut) for (const f of j.faits) peut(f.c);
+    for (const f of j.faits) if (js(this.lire(f.c, f.id)) !== js(f.b)) erreur('Cet élément a été modifié depuis : annule d’abord le changement le plus récent.');
+    this.ecrire(j.faits.map(f => ({ c: f.c, id: f.id, v: f.a })), null, null, { annule: id });
   }
   // Supprimer un élément supprime aussi ce qui en dépend.
   dependants(c, id) {
@@ -137,7 +175,13 @@ class Donnees {
   noterCours(date, valeurs, garder) { // garder : écrire sur le disque ; sinon seulement en mémoire (prix en direct)
     const v = { ...(this.lire('cours', date) || {}), ...valeurs }; this.d.cours[date] = { m: this.maintenant(), v }; if (garder) this.enregistrer();
   }
-  async motDePasse(acces, mdp) { this.serrures[acces] = { ...await coffre.emballer(this.cle, mdp, this.maintenant()), nom: this.lire('acces', acces)?.nom }; }
+  async serrure(acces, mdp) { return coffre.emballer(this.cle, mdp, this.maintenant(), this.lie(acces)); }
+  async motDePasse(acces, mdp) { const s = await this.serrure(acces, mdp); this.essayer(() => { this.serrures[acces] = s; }); }
+  async nouveauSecours() { const s = coffre.cleSecours(), x = await this.serrure('secours', s); this.essayer(() => { this.secours = x; }); return s; }
+  async reprendreAcces(voulu, mdp) { // après la clé de secours : l'administrateur choisi, sinon le premier, sinon on en recrée un
+    const L = this.liste('acces'), a = L[voulu]?.role === 'admin' ? voulu : Object.keys(L).find(k => L[k].role === 'admin') || (L[voulu] ? voulu : Object.keys(L)[0]) || nouvelId(), s = await this.serrure(a, mdp);
+    this.ecrire([{ c: 'acces', id: a, v: { nom: 'Administrateur', ...this.lire('acces', a), role: 'admin', droits: ROLES.admin.droits } }], null, null, { serrures: { [a]: s } }); return a;
+  }
 
   droits(acces) { const a = this.lire('acces', acces); if (!a) return null; const admin = a.role === 'admin'; return { id: acces, nom: a.nom, role: a.role, admin, droits: admin ? ROLES.admin.droits : a.droits }; }
   exiger(acces, c) { const a = this.droits(acces), z = ZONE[c]; if (!a || !(a.admin || (z && a.droits[z] === 2))) erreur('Ton accès ne permet pas cette modification.'); }
@@ -145,10 +189,11 @@ class Donnees {
   vue(acces) {
     const a = this.droits(acces); if (!a) return null; const v = { acces: a, reglages: { devise1: this.reglage('devise1', 'EUR'), devise2: this.reglage('devise2', 'USD') } };
     for (const [c, z] of Object.entries(ZONE)) v[c] = a.droits[z] ? this.liste(c) : {};
-    const cours = this.liste('cours'), auj = K.jourLocal(), T = K.total(this.liste('comptes'), this.liste('releves'), cours, v.reglages.devise1, auj);
-    if (a.droits.tableau) v.tableau = { serie: T.serie, incomplet: T.manque.length, tendance: K.tendance(T.serie, Object.values(this.liste('releves')).map(r => r.date), auj) };
+    const cours = this.liste('cours'), ici = K.jourLocal(), demain = K.plus(ici, 1), auj = Object.values(this.liste('releves')).some(r => r.date === demain) ? demain : ici, T = K.total(this.liste('comptes'), this.liste('releves'), cours, v.reglages.devise1, auj);
+    v.jour = auj; // un solde noté en Australie peut être daté de demain vu de France
+    if (a.droits.tableau) v.tableau = { serie: T.serie, incomplet: T.manque.length, partiel: T.partiel, tendance: K.tendance(T.serie, Object.values(this.liste('releves')).map(r => r.date), auj) };
     v.cours = a.droits.comptes || a.droits.projets || a.droits.immobilier || a.droits.tableau ? cours : {}; v.valeurs = a.droits.comptes ? T.parCompte : {};
-    if (a.admin) v.tousAcces = this.liste('acces'); if (a.admin || a.droits.ia) v.journal = Object.entries(this.liste('journal')).map(([id, j]) => ({ id, m: this.d.journal[id].m, date: j.date, titre: j.titre, par: j.par, annule: !!j.annule, zones: [...new Set(j.faits.map(f => ZONE[f.c] || 'admin'))] })).filter(j => a.admin || j.zones.every(z => a.droits[z])).sort((x, y) => y.m - x.m).slice(0, 40);
+    if (a.admin) v.tousAcces = this.liste('acces'); if (a.admin || a.droits.ia) v.journal = Object.entries(this.liste('journal')).map(([id, j]) => ({ id, m: this.d.journal[id].m, date: j.date, titre: j.titre, par: j.par, annule: !!j.annule, fixe: !j.faits.length, zones: j.zone ? [j.zone] : [...new Set(j.faits.map(f => ZONE[f.c] || 'admin'))] })).filter(j => a.admin || (j.zones.length && j.zones.every(z => a.droits[z]))).sort((x, y) => y.m - x.m).slice(0, 40);
     return v;
   }
 }

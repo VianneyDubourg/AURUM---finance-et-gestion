@@ -9,4 +9,4 @@ function lancer(fenetre, action, message = '') {
 }
 let dispo; const disponible = async f => { dispo ??= await lancer(f, 'check'); if (dispo === 'Error') { const d = dispo; dispo = undefined; return d === 'Available'; } return dispo === 'Available' && safeStorage.isEncryptionAvailable(); };
 const confirmer = async (f, m) => { if (f.isMinimized()) f.restore(); f.show(); f.focus(); return await lancer(f, 'verify', m) === 'Verified'; };
-module.exports = { disponible, confirmer, garder: cle => safeStorage.encryptString(cle.toString('base64')).toString('base64'), rendre: s => Buffer.from(safeStorage.decryptString(Buffer.from(s, 'base64')), 'base64') };
+module.exports = { disponible, confirmer, garder: (cle, qui) => safeStorage.encryptString(`${qui}|${cle.toString('base64')}`).toString('base64'), rendre: (s, qui) => { const [q, c] = safeStorage.decryptString(Buffer.from(s, 'base64')).split('|'); if (q !== qui) throw new Error('Windows Hello est à réactiver dans les réglages.'); return Buffer.from(c, 'base64'); } };

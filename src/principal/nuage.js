@@ -12,6 +12,7 @@ class Nuage {
   suivre(fichier, documents, rev, revConfirmee) { Object.assign(this, { fichier, documents, rev, revConfirmee, ecrit: 0, vuTravailler: false, statuts: {} }); if (!this.minuteur) { this.minuteur = setInterval(() => this.demander(), 4000); this.minuteur.unref?.(); } this.demander(); this.juger(); }
   arreter() { clearInterval(this.minuteur); this.minuteur = null; this.prise?.destroy(); this.prise = null; this.fichier = null; this.actives.clear(); }
   aEcrit(rev) { this.rev = rev; this.ecrit = Date.now(); this.vuTravailler = false; this.juger(); setTimeout(() => this.demander(), 600).unref?.(); }
+  recu(rev) { this.rev = this.revConfirmee = rev; this.confirme(rev); this.juger(); } // cette version vient du nuage : elle y est forcément
   connecter() {
     if (this.prise || !this.adresse) return; const p = this.prise = net.connect(this.adresse); let reste = ''; p.setEncoding('utf8');
     p.on('connect', () => this.demander()); p.on('error', () => {}); p.on('close', () => { if (this.prise === p) this.prise = null; this.actives.clear(); this.statuts = {}; this.juger(); });

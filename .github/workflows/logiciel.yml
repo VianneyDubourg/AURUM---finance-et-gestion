@@ -21,6 +21,7 @@ jobs:
       - run: node tests/reseau.js
       - run: npm run exe
       - run: node tests/ecran.js sortie/captures
+      - run: node tests/ecran-secours.js sortie/captures
       - name: Version 1.0.1 d'essai pour vérifier la mise à jour
         shell: bash
         run: |

@@ -16,20 +16,25 @@ const admin = () => { if (!moi().admin) throw new Error('Réservé à l’admini
 const infos = () => ({ version: app.getVersion(), chemin: conf.chemin, nuage: nuage.etat, maj: maj.etat, cours: cours.info, roles: ROLES });
 const etat = () => ({ ...D.vue(acces), infos: infos() });
 const pousser = () => { if (D) { if (!D.droits(acces)) return verrouiller(); dire('etat', etat()); } };
-const fait = () => { nuage.aEcrit(D.rev); return etat(); };
+const fait = () => { setTimeout(avertir, 50); nuage.aEcrit(D.rev); return etat(); };
 const aurums = d => { try { return fs.readdirSync(d).filter(f => f.endsWith('.aurum') && !CONFLIT.test(f)).map(f => path.join(d, f)); } catch { return []; } };
 
+function dossierIncertain(c) { try { Donnees.entete(c); return false; } catch (e) { return !e.code || e.code === 'ENOENT'; } } // abîmé ou disparu, mais pas seulement occupé
+const datesSauvegardes = id => { try { return fs.readdirSync(path.join(sauvegardes(), id)).filter(f => /^aurum-\d{4}-\d\d-\d\d\.aurum$/.test(f)).sort().reverse().map(f => f.slice(6, 16)); } catch { return []; } };
+const libre = (dir, nom, ext) => { for (let i = 1; ; i++) { const p = path.join(dir, `${nom}${i > 1 ? ` ${i}` : ''}${ext}`); if (!fs.existsSync(p)) return p; } };
+const avertir = () => { while (D?.avis.length) dire('message', D.avis.shift()); };
+
 function entrer(E, a) {
-  E.sauvegardes = path.join(sauvegardes(), E.id); D = E; acces = a; essais = 0; garder({ chemin: E.chemin, dernier: a });
+  E.sauvegardes = path.join(sauvegardes(), E.id); D = E; acces = a; essais = 0; garder({ chemin: E.chemin, dernier: a, idFichier: E.id });
   let copies = 0; try { copies = D.reunirCopies(CONFLIT); } catch { /* dossier illisible : sans gravité */ }
-  nuage.suivre(D.chemin, docs(), D.rev, conf.revConfirmee); cours.actualiser(D); return { ...etat(), copies };
+  nuage.suivre(D.chemin, docs(), D.rev, conf.revConfirmee); cours.actualiser(D); setTimeout(avertir, 300); return { ...etat(), copies };
 }
 function verrouiller() { D = null; acces = null; nuage.arreter(); dire('verrou', debut()); }
 function debut() {
   const c = conf.chemin; const base = { infos: infos(), nextcloud: dossiersNextcloud()[0] || null };
   if (!c) return { ecran: 'premier', ...base };
   try { const x = Donnees.entete(c); return { ecran: 'verrou', chemin: c, dernier: conf.dernier, hello: Object.keys(conf.hello?.[x.id] || {}), acces: Object.entries(x.serrures).filter(([, s]) => !s.sup).map(([id, s]) => ({ id, nom: s.nom })), ...base }; }
-  catch (e) { return { ecran: 'introuvable', chemin: c, raison: e.code === 'ENOENT' ? 'Le fichier n’est plus à cet endroit.' : e.code ? 'Le fichier ne se laisse pas lire. Si Nextcloud ne l’a pas encore téléchargé, reconnecte-toi à Internet.' : e.message, ...base }; }
+  catch (e) { return { ecran: 'introuvable', chemin: c, sauvegardes: conf.idFichier && dossierIncertain(c) ? datesSauvegardes(conf.idFichier).slice(0, 30) : [], raison: e.code === 'ENOENT' ? 'Le fichier n’est plus à cet endroit.' : e.code ? 'Le fichier ne se laisse pas lire. Si Nextcloud ne l’a pas encore téléchargé, reconnecte-toi à Internet.' : e.message, ...base }; }
 }
 const chercherDossier = async defaut => { const r = await dialog.showOpenDialog(fen, { title: 'Où ranger tes données ?', defaultPath: defaut, properties: ['openDirectory', 'createDirectory'] }); return r.canceled ? null : r.filePaths[0]; };
 function fichierDoc(id) { const d = D.lire('documents', id); if (!d || !moi().droits.immobilier) throw new Error('Document introuvable.'); const p = path.resolve(docs(), d.fichier); if (path.relative(docs(), p).startsWith('..')) throw new Error('Document introuvable.'); return p; }
@@ -39,33 +44,42 @@ const F = {
   debut: () => D ? { ecran: 'ouvert', etat: etat() } : debut(),
   dossier: async defaut => { const d = await chercherDossier(defaut); return d && { dossier: d, existants: aurums(d) }; },
   fichier: async () => { const r = await dialog.showOpenDialog(fen, { title: 'Ouvrir un fichier Aurum', filters: [{ name: 'Aurum', extensions: ['aurum'] }], properties: ['openFile'] }); return r.canceled ? null : r.filePaths[0]; },
-  utiliser: c => { if (D) admin(); Donnees.entete(c); D = null; acces = null; nuage.arreter(); garder({ chemin: c, dernier: null }); return debut(); },
+  utiliser: c => { if (D) admin(); if (!path.relative(sauvegardes(), path.resolve(c)).startsWith('..')) throw new Error('C’est une sauvegarde. Ouvre ton fichier, puis va dans Réglages, Fichier, « Revenir à cette date ».'); Donnees.entete(c); D = null; acces = null; nuage.arreter(); garder({ chemin: c, dernier: null }); return debut(); },
+  reprendre: date => { // le fichier est abîmé ou a disparu : une sauvegarde reprend sa place, l'abîmé est gardé à côté
+    const c = conf.chemin; if (D || !c || !conf.idFichier || !K.estDate(date) || !dossierIncertain(c)) throw new Error('Ton fichier se lit bien : ouvre-le normalement.');
+    const s = path.join(sauvegardes(), conf.idFichier, `aurum-${date}.aurum`), t = fs.readFileSync(s, 'utf8'); Donnees.entete(s); if (!fs.existsSync(path.dirname(c))) throw new Error('Le dossier n’existe plus. Rebranche-le, ou vérifie que Nextcloud est ouvert.');
+    if (fs.existsSync(c)) fs.renameSync(c, libre(path.dirname(c), `${path.basename(c, '.aurum')} (abîmé)`, '.ancien')); remplacer(c, t); return debut();
+  },
   creer: async (dossier, { nom, motdepasse, devise1, devise2 }) => { if (D || typeof motdepasse !== 'string' || motdepasse.length < 4) throw new Error('Le mot de passe doit avoir au moins 4 caractères.'); fs.mkdirSync(dossier, { recursive: true }); const r = await Donnees.creer(path.join(dossier, 'Aurum.aurum'), { nom, motdepasse, reglages: { devise1, devise2 } }, {}); garder({ versionVue: app.getVersion() }); return { secours: r.secours, etat: entrer(r.D, r.acces) }; },
   ouvrir: async (a, mdp) => { if (Date.now() < attente) throw new Error('Trop d’essais. Attends quelques secondes.'); const E = await Donnees.ouvrir(conf.chemin, a, mdp, {}); if (!E) { if (++essais >= 5) attente = Date.now() + 1e4; return { refuse: true }; } return entrer(E, a); },
-  hello: async a => { const x = Donnees.entete(conf.chemin), h = conf.hello?.[x.id]?.[a]; if (!h || !x.serrures[a] || x.serrures[a].sup || !await Hello.confirmer(fen, 'Ouvrir Aurum')) return { refuse: true }; return entrer(Donnees.avecCle(conf.chemin, x, Hello.rendre(h), {}), a); },
-  secours: async (cle, mdp) => { if (Date.now() < attente) throw new Error('Trop d’essais. Attends quelques secondes.'); if (typeof mdp !== 'string' || mdp.length < 4) throw new Error('Le mot de passe doit avoir au moins 4 caractères.'); const E = await Donnees.secourir(conf.chemin, cle, {}); if (!E) { if (++essais >= 5) attente = Date.now() + 1e4; return { refuse: true }; } const a = Object.entries(E.liste('acces')).find(([, x]) => x.role === 'admin')[0]; await E.motDePasse(a, mdp); E.enregistrer(); return entrer(E, a); },
+  hello: async a => { const x = Donnees.entete(conf.chemin), h = conf.hello?.[x.id]?.[a]; if (!h || !x.serrures[a] || x.serrures[a].sup || !await Hello.confirmer(fen, 'Ouvrir Aurum')) return { refuse: true }; return entrer(Donnees.avecCle(conf.chemin, x, Hello.rendre(h, `${x.id}:${a}`), {}), a); },
+  secours: async (cle, mdp, qui) => { if (Date.now() < attente) throw new Error('Trop d’essais. Attends quelques secondes.'); if (typeof mdp !== 'string' || mdp.length < 4) throw new Error('Le mot de passe doit avoir au moins 4 caractères.'); const E = await Donnees.secourir(conf.chemin, cle, {}); if (!E) { if (++essais >= 5) attente = Date.now() + 1e4; return { refuse: true }; } const a = await E.reprendreAcces(qui, mdp); return { ...entrer(E, a), repris: E.lire('acces', a).nom }; },
   verrouiller: () => { verrouiller(); },
   helloDispo: async () => ({ dispo: await Hello.disponible(fen), actif: !!conf.hello?.[D?.id]?.[acces] }),
-  helloActiver: async oui => { moi(); const h = structuredClone(conf.hello || {}); h[D.id] ||= {}; if (oui) { if (!await Hello.confirmer(fen, 'Activer Windows Hello pour Aurum')) throw new Error('Windows Hello n’a pas confirmé.'); h[D.id][acces] = Hello.garder(D.cle); } else delete h[D.id][acces]; garder({ hello: h }); return !!oui; },
+  helloActiver: async oui => { moi(); const h = structuredClone(conf.hello || {}); h[D.id] ||= {}; if (oui) { if (!await Hello.confirmer(fen, 'Activer Windows Hello pour Aurum')) throw new Error('Windows Hello n’a pas confirmé.'); h[D.id][acces] = Hello.garder(D.cle, D.lie(acces)); } else delete h[D.id][acces]; garder({ hello: h }); return !!oui; },
 
   ecrire: (l, titre) => { const a = moi(); for (const { c, id, v } of l) { D.exiger(acces, c); if (c === 'documents') { const x = D.lire('documents', id); if (v && x?.fichier !== v.fichier) throw new Error('Changement refusé.'); } } if (l.some(x => x.c === 'acces')) throw new Error('Changement refusé.'); D.ecrire(l, titre, a.nom); if (l.some(x => ['comptes', 'reglages', 'projets', 'biens', 'releves'].includes(x.c))) cours.actualiser(D); return fait(); },
-  supprimer: async (c, id, titre) => { const a = moi(); D.exiger(acces, c); if (c === 'acces') throw new Error('Changement refusé.'); const l = D.dependants(c, id), f = l.filter(x => x.c === 'documents').map(x => fichierDoc(x.id)); D.ecrire(l, titre, a.nom); if (f.length) for (const k of Object.keys(D.d.journal)) if (D.d.journal[k].v?.faits.some(x => x.c === 'documents')) D.d.journal[k].v.faits = []; for (const p of f) if (fs.existsSync(p)) await shell.trashItem(p).catch(() => {}); return fait(); },
+  supprimer: async (c, id, titre) => { const a = moi(); D.exiger(acces, c); if (c === 'acces') throw new Error('Changement refusé.'); const E = D, l = D.dependants(c, id), ici = new Set(l.map(x => x.c + x.id)), partis = []; let bloque = null;
+    const gardes = new Set(Object.entries(D.liste('documents')).filter(([k]) => !ici.has('documents' + k)).map(([, x]) => x.fichier));
+    for (const x of l.filter(y => y.c === 'documents')) { const d = E.lire('documents', x.id), p = fichierDoc(x.id); try { if (!gardes.has(d.fichier) && fs.existsSync(p)) await shell.trashItem(p); partis.push(x); } catch { bloque = d.nom; break; } if (D !== E) break; }
+    if (bloque || D !== E) { if (partis.length) E.ecrire(partis, null, a.nom); if (D === E) { nuage.aEcrit(D.rev); pousser(); } throw new Error(bloque ? `« ${bloque} » ne peut pas aller à la corbeille. Ferme-le s’il est ouvert, puis réessaie.` : 'Aurum est verrouillé.'); }
+    D.ecrire(l, titre, a.nom); return fait(); },
   annuler: id => { const a = moi(); if (!D.vue(acces).journal && D.lire('journal', id)?.par !== a.nom) throw new Error('Ton accès ne permet pas d’annuler ce changement.'); D.annuler(id, c => D.exiger(acces, c)); return fait(); },
-  annulerDernier: () => { const a = moi(), j = Object.entries(D.liste('journal')).filter(([, x]) => !x.annule && x.par === a.nom && x.faits.length).sort((x, y) => D.d.journal[y[0]].m - D.d.journal[x[0]].m)[0]; if (!j) throw new Error('Rien à annuler.'); D.annuler(j[0], c => D.exiger(acces, c)); return { titre: j[1].titre, etat: fait() }; },
+  annulerDernier: () => { moi(); const k = D.miens.findLast(k => { const j = D.lire('journal', k); return j && !j.annule && j.faits.length; }); if (!k) throw new Error('Rien à annuler depuis l’ouverture. Les changements plus anciens sont dans Réglages, Fichier.'); const { titre } = D.lire('journal', k); D.annuler(k, c => D.exiger(acces, c)); return { titre, etat: fait() }; },
 
   iaEtat: () => { if (!moi().droits.ia) throw new Error('Accès refusé.'); return { guide: Cmd.GUIDE, etat: Cmd.etat(D, acces) }; },
   iaVerifier: t => { if (!moi().droits.ia) throw new Error('Accès refusé.'); const r = Cmd.analyser(D, acces, t); return { lignes: r.lignes, nombre: r.changements.length }; },
   iaAppliquer: t => { const a = moi(); if (!a.droits.ia) throw new Error('Accès refusé.'); const r = Cmd.analyser(D, acces, t); if (r.lignes.some(l => !l.ok)) throw new Error('Une ligne est fausse : rien n’a été enregistré.'); if (!r.changements.length) throw new Error('Rien à changer.'); D.ecrire(r.changements, `Accès IA : ${r.lignes.length} ligne${r.lignes.length > 1 ? 's' : ''}`, a.nom); cours.actualiser(D); return fait(); },
 
-  accesEnregistrer: async (id, v, mdp) => { admin(); const neuf = !id; id ||= nouvelId(); if (neuf && !mdp) throw new Error('Choisis un mot de passe pour cet accès.'); if (mdp && mdp.length < 4) throw new Error('Le mot de passe doit avoir au moins 4 caractères.'); if (Object.entries(D.liste('acces')).some(([k, x]) => k !== id && K.simple(x.nom) === K.simple(v.nom || ''))) throw new Error('Ce nom est déjà pris.'); const avant = D.serrures; D.serrures = { ...D.serrures }; try { if (mdp) await D.motDePasse(id, mdp); D.ecrire([{ c: 'acces', id, v }], null); } catch (e) { D.serrures = avant; throw e; } return fait(); },
+  accesEnregistrer: async (id, v, mdp) => { admin(); const neuf = !id; id ||= nouvelId(); if (neuf && !mdp) throw new Error('Choisis un mot de passe pour cet accès.'); if (mdp && mdp.length < 4) throw new Error('Le mot de passe doit avoir au moins 4 caractères.'); if (Object.entries(D.liste('acces')).some(([k, x]) => k !== id && K.simple(x.nom) === K.simple(v.nom || ''))) throw new Error('Ce nom est déjà pris.'); const E = D, s = mdp && await E.serrure(id, mdp); if (D !== E) throw new Error('Aurum est verrouillé.'); D.ecrire([{ c: 'acces', id, v }], null, null, s ? { serrures: { [id]: s } } : {}); return fait(); },
   accesSupprimer: id => { admin(); if (id === acces) throw new Error('Tu ne peux pas supprimer l’accès que tu utilises.'); D.ecrire([{ c: 'acces', id, v: null }], null); return fait(); },
-  motDePasse: async (ancien, neuf) => { moi(); if (typeof neuf !== 'string' || neuf.length < 4) throw new Error('Le mot de passe doit avoir au moins 4 caractères.'); if (!await Donnees.ouvrir(D.chemin, acces, ancien, {})) throw new Error('Le mot de passe actuel n’est pas le bon.'); await D.motDePasse(acces, neuf); D.enregistrer(); return fait(); },
-  nouveauSecours: async () => { admin(); const C = require('./coffre'), s = C.cleSecours(); D.secours = await C.emballer(D.cle, s, D.maintenant()); D.enregistrer(); fait(); return s; },
+  motDePasse: async (ancien, neuf) => { moi(); if (typeof neuf !== 'string' || neuf.length < 4) throw new Error('Le mot de passe doit avoir au moins 4 caractères.'); if (!await Donnees.ouvrir(D.chemin, acces, ancien, {})) throw new Error('Le mot de passe actuel n’est pas le bon.'); moi(); await D.motDePasse(acces, neuf); return fait(); },
+  nouveauSecours: async () => { admin(); const s = await D.nouveauSecours(); if (D) fait(); return s; },
 
   documentsChoisir: async bien => { D.exiger(acces, 'documents'); const r = await dialog.showOpenDialog(fen, { title: 'Ajouter des documents', properties: ['openFile', 'multiSelections'] }); return r.canceled ? null : F.documentsAjouter(bien, r.filePaths); },
   documentsAjouter: (bien, chemins) => {
     const a = moi(); D.exiger(acces, 'documents'); const b = D.lire('biens', bien); if (!b) throw new Error('Bien introuvable.'); const sous = `${propre(b.nom)} ${bien.slice(0, 4)}`, dir = path.join(docs(), sous), l = [], copies = []; fs.mkdirSync(dir, { recursive: true });
-    try { for (const c of chemins) { const s = fs.statSync(c); if (!s.isFile()) throw new Error('Ajoute des fichiers, pas un dossier.'); if (s.size > 200e6) throw new Error(`${path.basename(c)} dépasse 200 Mo.`); const e = path.extname(c), n = propre(path.basename(c, e)); let f = n + e; for (let i = 2; fs.existsSync(path.join(dir, f)); i++) f = `${n} (${i})${e}`; fs.copyFileSync(c, path.join(dir, f), fs.constants.COPYFILE_EXCL); copies.push(path.join(dir, f)); l.push({ c: 'documents', id: nouvelId(), v: { bien, nom: path.basename(c), fichier: `${sous}/${f}`, taille: s.size, date: K.jourLocal() } }); } if (l.length) D.ecrire(l, null, a.nom); }
+    try { for (const c of chemins) { const s = fs.statSync(c); if (!s.isFile()) throw new Error('Ajoute des fichiers, pas un dossier.'); if (s.size > 200e6) throw new Error(`${path.basename(c)} dépasse 200 Mo.`); const e = path.extname(c), id = nouvelId(), f = `${propre(path.basename(c, e))} ${id.slice(0, 6)}${e}`; /* un nom unique : deux ordinateurs peuvent ajouter « Facture.pdf » le même jour */ fs.copyFileSync(c, path.join(dir, f), fs.constants.COPYFILE_EXCL); copies.push(path.join(dir, f)); l.push({ c: 'documents', id, v: { bien, nom: path.basename(c), fichier: `${sous}/${f}`, taille: s.size, date: K.jourLocal() } }); } if (l.length) D.ecrire(l, null, a.nom); }
     catch (e) { for (const p of copies) fs.rmSync(p, { force: true }); throw e; } return fait();
   },
   documentOuvrir: async id => { const p = fichierDoc(id); if (!fs.existsSync(p)) throw new Error('Le fichier n’est plus dans le dossier.'); if (OUVRABLES.test(p)) { const e = await shell.openPath(p); if (e) throw new Error('Aucun logiciel n’a pu ouvrir ce fichier.'); } else shell.showItemInFolder(p); },
@@ -74,13 +88,22 @@ const F = {
   logoImage: async () => { D.exiger(acces, 'banques'); const r = await dialog.showOpenDialog(fen, { title: 'Logo de la banque', filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp', 'ico', 'bmp'] }], properties: ['openFile'] }); if (r.canceled) return null; const i = nativeImage.createFromPath(r.filePaths[0]); if (i.isEmpty()) throw new Error('Cette image ne se laisse pas lire.'); return petit(i); },
   logoSite: site => { D.exiger(acces, 'banques'); return logoDuSite(site); },
 
-  deplacer: async () => { admin(); const d = await chercherDossier(path.dirname(D.chemin)); if (!d || path.resolve(d) === path.dirname(path.resolve(D.chemin))) return null; const l = aurums(d); if (l.length) return { existant: l[0] }; const but = path.join(d, path.basename(D.chemin)), vieux = docs(); D.enregistrer(); if (fs.existsSync(vieux)) fs.cpSync(vieux, path.join(d, path.basename(vieux)), { recursive: true, errorOnExist: true, force: false }); fs.copyFileSync(D.chemin, but, fs.constants.COPYFILE_EXCL); const ancien = D.chemin; D.chemin = but; garder({ chemin: but }); nuage.suivre(but, docs(), D.rev, null); return { ancien, etat: etat() }; },
+  deplacer: async () => {
+    admin(); const E = D, d = await chercherDossier(path.dirname(D.chemin)); if (D !== E || !d || path.resolve(d) === path.dirname(path.resolve(D.chemin))) return null;
+    const l = aurums(d), meme = l.find(p => { try { return Donnees.entete(p).id === D.id; } catch { return false; } }); if (l.length && !meme) return { existant: l[0] };
+    D.enregistrer(); const but = meme || path.join(d, path.basename(D.chemin)), ancien = D.chemin, vieux = docs(), neuf = path.join(d, path.basename(but, '.aurum') + ' documents');
+    if (fs.existsSync(vieux)) fs.cpSync(vieux, neuf, { recursive: true, force: false });
+    if (meme) { D.chemin = but; try { D.enregistrer(); } catch (e) { D.chemin = ancien; throw e; } } // une version plus ancienne du même fichier : on les réunit
+    else { fs.copyFileSync(ancien, but, fs.constants.COPYFILE_EXCL); if (!fs.readFileSync(but).equals(fs.readFileSync(ancien))) { fs.rmSync(but); throw new Error('La copie a échoué. Rien n’a changé.'); } D.chemin = but; }
+    garder({ chemin: but }); let reste = ancien; try { const x = libre(path.dirname(ancien), `${path.basename(ancien, '.aurum')} (déplacé)`, '.ancien'); fs.renameSync(ancien, x); reste = x; } catch { /* occupé : il reste sous son nom */ }
+    nuage.suivre(but, docs(), D.rev, null); return { ancien: reste, reuni: !!meme, etat: etat() };
+  },
   montrerFichier: () => { moi(); shell.showItemInFolder(D.chemin); },
-  sauvegardes: () => { admin(); try { return fs.readdirSync(D.sauvegardes).filter(f => /^aurum-\d{4}/.test(f)).sort().reverse().map(f => f.slice(6, 16)); } catch { return []; } },
+  sauvegardes: () => { admin(); return datesSauvegardes(D.id); },
   restaurer: date => { admin(); if (!K.estDate(date)) throw new Error('Date invalide.'); const x = Donnees.entete(path.join(D.sauvegardes, `aurum-${date}.aurum`)), S = Donnees.avecCle(D.chemin, x, D.cle, {}), l = []; for (const c of ['banques', 'comptes', 'releves', 'projets', 'depenses', 'biens', 'frais', 'reglages']) { const a = D.liste(c), b = S.liste(c); for (const id of new Set([...Object.keys(a), ...Object.keys(b)])) if (JSON.stringify(a[id]) !== JSON.stringify(b[id])) { if (c === 'biens' && !b[id] && Object.values(D.liste('documents')).some(q => q.bien === id)) continue; l.push({ c, id, v: b[id] ?? null }); } } if (!l.length) throw new Error('Cette sauvegarde est identique à tes données actuelles.'); D.ecrire(l, `Retour à la sauvegarde du ${K.dateLongue(date)}`, moi().nom); return fait(); },
 
   majVerifier: () => maj.verifier(), majInstaller: () => maj.installer(async () => { if (D) { D.enregistrer(); } }),
-  nouveautes: tout => { const l = require('../nouveautes.json'), v = app.getVersion(); if (tout) return l; if (!conf.versionVue || conf.versionVue === v) return []; return l.filter(x => plusRecent(x.version, conf.versionVue) && !plusRecent(x.version, v)); },
+  nouveautes: tout => { const l = require('../nouveautes.json'), v = app.getVersion(); if (tout) return l; if (!conf.versionVue) garder({ versionVue: v }); if (conf.versionVue === v) return []; return l.filter(x => plusRecent(x.version, conf.versionVue) && !plusRecent(x.version, v)); },
   nouveautesVues: () => garder({ versionVue: app.getVersion() }),
   copier: t => clipboard.writeText(String(t)),
   coursMaintenant: async () => { moi(); await cours.actualiser(D); return etat(); }
@@ -111,7 +134,7 @@ else {
     fen.webContents.setWindowOpenHandler(() => ({ action: 'deny' })); fen.webContents.on('will-navigate', e => e.preventDefault());
     fen.once('ready-to-show', () => fen.show()); fen.on('close', () => { try { garder({ plein: fen.isMaximized(), ...(fen.isMaximized() ? {} : { fenetre: { width: fen.getSize()[0], height: fen.getSize()[1] } }) }); } catch { /* on ferme quand même */ } });
     fen.loadFile(path.join(__dirname, '../ecran/index.html'));
-    setInterval(() => { if (!D) return; try { const n = D.reunirCopies(CONFLIT); if (D.relire() || n) { pousser(); dire('message', n ? 'Deux versions du fichier ont été réunies.' : 'Aurum a été mis à jour depuis un autre ordinateur.'); } } catch (e) { if (!e.code) dire('message', e.message); } }, 5000);
+    setInterval(() => { if (!D) return; try { const e = D.ecritures, r = D.rev, n = D.reunirCopies(CONFLIT), appris = D.synchroniser(); if (D.ecritures !== e) nuage.aEcrit(D.rev); else if (D.rev !== r) nuage.recu(D.rev); if (appris || n) { pousser(); dire('message', n ? 'Deux versions du fichier ont été réunies.' : 'Aurum a été mis à jour depuis un autre ordinateur.'); avertir(); } } catch (e) { if (!e.code) dire('message', e.message); } }, 5000);
     setInterval(() => D && cours.direct(D), 3e5); setInterval(() => D && cours.actualiser(D), 36e5);
     setTimeout(() => maj.verifier(), 3000); setInterval(() => maj.etat.etat !== 'dispo' && maj.verifier(), 216e5);
   });

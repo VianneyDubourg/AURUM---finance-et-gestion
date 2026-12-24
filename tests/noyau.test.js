@@ -38,9 +38,9 @@ test('deux ordinateurs : rien ne se perd, y compris dans une copie en conflit', 
   const copie = path.join(dir, 'Aurum (conflicted copy 2026-12-24 101010).aurum'); fs.copyFileSync(chemin, copie); const F = Donnees.avecCle(copie, Donnees.entete(copie), D.cle); appliquer(F, acces, 'solde | B | Un | 40'); appliquer(D, acces, 'projet | Voyage | 500');
   assert.equal(D.reunirCopies(/conflict/i), 1); assert.equal(Object.keys(D.liste('releves')).length, 4); assert.equal(Object.keys(D.liste('projets')).length, 1); assert.ok(!fs.existsSync(copie));
 });
-test('un solde ajouté sur un ordinateur à un compte supprimé sur l’autre ne bloque pas le fichier', async () => {
+test('un solde ajouté sur un ordinateur à un compte supprimé sur l’autre fait revenir le compte', async () => {
   const { D, acces, chemin } = await neuf(); appliquer(D, acces, 'compte | B | Un | courant'); const E = await Donnees.ouvrir(chemin, acces, '1234');
-  appliquer(D, acces, 'supprimer | compte | B | Un'); const id = Object.keys(E.liste('comptes'))[0]; E.ecrire([{ c: 'releves', id: `${id}_${auj}`, v: { compte: id, date: auj, montant: 5 } }], 'x'); appliquer(E, acces, 'projet | P'); assert.equal(Object.keys(E.liste('releves')).length, 0);
+  appliquer(D, acces, 'supprimer | compte | B | Un'); const id = Object.keys(E.liste('comptes'))[0]; E.ecrire([{ c: 'releves', id: `${id}_${auj}`, v: { compte: id, date: auj, montant: 5 } }], 'x'); appliquer(E, acces, 'projet | P'); assert.equal(Object.keys(E.liste('releves')).length, 1); assert.equal(E.lire('comptes', id).nom, 'Un'); assert.match(E.avis[0], /revenu/); D.synchroniser(); assert.equal(Object.keys(D.liste('comptes')).length, 1);
 });
 
 test('annuler, et refuser d’annuler ce qui a changé depuis', async () => {
@@ -66,4 +66,55 @@ test('langage IA : l’état se relit tel quel, sans rien changer', async () => 
 test('langage IA : erreurs claires', async () => {
   const { D, acces } = await neuf(); appliquer(D, acces, 'compte | B | Un | courant'); const l = Cmd.analyser(D, acces, 'solde | B | Deux | 5\nsolde | B | Un | dix\nsolde | B | Un | 5 | 2199-01-01\nvirement | x\nsolde | B | Un | 5\nconstructor | a').lignes;
   assert.deepEqual(l.map(x => x.ok), [false, false, false, false, true, false]); assert.match(l[0].message, /Existe : Un/);
+});
+
+const conflit = (chemin, D, dir) => { const c = path.join(dir, 'Aurum (conflicted copy 2026-12-24 101010).aurum'); fs.copyFileSync(chemin, c); return Donnees.avecCle(c, Donnees.entete(c), D.cle); }, reunir = D => D.reunirCopies(/conflict/i);
+const echouer = f => { const r = fs.renameSync; fs.renameSync = () => { throw Object.assign(new Error('plein'), { code: 'ENOSPC' }); }; try { return f(); } finally { fs.renameSync = r; } };
+test('un enregistrement raté ne fait rien perdre, ni ici ni sur l’autre ordinateur', async () => {
+  const { D, acces, secours, chemin } = await neuf(); appliquer(D, acces, 'compte | B | Un\nsolde | B | Un | 1 | ' + il(3)); const E = await Donnees.ouvrir(chemin, acces, '1234'); appliquer(E, acces, 'solde | B | Un | 777');
+  assert.throws(() => echouer(() => appliquer(D, acces, 'projet | P')), /plein/); appliquer(D, acces, 'projet | P'); const F = await Donnees.ouvrir(chemin, acces, '1234'); assert.ok(Object.values(F.liste('releves')).some(r => r.montant === 777));
+  const r = fs.renameSync; fs.renameSync = () => { throw Object.assign(new Error('plein'), { code: 'ENOSPC' }); }; try { await assert.rejects(D.nouveauSecours()); await assert.rejects(D.motDePasse(acces, '5678')); } finally { fs.renameSync = r; }
+  appliquer(D, acces, 'projet | Q'); assert.ok(await Donnees.secourir(chemin, secours)); assert.ok(await Donnees.ouvrir(chemin, acces, '1234')); assert.equal(await Donnees.ouvrir(chemin, acces, '5678'), null);
+});
+test('horloges décalées : la correction faite en dernier gagne', async () => {
+  const { D, acces, chemin } = await neuf(); appliquer(D, acces, 'compte | B | Un'); const E = await Donnees.ouvrir(chemin, acces, '1234'); E.horloge = () => Date.now() + 6e5; appliquer(E, acces, 'solde | B | Un | 100');
+  const F = await Donnees.ouvrir(chemin, acces, '1234'); appliquer(F, acces, 'solde | B | Un | 200'); E.relire(); assert.equal(Object.values(E.liste('releves'))[0].montant, 200);
+});
+test('deux champs du même compte changés chacun de son côté : les deux restent ; le même champ : on le dit', async () => {
+  const { D, acces, chemin, dir } = await neuf(); appliquer(D, acces, 'compte | B | Un | epargne\nsolde | B | Un | 10'); const E = conflit(chemin, D, dir);
+  appliquer(D, acces, 'taux | B | Un | 3\nsolde | B | Un | 20'); appliquer(E, acces, 'note | compte | B / Un | bonjour\nsolde | B | Un | 30'); assert.equal(reunir(D), 1);
+  const c = Object.values(D.liste('comptes'))[0]; assert.deepEqual([c.taux, c.note], [3, 'bonjour']); assert.equal(D.avis.length, 1); assert.match(D.avis[0], /« Un ».*Gardé : 30.*disait : 20/); assert.ok(D.vue(acces).journal.some(j => j.fixe && /vérifier/.test(j.titre)));
+  const F = await Donnees.ouvrir(chemin, acces, '1234'); assert.equal(F.relire(), false); appliquer(F, acces, 'projet | P'); D.synchroniser(); const r = D.rev; D.synchroniser(); F.synchroniser(); assert.equal(D.rev, r, 'pas de ping-pong'); assert.equal(F.rev, r);
+});
+test('le disque a perdu une saisie : elle lui est rendue', async () => {
+  const { D, acces, chemin } = await neuf(); appliquer(D, acces, 'compte | B | Un'); const vieux = fs.readFileSync(chemin), E = await Donnees.ouvrir(chemin, acces, '1234'); appliquer(D, acces, 'solde | B | Un | 1234'); fs.writeFileSync(chemin, vieux); appliquer(E, acces, 'projet | P');
+  D.synchroniser(); const F = await Donnees.ouvrir(chemin, acces, '1234'); assert.equal(Object.keys(F.liste('releves')).length, 1); assert.equal(Object.keys(F.liste('projets')).length, 1);
+});
+test('plus aucun administrateur : la clé de secours en remet un', async () => {
+  const { D, acces, chemin, secours, dir } = await neuf(), adm = n => ({ nom: n, role: 'admin', droits: {} }), lec = n => ({ nom: n, role: 'lecture', droits: { tableau: 1 } }); D.ecrire([{ c: 'acces', id: 'deux', v: adm('Deux') }], null, null, { serrures: { deux: await D.serrure('deux', '2222') } });
+  const E = conflit(chemin, D, dir); D.ecrire([{ c: 'acces', id: 'deux', v: lec('Deux') }]); E.ecrire([{ c: 'acces', id: acces, v: lec('Moi') }]); reunir(D); appliquer(D, acces === 'x' ? '' : acces, ''); D.ecrire([{ c: 'projets', id: 'p', v: { nom: 'P' } }]);
+  const S = await Donnees.secourir(chemin, secours), a = await S.reprendreAcces('deux', '3333'); assert.equal(a, 'deux'); assert.ok(S.droits('deux').admin); assert.ok(await Donnees.ouvrir(chemin, 'deux', '3333'));
+});
+test('une serrure recopiée sur un autre accès n’ouvre rien', async () => {
+  const { D, acces, chemin } = await neuf(); D.ecrire([{ c: 'acces', id: 'compta', v: { nom: 'C', role: 'comptable', droits: {} } }], null, null, { serrures: { compta: await D.serrure('compta', '9999') } });
+  const j = JSON.parse(fs.readFileSync(chemin)); j.serrures[acces] = { ...j.serrures.compta }; fs.writeFileSync(chemin, JSON.stringify(j)); assert.equal(await Donnees.ouvrir(chemin, acces, '9999'), null); assert.ok(await Donnees.ouvrir(chemin, 'compta', '9999'));
+});
+test('virement vers un nouveau compte : ni gain ni perte ; compte fermé : plus dans le total', () => {
+  const c = { a: { devise: 'EUR' }, b: { devise: 'EUR', vire: true } }, r = { 1: { compte: 'a', date: '2026-01-01', montant: 100 }, 2: { compte: 'a', date: '2026-02-01', montant: 40 }, 3: { compte: 'b', date: '2026-02-01', montant: 60 } };
+  assert.deepEqual(K.total(c, r, {}, 'EUR', '2026-03-01').serie.map(p => [p.v, p.c]), [[100, 0], [100, 0], [100, 0]]);
+  const f = K.total({ ...c, b: { ...c.b, ferme: '2026-02-20' } }, r, {}, 'EUR', '2026-03-01'); assert.equal(f.serie.at(-1).v, 40); assert.equal(f.parCompte.b, 0);
+});
+test('cours trop éloigné : pas de conversion inventée', () => {
+  const t = K.total({ a: { devise: 'BTC' }, b: { devise: 'EUR' } }, { 1: { compte: 'a', date: '2022-12-24', montant: 1 }, 2: { compte: 'b', date: '2022-12-24', montant: 5 } }, { '2024-03-06': { BTC: .00002 } }, 'EUR', '2024-03-10');
+  assert.deepEqual(t.serie.map(p => Math.round(p.v)), [5, 50005, 50005]); assert.deepEqual(t.manque, []); assert.equal(t.partiel, '2022-12-24');
+});
+test('un gros mouvement isolé ne change pas la prévision, où qu’il tombe', () => {
+  for (const x of [30, 60, 90, 120, 150]) { const s = []; for (let i = 180; i >= 0; i--) { const v = i <= x ? 20000 : 10000; s.push({ d: il(i), v, c: v - 10000 }); } assert.ok(Math.abs(K.tendance(s, [il(180), il(90), il(0)], auj).valeur - 20000) < 1, 'il y a ' + x); }
+});
+test('langage IA : rien d’ambigu, rien d’inventé', async () => {
+  const { D, acces } = await neuf(); appliquer(D, acces, `compte | W | L | epargne | AUD\nsolde | W | L | 5 | ${il(9)}\ncompte | Bit | BTC | crypto | BTC\nsolde | Bit | BTC | 0,02 | ${il(9)}\nprojet | P\ndepense | P | Hotel | 100 | ${il(9)} | prévu`);
+  const l = t => Cmd.analyser(D, acces, t).lignes[0]; for (const t of ['solde | W | L | 11,240', 'solde | W | L | 100 EUR', 'solde | W | L | 100 €', 'achat | Bit | BTC | 0,0003 | 25']) assert.equal(l(t).ok, false, t); for (const t of ['solde | W | L | 100 AUD', 'solde | W | L | 100 $', 'solde | Bit | BTC | 0,125', 'taux | W | L | 1,125 %']) assert.equal(l(t).ok, true, t);
+  const [k, x] = Object.entries(D.liste('depenses'))[0]; D.ecrire([{ c: 'depenses', id: k, v: { ...x, libelle: 'Hotel Rome', montant: 250 } }]); appliquer(D, acces, `depense | P | Hotel | 100 | ${il(9)} | payé`); assert.deepEqual(Object.values(D.liste('depenses')).map(y => y.montant).sort(), [100, 250]);
+  appliquer(D, acces, 'fermer | W | L'); assert.equal(Object.values(D.liste('releves')).find(r => r.montant === 5).montant, 5); assert.equal(D.vue(acces).valeurs[Object.keys(D.liste('comptes'))[0]] ?? 0, 0); assert.throws(() => D.ecrire([{ c: 'comptes', id: Object.keys(D.liste('comptes'))[0], v: { ...Object.values(D.liste('comptes'))[0], ferme: il(20) } }]), /fermé/); appliquer(D, acces, 'rouvrir | W | L');
+  D.ecrire([{ c: 'acces', id: 'ia', v: { nom: 'IA', role: 'perso', droits: { ia: 1 } } }]); assert.doesNotMatch(Cmd.analyser(D, 'ia', 'solde | z | L | 1').lignes[0].message, /Existe/); assert.equal(Cmd.analyser(D, acces, Cmd.etat(D, acces)).changements.length, 0);
 });

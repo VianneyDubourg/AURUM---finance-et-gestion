@@ -26,14 +26,19 @@
     const n = Number(t); return Number.isFinite(n) ? n : null;
   }
 
+  // « 11,240 » ou « 10.000 » : onze mille ou onze ? Pour une somme d'argent, on demande.
+  const ambigu = s => /^[+-]?[1-9]\d{0,2}[.,]\d{3}$/.test(String(s ?? '').replace(/[\s\u00a0\u202f'’]/g, '').replace(/−/g, '-').replace(/(€|\$|£|[A-Za-z]{3,4})$/, ''));
+  const precise = s => { const [a, b] = String(s).replace(/[^\d.,]/g, '').split(/[.,]/); return `« ${s} » peut se lire de deux façons. Écris ${a}${b} ou ${a},${b.slice(0, 2)}.`; };
+  const ecrit = v => { const s = String(v); return (/e-/.test(s) ? v.toFixed(12).replace(/\.?0+$/, '') : s).replace('.', ','); };
+
   // cours : { '2026-12-24': { AUD: 1.65, BTC: 0.0000116 } }, en unités pour 1 euro.
   function Cours(cours) {
     const par = {};
     for (const d of Object.keys(cours).sort()) for (const [k, v] of Object.entries(cours[d])) if (v > 0) (par[k] ||= []).push([d, v]);
-    const lire = (code, date) => { // dernier cours connu à cette date, sinon le premier d'après
+    const lire = (code, date) => { // dernier cours connu à cette date, sinon le premier d'après s'il est tout proche
       if (code === 'EUR') return { v: 1, date }; const l = par[code]; if (!l) return null;
       let a = 0, b = l.length; while (a < b) { const m = (a + b) >> 1; if (l[m][0] <= date) a = m + 1; else b = m; }
-      const p = l[Math.max(0, a - 1)]; return { v: p[1], date: p[0] };
+      const p = l[Math.max(0, a - 1)]; if (!a && num(p[0]) - num(date) > 7) return null; return { v: p[1], date: p[0] };
     };
     return { lire, convertir(montant, de, vers, date) { if (de === vers) return montant; const x = lire(de, date), y = lire(vers, date); return x && y ? montant / x.v * y.v : null; } };
   }
@@ -44,25 +49,26 @@
 
   // Total jour par jour. v : total connu ce jour-là. c : variation cumulée, sans compter comme un gain l'arrivée d'un compte que l'on vient d'ajouter.
   function total(comptes, releves, cours, devise, aujourdhui) {
-    const C = Cours(cours), par = {}, manque = new Set();
+    const C = Cours(cours), par = {}, manque = new Set(); let partiel = null;
     for (const r of Object.values(releves)) if (r.date <= aujourdhui) (par[r.compte] ||= []).push({ d: r.date, v: r.montant });
     const L = Object.keys(comptes).filter(k => par[k]).map(k => ({ id: k, dev: comptes[k].devise, h: par[k].sort((a, b) => a.d < b.d ? -1 : 1) }));
-    if (!L.length) return { serie: [], manque: [], parCompte: {} };
+    for (const x of L) { const f = comptes[x.id].ferme; if (f && f <= aujourdhui) x.h = [...x.h.filter(p => p.d < f), { d: f, v: 0 }]; } // fermé : plus rien à partir de cette date
+    if (!L.length) return { serie: [], manque: [], partiel: null, parCompte: {} };
     const debut = L.reduce((m, x) => x.h[0].d < m ? x.h[0].d : m, aujourdhui), jours = new Set([aujourdhui]);
     for (const x of L) for (const p of x.h) jours.add(p.d);
     if (L.some(x => x.dev !== devise)) for (const d of Object.keys(cours)) if (d >= debut && d <= aujourdhui) jours.add(d);
     const base = {}, parCompte = {}, pos = L.map(() => 0);
     const serie = [...jours].sort().map(d => {
-      let v = 0, c = 0;
+      let v = 0, c = 0, vus = 0, trous = 0; manque.clear();
       L.forEach((x, i) => {
         while (pos[i] < x.h.length && x.h[pos[i]].d <= d) pos[i]++;
         if (!pos[i]) return; const e = C.convertir(x.h[pos[i] - 1].v, x.dev, devise, d);
-        if (e === null) { manque.add(x.id); return; }
-        if (!(x.id in base)) base[x.id] = e; v += e; c += e - base[x.id]; parCompte[x.id] = e;
+        if (e === null) { manque.add(x.id); trous++; return; } vus++;
+        if (!(x.id in base)) base[x.id] = comptes[x.id].vire ? 0 : e; v += e; c += e - base[x.id]; parCompte[x.id] = e;
       });
-      return { d, v, c };
-    });
-    return { serie, manque: [...manque], parCompte };
+      if (trous && d !== aujourdhui) partiel = d; return vus || d === aujourdhui ? { d, v, c } : null;
+    }).filter(Boolean);
+    return { serie, manque: [...manque], partiel: manque.size ? null : partiel, parCompte };
   }
   const pointA = (serie, date) => { let r = serie[0]; for (const p of serie) { if (p.d > date) break; r = p; } return r; };
 
@@ -72,6 +78,8 @@
     const duree = num(aujourdhui) - num(debut), saisies = new Set(datesSaisies.filter(d => d >= debut && d <= aujourdhui)).size;
     if (duree < MINI || saisies < 3) return { ok: false, joursRestants: Math.max(0, MINI - duree), saisiesRestantes: Math.max(0, 3 - saisies) };
     const pts = []; for (let t = num(aujourdhui); t >= num(debut); t -= 7) pts.push([t, pointA(serie, iso(t)).c]);
+    // Un mouvement très au-dessus des autres (héritage, gros achat) ne dit rien de la suite : on l'enlève avant de mesurer la pente.
+    const sauts = pts.slice(1).map((p, i) => pts[i][1] - p[1]), rang = sauts.map(Math.abs).sort((a, b) => b - a), g = sauts.findIndex(x => Math.abs(x) === rang[0]); if (sauts.length > 2 && rang[0] > 3 * rang[1]) for (let i = 0; i <= g; i++) pts[i][1] -= sauts[g];
     const pentes = []; for (let i = 0; i < pts.length; i++) for (let k = i + 1; k < pts.length; k++) if (pts[i][0] - pts[k][0] >= 21) pentes.push((pts[i][1] - pts[k][1]) / (pts[i][0] - pts[k][0]));
     pentes.sort((a, b) => a - b); const q = x => { const p = x * (pentes.length - 1), i = Math.floor(p); return pentes[i] + (pentes[Math.min(i + 1, pentes.length - 1)] - pentes[i]) * (p - i); };
     const v = serie[serie.length - 1].v, date = plusMois(aujourdhui, 3), n = num(date) - num(aujourdhui);
@@ -93,5 +101,5 @@
   const pct = (v, k = 1) => new Intl.NumberFormat('fr-FR', { maximumFractionDigits: k, minimumFractionDigits: 0 }).format(v).replace('-', '−') + '\u00a0%';
   const simple = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim().replace(/\s+/g, ' ');
 
-  return { COULEURS, MONNAIES, CRYPTOS, TYPES, num, iso, plus, plusMois, jourLocal, estDate, lireNombre, Cours, historique, soldeA, total, pointA, tendance, prevoir, format, signe, dateLongue, pct, simple };
+  return { COULEURS, MONNAIES, CRYPTOS, TYPES, num, iso, plus, plusMois, jourLocal, estDate, lireNombre, ambigu, precise, ecrit, Cours, historique, soldeA, total, pointA, tendance, prevoir, format, signe, dateLongue, pct, simple };
 });

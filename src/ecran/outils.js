@@ -19,9 +19,9 @@ function message(t, annuler) {
 }
 // Appelle le programme. Une erreur remonte sous forme de phrase.
 async function appel(nom, ...x) { const r = await aurum.appel(nom, ...x); if (r.erreur) throw new Error(r.erreur); return r.ok; }
-const tenter = f => async (...x) => { try { return await f(...x); } catch (e) { message(e.message); } };
+let defait = false; const tenter = f => async (...x) => { try { return await f(...x); } catch (e) { message(e.message); } };
 const recevoir = e => { S = e; afficher(); };
-const defaire = tenter(async () => { const r = await appel('annulerDernier'); recevoir(r.etat); message(`Annulé : ${r.titre}`); });
+const defaire = tenter(async () => { if (defait) return; defait = true; try { const r = await appel('annulerDernier'); recevoir(r.etat); message(`Annulé : ${r.titre}`); } finally { defait = false; } });
 async function noter(l, titre) { recevoir(await appel('ecrire', l, titre)); message(titre, true); }
 
 const droit = z => S.acces.admin ? 2 : S.acces.droits[z] || 0;
@@ -33,7 +33,14 @@ const initiales = n => n.split(/[\s-]+/).filter(Boolean).slice(0, 2).map(x => x[
 const clairOuFonce = c => { const [r, g, b] = [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)); return (r * 299 + g * 587 + b * 114) / 1000 > 150 ? '#0e1a2f' : '#fff'; };
 const tuile = b => b.logo ? `<span class="tuile logo"><img src="${h(b.logo)}" alt=""></span>` : `<span class="tuile" style="background:${h(b.couleur)};color:${clairOuFonce(b.couleur)}">${h(initiales(b.nom))}</span>`;
 const gros = (v, dev) => { const s = K.format(v, dev), i = s.indexOf(','); return i < 0 ? h(s) : `${h(s.slice(0, i))}<small>${h(s.slice(i))}</small>`; };
-const lireDate = v => v || undefined;
+const jour = () => S.jour > auj() ? S.jour : auj();
+const actuel = k => { const c = S.comptes[k], s = soldeDe(k); return c.ferme && s ? { d: c.ferme, v: 0 } : s; };
+const sommeBanque = l => l.some(([k]) => soldeDe(k) && S.valeurs[k] === undefined) ? '<span title="Il manque un taux de change">Incomplet</span>' : h(K.format(l.reduce((t, [k]) => t + (S.valeurs[k] || 0), 0), devise()));
+// N'enregistre que les champs vraiment changés ici, par-dessus la version du moment : un autre ordinateur a pu modifier le reste pendant que la boîte était ouverte.
+function parDessus(depart, saisi, actuelle) {
+  if (!depart) return saisi; if (!actuelle) throw new Error('Cet élément vient d’être supprimé sur un autre ordinateur.'); const js = v => JSON.stringify(v ?? null), r = { ...actuelle };
+  for (const k of Object.keys(saisi)) if (js(saisi[k]) !== js(depart[k])) { if (js(actuelle[k]) !== js(depart[k]) && js(actuelle[k]) !== js(saisi[k])) throw new Error('Un autre ordinateur vient de changer la même chose. Ferme cette fenêtre et rouvre-la.'); r[k] = saisi[k]; } return r;
+}
 
 // Boîte de saisie : champs = [{ n, nom, type, v, options, aide, oblige }]. Entrée valide, Échap ferme.
 function saisir({ titre, champs, ok = 'Enregistrer', surOk, supprimer, large, apres }) {
@@ -41,7 +48,7 @@ function saisir({ titre, champs, ok = 'Enregistrer', surOk, supprimer, large, ap
     const at = `id="c-${c.n}" name="${c.n}" ${c.oblige ? 'required' : ''} autocomplete="off"`, v = c.v ?? '';
     const corps = c.type === 'choix' ? `<span class="choix"><select ${at}>${c.options.map(o => Array.isArray(o) ? o : [o, o]).map(([k, t]) => `<option value="${h(k)}" ${String(k) === String(v) ? 'selected' : ''}>${h(t)}</option>`).join('')}</select>${I.fleche}</span>`
       : c.type === 'texte' ? `<textarea ${at} rows="3">${h(v)}</textarea>` : c.type === 'case' ? `<input type="checkbox" ${at} ${v ? 'checked' : ''}>` : c.type === 'html' ? c.html
-      : `<input ${at} type="${c.type === 'date' ? 'date' : c.type === 'mdp' ? 'password' : c.type === 'couleur' ? 'color' : 'text'}" ${c.type === 'date' ? 'max="2199-12-31"' : ''} ${c.type === 'nombre' ? 'inputmode="decimal"' : ''} ${c.liste ? `list="l-${c.n}"` : ''} placeholder="${h(c.exemple || '')}" value="${h(c.type === 'nombre' && v !== '' ? String(v).replace('.', ',') : v)}">${c.liste ? `<datalist id="l-${c.n}">${c.liste.map(x => `<option value="${h(x)}">`).join('')}</datalist>` : ''}`;
+      : `<input ${at} type="${c.type === 'date' ? 'date' : c.type === 'mdp' ? 'password' : c.type === 'couleur' ? 'color' : 'text'}" ${c.type === 'date' ? 'max="2199-12-31"' : ''} ${c.type === 'nombre' ? 'inputmode="decimal"' : ''} ${c.liste ? `list="l-${c.n}"` : ''} placeholder="${h(c.exemple || '')}" value="${h(c.type === 'nombre' && v !== '' ? K.ecrit(v) : v)}">${c.liste ? `<datalist id="l-${c.n}">${c.liste.map(x => `<option value="${h(x)}">`).join('')}</datalist>` : ''}`;
     return `<div class="champ ${c.type === 'case' ? 'coche' : ''} ${c.demi ? 'demi' : ''}" data-champ="${c.n}"><label for="c-${c.n}">${h(c.nom)}</label>${corps}${c.aide ? `<small>${h(c.aide)}</small>` : ''}</div>`;
   };
   B.className = large ? 'large' : ''; B.innerHTML = `<form method="dialog"><h2>${h(titre)}</h2><div class="champs">${champs.map(un).join('')}</div><p class="erreur" role="alert"></p><div class="actions">${supprimer ? `<button type="button" class="discret rouge" data-suppr>${h(supprimer.nom)}</button>` : ''}<span class="vide"></span><button type="button" class="discret" data-fermer>Annuler</button><button class="principal">${h(ok)}</button></div></form>`;
@@ -49,7 +56,7 @@ function saisir({ titre, champs, ok = 'Enregistrer', surOk, supprimer, large, ap
   if (supprimer) $('[data-suppr]', B).onclick = async e => { if (!e.target.dataset.sur) { e.target.dataset.sur = 1; e.target.textContent = supprimer.sur; return; } try { await supprimer.faire(); B.close(); } catch (x) { err.textContent = x.message; } };
   let encours = false; f.onsubmit = async e => {
     e.preventDefault(); if (encours) return; err.textContent = ''; const r = {};
-    for (const c of champs) { const el = f.elements[c.n]; if (!el) continue; const v = c.type === 'case' ? el.checked : el.value.trim(); if (c.type === 'nombre') { if (v === '') r[c.n] = undefined; else { const n = K.lireNombre(v); if (n === null) { err.textContent = `« ${v} » n’est pas un montant.`; el.focus(); return; } r[c.n] = n; } } else r[c.n] = v === '' ? undefined : c.type === 'mdp' ? el.value : v; }
+    for (const c of champs) { const el = f.elements[c.n]; if (!el) continue; const v = c.type === 'case' ? el.checked : el.value.trim(); if (c.type === 'nombre') { if (v === '') r[c.n] = undefined; else { const n = K.lireNombre(v); if (n === null) { err.textContent = `« ${v} » n’est pas un montant.`; el.focus(); return; } if (K.ambigu(v) && v !== el.defaultValue && !(typeof c.libre === 'function' ? c.libre(f) : c.libre)) { err.textContent = K.precise(v); el.focus(); return; } r[c.n] = n; } } else r[c.n] = v === '' ? undefined : c.type === 'mdp' ? el.value : v; }
     encours = true; try { if (await surOk(r) !== false) B.close(); } catch (x) { err.textContent = x.message; } finally { encours = false; }
   };
   if (B.open) B.close(); B.showModal(); apres?.(f, B); const p = $('[autofocus],input:not([type=color]):not([type=checkbox]),select,textarea', f); p?.focus(); if (p?.select && p.type !== 'date') p.select();
