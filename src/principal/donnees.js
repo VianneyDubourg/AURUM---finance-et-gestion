@@ -40,7 +40,7 @@ function valider(c, v) {
 }
 
 // Chaque élément garde la date de sa dernière modification (m), et f donne celle des champs plus anciens. Deux versions se réunissent donc champ par champ.
-const GROUPES = { comptes: [['type', 'devise'], ['investi', 'investiDevise']], acces: [['role', 'droits']] }, PARENTS = ['banques', 'comptes', 'projets', 'biens'], js = v => JSON.stringify(v ?? null);
+const GROUPES = { comptes: [['type', 'devise'], ['investi', 'investiDevise']], acces: [['role', 'droits']] }, REVIENNENT = ['banques', 'comptes', 'releves', 'projets', 'depenses', 'biens', 'frais'], js = v => JSON.stringify(v ?? null);
 const quand = (x, k) => x.f?.[k] ?? (k in x.v ? x.m : 0);
 const recent = (x, y) => !x ? y : !y ? x : x.m !== y.m ? (x.m > y.m ? x : y) : JSON.stringify(x) >= JSON.stringify(y) ? x : y;
 function joindre(c, x, y) {
@@ -86,9 +86,9 @@ class Donnees {
   noms() { for (const [k, s] of Object.entries(this.serrures)) { const a = this.lire('acces', k); if (a) s.nom = a.nom; else if (!s.sup) this.serrures[k] = { m: this.maintenant(), sup: 1 }; } } // le nom reste lisible sur l'écran d'ouverture
 
   absorber(x) { // réunit une autre version du même fichier ; renvoie vrai si elle nous a appris quelque chose
-    if (x.id !== this.id) return false; const autre = { ...vide(), ...coffre.lire(x, this.cle) }, f = fusionner(this.d, autre), appris = !memes(f, this.d), doutes = this.doutes(autre);
+    if (x.id !== this.id) return false; const autre = { ...vide(), ...coffre.lire(x, this.cle) }, f = fusionner(this.d, autre), appris = !memes(f, this.d), doutes = this.doutes(autre), J = this.d.journal, seules = new Set([...Object.keys(J).filter(k => !autre.journal[k]), ...Object.keys(autre.journal).filter(k => !J[k])]);
     this.d = f; for (const k of Object.keys(x.serrures)) this.serrures[k] = recent(this.serrures[k], x.serrures[k]); this.secours = recent(this.secours, x.secours);
-    this.horlogeCommune(); this.nettoyer(); for (const z of doutes) this.signaler(z);
+    this.horlogeCommune(); this.nettoyer(seules); for (const z of doutes) this.signaler(z);
     this.aRendre = !memes(this.d, autre, VRAIES) || Object.entries(this.serrures).some(([k, s]) => s.m !== x.serrures[k]?.m) || this.secours.m !== x.secours.m; return appris;
   }
   // Changements faits chacun de son côté sur le même champ : une seule valeur reste, on le dit. Une annulation compte comme un changement.
@@ -110,13 +110,14 @@ class Donnees {
     const titre = `À vérifier, « ${nom} » a changé sur deux ordinateurs${detail}`;
     this.d.journal[id] = { m: this.maintenant(), v: { date: new Date(this.horloge()).toISOString(), titre, par: '', zone: ZONE[x.c] || 'admin', faits: [] } }; this.avis.push(titre + '.');
   }
-  nettoyer() { // supprimé sur un ordinateur pendant qu'on y ajoutait quelque chose sur l'autre : on garde, rien ne doit disparaître sans qu'on l'ait voulu
+  nettoyer(seules) { // supprimé sur un ordinateur pendant qu'on y ajoutait quelque chose sur l'autre : on garde, rien ne doit disparaître sans qu'on l'ait voulu
     const J = () => Object.entries(this.liste('journal')).filter(([, j]) => !j.annule).sort((a, b) => this.d.journal[b[0]].m - this.d.journal[a[0]].m);
     const raviver = (c, id) => { // l'élément revient, avec ce que la suppression avait emporté
-      const p = this.d[c][id]; this.d[c][id] = { m: this.maintenant(), v: p.v, ...(p.f ? { f: p.f } : {}) }; const trouve = J().find(([, j]) => j.faits.some(f => f.c === c && f.id === id && !f.b)); if (!trouve) return; const [k, j] = trouve;
-      for (const f of j.faits) if (!f.b && f.a && LIENS.some(([fc, champ, vers]) => fc === f.c && vers === c && f.a[champ] === id) && this.d[f.c][f.id]?.sup) { this.d[f.c][f.id].v ||= f.a; raviver(f.c, f.id); }
+      const p = this.d[c][id]; if (p.sup) this.d[c][id] = { m: this.maintenant(), v: p.v, ...(p.f ? { f: p.f } : {}) }; const trouve = J().find(([, j]) => j.faits.some(f => f.c === c && f.id === id && !f.b)); if (!trouve) return; const [k, j] = trouve;
+      for (const f of j.faits) if (!f.b && f.a && LIENS.some(([fc, champ, vers]) => fc === f.c && vers === c && f.a[champ] === id) && this.d[f.c][f.id]?.sup && !J().some(([l, y]) => l !== k && seules.has(l) && y.faits.some(q => q.c === f.c && q.id === f.id && !q.b))) { /* sauf ce que l'autre ordinateur avait lui aussi supprimé */ this.d[f.c][f.id].v ||= f.a; raviver(f.c, f.id); }
       if (j.faits.every(f => js(this.lire(f.c, f.id)) !== js(f.b))) this.d.journal[k] = { m: this.maintenant(), v: { ...j, annule: true } };
     };
+    for (const [k, j] of J()) if (seules.has(k)) for (const f of j.faits) if (!f.b && this.lire(f.c, f.id) && !this.lire('journal', k).annule) raviver(f.c, f.id); // modifié ailleurs après la suppression : il est revenu, son contenu aussi
     for (let n = 1; n;) { n = 0; for (const [c, k, vers] of LIENS) for (const [id, x] of Object.entries(this.liste(c))) if (!this.lire(vers, x[k])) { n++; if (this.d[vers][x[k]]?.v) { raviver(vers, x[k]); this.avis.push(`« ${this.lire(vers, x[k]).nom} » avait été supprimé, mais quelque chose y a été ajouté sur un autre ordinateur : il est revenu.`); } else this.d[c][id] = { m: this.maintenant(), sup: 1 }; } }
   }
   relire() { // le fichier a-t-il changé sur le disque (autre ordinateur) ?
@@ -149,7 +150,7 @@ class Donnees {
     try { const r = f(); this.enregistrer(); return r; } catch (e) { Object.assign(this, avant); throw e; }
   }
   poser(c, id, v, m) {
-    const x = this.d[c][id]; if (v === null) { this.d[c][id] = { m, sup: 1, ...(PARENTS.includes(c) && x?.v ? { v: x.v, f: Object.fromEntries(Object.keys(FORME[c]).map(k => [k, quand(x, k)]).filter(q => q[1])) } : {}) }; return; }
+    const x = this.d[c][id]; if (v === null) { this.d[c][id] = { m, sup: 1, ...(REVIENNENT.includes(c) && x?.v ? { v: x.v, f: Object.fromEntries(Object.keys(FORME[c]).map(k => [k, quand(x, k)]).filter(q => q[1])) } : {}) }; return; }
     const f = {}; if (x && !x.sup) { const change = k => js(x.v[k]) !== js(v[k]); for (const k of Object.keys(FORME[c])) { const t = (GROUPES[c]?.find(g => g.includes(k)) || [k]).some(change) ? m : quand(x, k); if (t && (t !== m || !(k in v))) f[k] = t; } }
     this.d[c][id] = { m, v, ...(Object.keys(f).length ? { f } : {}) };
   }

@@ -141,3 +141,18 @@ test('trois ordinateurs, changements au hasard : tout converge, rien ne dispara�
   for (let i = 0; i < 6; i++) for (const x of L) { x.reunirCopies(/conflict/); x.synchroniser(); } const rev = L.map(x => x.rev); for (const x of L) x.synchroniser(); assert.deepEqual(L.map(x => x.rev), rev); assert.equal(new Set(rev).size, 1);
   for (const c of ['banques', 'comptes', 'releves', 'projets']) assert.deepEqual(L[1].liste(c), L[0].liste(c)); L[2].ecrire([{ c: 'projets', id: 'fin', v: { nom: 'Fin' } }]); assert.ok(await Donnees.ouvrir(chemin, acces, '1234'));
 });
+
+test('supprimé ici, modifié ensuite ailleurs : tout revient, avec les dernières valeurs', async () => {
+  for (const copie of [true, false]) {
+    const { D, acces, chemin, dir } = await neuf(); appliquer(D, acces, `compte | B | Un\nsolde | B | Un | 1000 | ${il(9)}\nsolde | B | Un | 1500 | ${il(3)}\nprojet | P | 500\ndepense | P | Hotel | 100 | ${il(2)} | prévu`); const E = copie ? conflit(chemin, D, dir) : await Donnees.ouvrir(chemin, acces, '1234'); if (!copie) E.relire = () => false;
+    appliquer(D, acces, 'supprimer | banque | B\nsupprimer | projet | P'); delete E.relire; E.relire = Donnees.prototype.relire; appliquer(E, acces, `renommer | B | Un | Livret\nprojet | P | 900\nsolde | B | Livret | 9000 | ${il(3)}\ndepense | P | Hotel | 777 | ${il(1)} | payé\nsupprimer | solde | B | Livret | ${il(9)}`); if (copie) reunir(D); else D.synchroniser();
+    if (copie) { assert.deepEqual(Object.values(D.liste('comptes')).map(c => c.nom), ['Livret']); assert.deepEqual(Object.values(D.liste('releves')).map(r => r.montant), [9000]); assert.deepEqual(Object.values(D.liste('projets')).map(x => x.budget), [900]); assert.deepEqual(Object.values(D.liste('depenses')).map(x => [x.montant, x.payee]), [[777, true]]); }
+    appliquer(D, acces, 'projet | Z');
+  }
+  const { D, acces, chemin, dir } = await neuf(); appliquer(D, acces, 'compte | B | Un\nsolde | B | Un | 1000'); const E = conflit(chemin, D, dir); appliquer(D, acces, 'supprimer | banque | B'); appliquer(E, acces, 'banque | B | b.fr'); reunir(D); assert.equal(D.vue(acces).tableau.serie.at(-1).v, 1000);
+});
+test('langage IA : corriger et supprimer une dépense, monnaie de l’argent mis, symbole devant', async () => {
+  const { D, acces } = await neuf(); appliquer(D, acces, 'projet | P | 2500\ndepense | P | Scooter | 700 | | prévu\nbien | S\nfrais | S | Notaire | 9'); const r = appliquer(D, acces, 'depense | P | Scooter | 680 | | payé'); assert.match(r.lignes[0].message, /Remplace.*700/); assert.deepEqual(Object.values(D.liste('depenses')).map(x => x.montant), [680]); appliquer(D, acces, 'supprimer | depense | P | scooter\nsupprimer | frais | S | notaire'); assert.deepEqual([D.liste('depenses'), D.liste('frais')], [{}, {}]);
+  appliquer(D, acces, 'compte | Bit | BTC | crypto | BTC | | 400'); D.ecrire([{ c: 'reglages', id: 'devise1', v: { valeur: 'AUD' } }]); assert.match(Cmd.etat(D, acces), /BTC \|  \| 400 EUR/); assert.equal(Cmd.analyser(D, acces, Cmd.etat(D, acces)).changements.length, 0); assert.equal(Cmd.analyser(D, acces, 'argent mis | Bit | BTC | $704').lignes[0].ok, false);
+  assert.equal(K.lireNombre('$11,240.55'), 11240.55); assert.equal(K.lireNombre('-€5'), -5); assert.ok(K.ambigu('$11,240')); appliquer(D, acces, 'compte | W | L | epargne | AUD\nsolde | W | L | A$13,000.55'); assert.ok(Object.values(D.liste('releves')).some(x => x.montant === 13000.55));
+});

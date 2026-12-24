@@ -30,7 +30,7 @@ Tu peux tout faire depuis cette page : lire l'état, écrire des commandes, vér
 banque | nom | site web
 compte | banque | nom | type | devise | taux par an | argent mis | origine
   type : courant, epargne, placement, crypto, autre. Devise : EUR, AUD, USD… ou BTC, ETH… pour une crypto.
-  Origine : « virement » si l'argent vient d'un autre compte déjà noté ici (ce n'est alors ni un gain ni une perte), sinon vide.
+  Origine : « virement » si l'argent vient d'un autre compte déjà noté ici dont le solde va baisser d'autant. S'il est déjà à jour, laisse vide.
   Crée la banque si elle n'existe pas. Si le compte existe déjà, change seulement les champs remplis.
 solde | banque | compte | montant | date
   Pour une crypto, le montant est la quantité possédée (0,00512), pas sa valeur.
@@ -43,6 +43,7 @@ rouvrir | banque | compte
 renommer | banque | compte | nouveau nom
 projet | nom | budget | devise | note
 depense | projet | libellé | montant | date | payé ou prévu
+  Une dépense payée remplace la dépense prévue qui porte le même libellé.
 bien | nom | type | prix | devise | date d'achat | adresse
   type : appartement, maison, immeuble, terrain, parking, autre.
 frais | bien | libellé | montant | date
@@ -50,6 +51,8 @@ note | compte ou projet ou bien | nom | texte   (pour un compte : banque / compt
 supprimer | banque ou projet ou bien | nom
 supprimer | compte | banque | nom
 supprimer | solde | banque | compte | date
+supprimer | depense | projet | libellé | montant   (montant utile si le libellé existe deux fois)
+supprimer | frais | bien | libellé | montant
 
 ## Exemples
 solde | Westpac | Life | 11 740,55 | 2026-12-24
@@ -68,7 +71,7 @@ function etat(D, acces) {
   if (a.comptes) for (const [bid, b] of Object.entries(V.banques)) {
     s.push('', ligne('banque', b.nom, b.site));
     for (const [cid, c] of Object.entries(V.comptes)) if (c.banque === bid) {
-      const r = K.historique(V.releves, cid).at(-1); s.push(ligne('compte', b.nom, c.nom, c.type, c.devise, n2(c.taux), n2(c.investi), c.vire ? 'virement' : ''));
+      const r = K.historique(V.releves, cid).at(-1); s.push(ligne('compte', b.nom, c.nom, c.type, c.devise, n2(c.taux), c.investi === undefined ? '' : n2(c.investi) + (K.CRYPTOS[c.devise] ? ' ' + c.investiDevise : ''), c.vire ? 'virement' : ''));
       if (r) s.push(ligne('solde', b.nom, c.nom, n2(r.v), r.d)); if (c.ferme) s.push(ligne('fermer', b.nom, c.nom, c.ferme)); if (c.note) s.push(ligne('note', 'compte', `${b.nom} / ${c.nom}`, c.note));
     }
   }
@@ -87,7 +90,7 @@ function analyser(D, acces, script) {
   const symbole = d => K.MONNAIES[d]?.[1] ?? d;
   const nb = (s, mot, oblige = true, devise = null) => { // devise : celle attendue ; une autre écrite à côté du montant est refusée
     if (!s) { if (oblige) throw new Error(`Il manque : ${mot}.`); return undefined; }
-    if (devise) { const suite = /[^\d.,\s\u00a0\u202f'’+−-]+$/.exec(s)?.[0]; if (suite && /\d/.test(s) && suite.toUpperCase() !== devise && suite !== symbole(devise)) throw new Error(`« ${s} » : le montant est attendu en ${devise}. Écris-le sans symbole.`); if (suite) s = s.slice(0, -suite.length).trim(); if (!K.CRYPTOS[devise] && K.ambigu(s)) throw new Error(K.precise(s)); } else if (mot === 'taux') s = s.replace(/\s*%$/, '');
+    if (devise) { s = s.replace(/^([+−-]?)\s*(A\$|[€$£])\s*(?=[\d.,])(.*)$/, (_, g, y, n) => `${g}${n} ${y === 'A$' ? 'AUD' : y}`); const suite = /[^\d.,\s\u00a0\u202f'’+−-]+$/.exec(s)?.[0]; if (suite && /\d/.test(s) && suite.toUpperCase() !== devise && suite !== symbole(devise)) throw new Error(`« ${s} » : le montant est attendu en ${devise}. Écris-le sans symbole.`); if (suite) s = s.slice(0, -suite.length).trim(); if (!K.CRYPTOS[devise] && K.ambigu(s)) throw new Error(K.precise(s)); } else if (mot === 'taux') s = s.replace(/\s*%$/, '');
     const v = K.lireNombre(s); if (v === null) throw new Error(`« ${s} » n’est pas un nombre (${mot}).`); return v; };
   const dt = (s, defaut = auj) => { if (!s) return defaut; if (/^aujourd.?hui$/.test(K.simple(s))) return auj; const m = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/.exec(s), d = m ? `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : s; if (!K.estDate(d)) throw new Error(`Date « ${s} » incomprise.`); return d; };
   const passe = d => { if (d > auj) throw new Error(`Le ${d} est dans le futur.`); return d; };
@@ -111,7 +114,7 @@ function analyser(D, acces, script) {
       if (K.CRYPTOS[d] && t !== 'crypto') throw new Error('Pour une crypto, le type est « crypto ».'); if (t === 'crypto' && !K.CRYPTOS[d]) throw new Error('Pour le type « crypto », donne une devise comme BTC.');
       const v = { ...(a || {}), banque: bq[0], nom: a?.nom ?? nom, type: t, devise: d }; if (tx !== undefined) { if (tx) v.taux = tx; else delete v.taux; } if (inv !== undefined) { v.investi = inv; v.investiDevise = K.CRYPTOS[d] ? a?.investiDevise ?? principale : d; } if (or === 'virement') v.vire = true; else if (or) delete v.vire;
       if (a && pareils(v, a)) return 'Déjà là, rien à changer.';
-      mettre('comptes', x ? x[0] : nouvelId(), v); return `${x ? 'Compte modifié' : 'Nouveau compte'} : ${b} / ${nom}, ${K.TYPES[t].toLowerCase()}, ${d}${v.taux ? `, ${K.pct(v.taux, 2)} par an` : ''}${v.vire ? ', argent venu d’un autre compte' : ''}${neufB ? ' (nouvelle banque)' : ''}.`;
+      mettre('comptes', x ? x[0] : nouvelId(), v); return `${x ? 'Compte modifié' : 'Nouveau compte'} : ${b} / ${nom}, ${K.TYPES[t].toLowerCase()}, ${d}${v.taux ? `, ${K.pct(v.taux, 2)} par an` : ''}${inv !== undefined ? `, argent mis ${K.format(inv, v.investiDevise)}` : ''}${v.vire ? ', argent venu d’un autre compte' : ''}${neufB ? ' (nouvelle banque)' : ''}.`;
     },
     solde(b, n, m, d) { const { id, c, nom } = compte(b, n), date = dt(d), v = nb(m, 'montant', true, c.devise), h = K.historique(T.releves, id), av = K.soldeA(h, date); if (av?.d === date && av.v === v) return 'Déjà noté, rien à changer.'; if (av?.d !== date) passe(date); ouvert(c, nom, date); solde(id, date, v); return `${nom} : ${K.format(v, c.devise)} au ${K.dateLongue(date)}${av ? ` (avant : ${K.format(av.v, c.devise)})` : ''}.`; },
     achat(b, n, q, prix, d) {
@@ -127,12 +130,16 @@ function analyser(D, acces, script) {
     rouvrir(b, n) { const { id, c, nom } = compte(b, n); if (!c.ferme) return 'Déjà ouvert, rien à changer.'; const x = { ...c }; delete x.ferme; mettre('comptes', id, x); return `${nom} : rouvert.`; },
     renommer(b, n, neuf) { const { id, c, nom } = compte(b, n); if (!neuf) throw new Error('Il manque le nouveau nom.'); const x = chercher('comptes', neuf, y => y.banque === c.banque); if (x && x[0] !== id) throw new Error(`« ${neuf} » existe déjà.`); mettre('comptes', id, { ...c, nom: neuf }); return `${nom} devient ${neuf}.`; },
     projet(nom, budget, devise, note) { const x = chercher('projets', nom, undefined, 'projet'), v = { devise: principale, ...(x?.[1] || { nom }) }; v.devise = dev(devise, v.devise); const bu = nb(budget, 'budget', false, v.devise); if (bu !== undefined) v.budget = bu; if (note && champ(v.note) !== note) v.note = note; if (x && pareils(v, x[1])) return 'Déjà là, rien à changer.'; mettre('projets', x ? x[0] : nouvelId(), v); return `${x ? 'Projet modifié' : 'Nouveau projet'} : ${nom}${v.budget !== undefined ? `, budget ${K.format(v.budget, v.devise)}` : ''}.`; },
-    depense(p, lib, m, d, etat) { const [pid, pr] = exige('projets', p, 'Projet'); if (!lib) throw new Error('Il manque le libellé.'); const v = nb(m, 'montant', true, pr.devise), e = choix(etat, ['paye', 'prevu'], 'paye', 'État'), date = d ? dt(d) : e === 'paye' ? auj : undefined, [id, x] = place('depenses', 'projet', pid, lib, v, date, !d, e === 'paye'); if (x && x.payee === (e === 'paye')) return 'Déjà notée, ignorée.'; mettre('depenses', id, { projet: pid, libelle: lib, montant: v, ...(date ? { date } : {}), payee: e === 'paye' }); return `${pr.nom} : ${lib}, ${K.format(v, pr.devise)}, ${e === 'paye' ? 'payé' : 'prévu'}.`; },
+    depense(p, lib, m, d, etat) { const [pid, pr] = exige('projets', p, 'Projet'); if (!lib) throw new Error('Il manque le libellé.'); const v = nb(m, 'montant', true, pr.devise), e = choix(etat, ['paye', 'prevu'], 'paye', 'État'), date = d ? dt(d) : e === 'paye' ? auj : undefined, [id, x] = place('depenses', 'projet', pid, lib, v, date, !d, e === 'paye'); if (x && x.payee === (e === 'paye')) return 'Déjà notée, ignorée.'; const prevues = !x && e === 'paye' ? Object.entries(T.depenses).filter(([, y]) => y.projet === pid && !y.payee && K.simple(y.libelle) === K.simple(lib)) : []; if (prevues.length === 1) { const [k, y] = prevues[0]; mettre('depenses', k, { ...y, montant: v, ...(date ? { date } : {}), payee: true }); return `${pr.nom} : ${lib}, ${K.format(v, pr.devise)}, payé. Remplace la dépense prévue de ${K.format(y.montant, pr.devise)}.`; } mettre('depenses', id, { projet: pid, libelle: lib, montant: v, ...(date ? { date } : {}), payee: e === 'paye' }); return `${pr.nom} : ${lib}, ${K.format(v, pr.devise)}, ${e === 'paye' ? 'payé' : 'prévu'}.`; },
     bien(nom, type, prix, devise, d, adresse) { const x = chercher('biens', nom, undefined, 'bien'), v = { type: 'appartement', devise: principale, ...(x?.[1] || { nom }) }; v.type = choix(type, TYPES_BIEN, v.type, 'Type'); v.devise = dev(devise, v.devise); const p = nb(prix, 'prix', false, v.devise); if (p !== undefined) v.prix = p; if (d) v.dateAchat = dt(d); if (adresse) v.adresse = adresse; if (x && pareils(v, x[1])) return 'Déjà là, rien à changer.'; mettre('biens', x ? x[0] : nouvelId(), v); return `${x ? 'Bien modifié' : 'Nouveau bien'} : ${nom}${v.prix !== undefined ? `, ${K.format(v.prix, v.devise)}` : ''}.`; },
     frais(b, lib, m, d) { const [bid, bi] = exige('biens', b, 'Bien'); if (!lib) throw new Error('Il manque le libellé.'); const v = nb(m, 'montant', true, bi.devise), date = d ? dt(d) : undefined, [id, x] = place('frais', 'bien', bid, lib, v, date); if (x) return 'Déjà noté, ignoré.'; mettre('frais', id, { bien: bid, libelle: lib, montant: v, ...(date ? { date } : {}) }); return `${bi.nom} : ${lib}, ${K.format(v, bi.devise)}.`; },
     note(quoi, nom, texte) { const q = choix(quoi, ['compte', 'projet', 'bien'], null, 'Élément'); if (!q) throw new Error('Note sur quoi : compte, projet ou bien ?'); if (!texte) throw new Error('Il manque le texte.'); if (q === 'compte') { if (!nom?.includes('/')) throw new Error('Pour un compte, écris « banque / compte ».'); let x, err; for (let i = nom.indexOf('/'); i >= 0 && !x; i = nom.indexOf('/', i + 1)) try { x = compte(nom.slice(0, i).trim(), nom.slice(i + 1).trim()); } catch (e) { err ||= e; } if (!x) throw err; if (champ(x.c.note) === texte) return 'Déjà là, rien à changer.'; mettre('comptes', x.id, { ...x.c, note: texte }); return `Note sur ${x.nom}.`; } const c = q + 's', [id, v] = exige(c, nom, q === 'projet' ? 'Projet' : 'Bien'); if (champ(v.note) === texte) return 'Déjà là, rien à changer.'; mettre(c, id, { ...v, note: texte }); return `Note sur ${v.nom}.`; },
     supprimer(quoi, a, b, d) {
-      const q = choix(quoi, ['banque', 'compte', 'projet', 'bien', 'solde'], null, 'Élément'); if (!q) throw new Error('Supprimer quoi ?');
+      const q = choix(quoi, ['banque', 'compte', 'projet', 'bien', 'solde', 'depense', 'frais'], null, 'Élément'); if (!q) throw new Error('Supprimer quoi ?');
+      if (q === 'depense' || q === 'frais') {
+        const p = q === 'depense', cc = p ? 'depenses' : 'frais', [pid, x] = exige(p ? 'projets' : 'biens', a, p ? 'Projet' : 'Bien'); if (!b) throw new Error('Il manque le libellé.'); const m = nb(d, 'montant', false, x.devise), l = Object.entries(T[cc]).filter(([, y]) => y[p ? 'projet' : 'bien'] === pid && K.simple(y.libelle) === K.simple(b) && (m === undefined || y.montant === m));
+        if (!l.length) throw new Error(`« ${b} » introuvable dans ${x.nom}.`); if (l.length > 1 && m === undefined) throw new Error(`Plusieurs « ${b} » : précise le montant.`); mettre(cc, l[0][0], null); return `${x.nom} : ${b}, ${K.format(l[0][1].montant, x.devise)}, supprimé.`;
+      }
       if (q === 'solde') { const { id, c, nom } = compte(a, b), date = dt(d), r = T.releves[`${id}_${date}`]; if (!r) throw new Error(`Pas de solde pour ${nom} le ${date}.`); mettre('releves', `${id}_${date}`, null); return `${nom} : solde du ${K.dateLongue(date)} supprimé (${K.format(r.montant, c.devise)}).`; }
       const c = q + 's', id = q === 'compte' ? compte(a, b).id : exige(c, a, q[0].toUpperCase() + q.slice(1))[0];
       if (q === 'bien' && Object.values(T.documents).some(x => x.bien === id)) throw new Error('Ce bien a des documents : supprime-le depuis la page Immobilier.');

@@ -11,7 +11,7 @@ const deborde = async n => { const d = await p.evaluate(() => { const v = docume
 (async () => {
   const D = path.join(T, 'Nextcloud'); fs.mkdirSync(D); await lancer(); await photo('00-bienvenue');
   await dialogue(D); await p.click('[data-neuf]'); await p.fill('#p-nom', 'Alex'); await p.fill('#p-a', '1234'); await p.fill('#p-b', '1234'); await photo('01-creation'); await p.press('#p-b', 'Enter');
-  await p.waitForSelector('.cle'); const cle = await p.textContent('.cle'); await photo('02-cle'); await p.keyboard.press('Escape'); assert.ok(await p.isVisible('.cle')); await p.click('.principal >> text=notée');
+  await p.waitForSelector('.cle'); const cle = await p.textContent('.cle'); await photo('02-cle'); for (let i = 0; i < 5; i++) await p.keyboard.press('Escape'); assert.ok(await p.isVisible('.cle')); await p.click('.principal >> text=notée');
   await photo('03-vide');
   // à la main : un compte, puis le crayon
   await p.click('[data-neuf]'); await p.fill('#c-banque', 'Westpac'); await p.fill('#c-nom', 'Life'); await p.selectOption('#c-type', 'epargne'); await p.selectOption('#c-devise', 'AUD'); await p.fill('#c-solde', '11 000,50'); await p.fill('#c-taux', '5,5'); await photo('04-ajouter'); await p.press('#c-taux', 'Enter');

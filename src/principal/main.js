@@ -95,6 +95,7 @@ const F = {
     if (fs.existsSync(vieux)) fs.cpSync(vieux, neuf, { recursive: true, force: false });
     if (meme) { D.chemin = but; try { D.enregistrer(); } catch (e) { D.chemin = ancien; throw e; } } // une version plus ancienne du même fichier : on les réunit
     else { fs.copyFileSync(ancien, but, fs.constants.COPYFILE_EXCL); if (!fs.readFileSync(but).equals(fs.readFileSync(ancien))) { fs.rmSync(but); throw new Error('La copie a échoué. Rien n’a changé.'); } D.chemin = but; }
+    for (const f of fs.readdirSync(d)) if (/ \(déplacé\).*\.ancien$/.test(f)) try { fs.renameSync(path.join(d, f), libre(d, f.replace(/ \(déplacé\).*$/, ' (vieux)'), '.ancien')); } catch { /* sans gravité */ } // le fichier est revenu ici : l'ancienne marque ne vaut plus
     garder({ chemin: but }); let reste = ancien; try { const x = libre(path.dirname(ancien), `${path.basename(ancien, '.aurum')} (déplacé)`, '.ancien'); fs.renameSync(ancien, x); reste = x; } catch { /* occupé : il reste sous son nom */ }
     nuage.suivre(but, docs(), D.rev, null); return { ancien: reste, reuni: !!meme, etat: etat() };
   },

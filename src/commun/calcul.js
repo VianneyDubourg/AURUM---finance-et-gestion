@@ -14,10 +14,11 @@
   const estDate = d => typeof d === 'string' && /^\d{4}-\d\d-\d\d$/.test(d) && !Number.isNaN(num(d)) && iso(num(d)) === d;
   function plusMois(d, m) { const [a, b, c] = d.split('-').map(Number), t = a * 12 + b - 1 + m, y = Math.floor(t / 12), k = t % 12, fin = new Date(Date.UTC(y, k + 1, 0)).getUTCDate(); return new Date(Date.UTC(y, k, Math.min(c, fin))).toISOString().slice(0, 10); }
 
+  const nu = s => String(s ?? '').replace(/[\s\u00a0\u202f'’]/g, '').replace(/−/g, '-').replace(/^([+-]?)(A\$|[€$£])/, '$1').replace(/(€|\$|£|[A-Za-z]{3,4})$/, ''); // sans espaces ni symbole
   // Lit « 1 234,56 », « 1234.56 », « 1.234,56 », « 1,234.56 ». Renvoie null si ce n'est pas un nombre sûr.
   function lireNombre(s) {
     if (typeof s === 'number') return Number.isFinite(s) ? s : null;
-    let t = String(s ?? '').replace(/[\s\u00a0\u202f'’]/g, '').replace(/−/g, '-').replace(/(€|\$|£|[A-Za-z]{3,4})$/, '');
+    let t = nu(s);
     if (!/^[+-]?[\d.,]*\d[\d.,]*$/.test(t)) return null;
     const v = t.lastIndexOf(','), p = t.lastIndexOf('.');
     if (v >= 0 && p >= 0) { const dec = v > p ? ',' : '.', mil = dec === ',' ? '.' : ','; if (t.split(dec).length > 2) return null; const [ent, fr] = t.split(dec); if (!/^[+-]?\d{1,3}$/.test(ent.split(mil)[0]) || ent.split(mil).slice(1).some(x => x.length !== 3) || fr.includes(mil)) return null; t = ent.split(mil).join('') + '.' + fr; }
@@ -27,7 +28,7 @@
   }
 
   // « 11,240 » ou « 10.000 » : onze mille ou onze ? Pour une somme d'argent, on demande.
-  const ambigu = s => /^[+-]?[1-9]\d{0,2}[.,]\d{3}$/.test(String(s ?? '').replace(/[\s\u00a0\u202f'’]/g, '').replace(/−/g, '-').replace(/(€|\$|£|[A-Za-z]{3,4})$/, ''));
+  const ambigu = s => /^[+-]?[1-9]\d{0,2}[.,]\d{3}$/.test(nu(s));
   const precise = s => { const [a, b] = String(s).replace(/−/g, '-').replace(/[^\d.,-]/g, '').split(/[.,]/); return `« ${s} » peut se lire de deux façons. Écris ${a}${b} ou ${a},${b.slice(0, 2)}.`; };
   const ecrit = v => { const s = String(v); return (/e-/.test(s) ? v.toFixed(12).replace(/\.?0+$/, '') : s).replace('.', ','); };
 
