@@ -52,9 +52,9 @@ function saisir({ titre, champs, ok = 'Enregistrer', surOk, supprimer, large, ap
     return `<div class="champ ${c.type === 'case' ? 'coche' : ''} ${c.demi ? 'demi' : ''}" data-champ="${c.n}"><label for="c-${c.n}">${h(c.nom)}</label>${corps}${c.aide ? `<small>${h(c.aide)}</small>` : ''}</div>`;
   };
   B.className = large ? 'large' : ''; B.innerHTML = `<form method="dialog"><h2>${h(titre)}</h2><div class="champs">${champs.map(un).join('')}</div><p class="erreur" role="alert"></p><div class="actions">${supprimer ? `<button type="button" class="discret rouge" data-suppr>${h(supprimer.nom)}</button>` : ''}<span class="vide"></span><button type="button" class="discret" data-fermer>Annuler</button><button class="principal">${h(ok)}</button></div></form>`;
-  const f = $('form', B), err = $('.erreur', B); $('[data-fermer]', B).onclick = () => B.close();
-  if (supprimer) $('[data-suppr]', B).onclick = async e => { if (!e.target.dataset.sur) { e.target.dataset.sur = 1; e.target.textContent = supprimer.sur; return; } try { await supprimer.faire(); B.close(); } catch (x) { err.textContent = x.message; } };
-  let encours = false; f.onsubmit = async e => {
+  const f = $('form', B), err = $('.erreur', B); let encours = false; $('[data-fermer]', B).onclick = () => B.close();
+  if (supprimer) $('[data-suppr]', B).onclick = async e => { if (!e.target.dataset.sur) { e.target.dataset.sur = 1; e.target.textContent = supprimer.sur; return; } if (encours) return; encours = true; try { await supprimer.faire(); B.close(); } catch (x) { err.textContent = x.message; } finally { encours = false; } };
+  f.onsubmit = async e => {
     e.preventDefault(); if (encours) return; err.textContent = ''; const r = {};
     for (const c of champs) { const el = f.elements[c.n]; if (!el) continue; const v = c.type === 'case' ? el.checked : el.value.trim(); if (c.type === 'nombre') { if (v === '') r[c.n] = undefined; else { const n = K.lireNombre(v); if (n === null) { err.textContent = `« ${v} » n’est pas un montant.`; el.focus(); return; } if (K.ambigu(v) && v !== el.defaultValue && !(typeof c.libre === 'function' ? c.libre(f) : c.libre)) { err.textContent = K.precise(v); el.focus(); return; } r[c.n] = n; } } else r[c.n] = v === '' ? undefined : c.type === 'mdp' ? el.value : v; }
     encours = true; try { if (await surOk(r) !== false) B.close(); } catch (x) { err.textContent = x.message; } finally { encours = false; }

@@ -83,7 +83,7 @@ test('horloges décalées : la correction faite en dernier gagne', async () => {
 test('deux champs du même compte changés chacun de son côté : les deux restent ; le même champ : on le dit', async () => {
   const { D, acces, chemin, dir } = await neuf(); appliquer(D, acces, 'compte | B | Un | epargne\nsolde | B | Un | 10'); const E = conflit(chemin, D, dir);
   appliquer(D, acces, 'taux | B | Un | 3\nsolde | B | Un | 20'); appliquer(E, acces, 'note | compte | B / Un | bonjour\nsolde | B | Un | 30'); assert.equal(reunir(D), 1);
-  const c = Object.values(D.liste('comptes'))[0]; assert.deepEqual([c.taux, c.note], [3, 'bonjour']); assert.equal(D.avis.length, 1); assert.match(D.avis[0], /« Un ».*Gardé : 30.*disait : 20/); assert.ok(D.vue(acces).journal.some(j => j.fixe && /vérifier/.test(j.titre)));
+  const c = Object.values(D.liste('comptes'))[0]; assert.deepEqual([c.taux, c.note], [3, 'bonjour']); assert.equal(D.avis.length, 1); assert.match(D.avis[0], /« Un ».*solde : gardé 30, l’autre disait 20/); assert.ok(D.vue(acces).journal.some(j => j.fixe && /vérifier/.test(j.titre)));
   const F = await Donnees.ouvrir(chemin, acces, '1234'); assert.equal(F.relire(), false); appliquer(F, acces, 'projet | P'); D.synchroniser(); const r = D.rev; D.synchroniser(); F.synchroniser(); assert.equal(D.rev, r, 'pas de ping-pong'); assert.equal(F.rev, r);
 });
 test('le disque a perdu une saisie : elle lui est rendue', async () => {
@@ -117,4 +117,27 @@ test('langage IA : rien d’ambigu, rien d’inventé', async () => {
   const [k, x] = Object.entries(D.liste('depenses'))[0]; D.ecrire([{ c: 'depenses', id: k, v: { ...x, libelle: 'Hotel Rome', montant: 250 } }]); appliquer(D, acces, `depense | P | Hotel | 100 | ${il(9)} | payé`); assert.deepEqual(Object.values(D.liste('depenses')).map(y => y.montant).sort(), [100, 250]);
   appliquer(D, acces, 'fermer | W | L'); assert.equal(Object.values(D.liste('releves')).find(r => r.montant === 5).montant, 5); assert.equal(D.vue(acces).valeurs[Object.keys(D.liste('comptes'))[0]] ?? 0, 0); assert.throws(() => D.ecrire([{ c: 'comptes', id: Object.keys(D.liste('comptes'))[0], v: { ...Object.values(D.liste('comptes'))[0], ferme: il(20) } }]), /fermé/); appliquer(D, acces, 'rouvrir | W | L');
   D.ecrire([{ c: 'acces', id: 'ia', v: { nom: 'IA', role: 'perso', droits: { ia: 1 } } }]); assert.doesNotMatch(Cmd.analyser(D, 'ia', 'solde | z | L | 1').lignes[0].message, /Existe/); assert.equal(Cmd.analyser(D, acces, Cmd.etat(D, acces)).changements.length, 0);
+});
+
+test('annuler ici une valeur corrigée ailleurs : on le dit', async () => {
+  const { D, acces, chemin, dir } = await neuf(); appliquer(D, acces, 'compte | B | Un\nsolde | B | Un | 10'); const E = conflit(chemin, D, dir); appliquer(D, acces, 'solde | B | Un | 20'); appliquer(E, acces, 'solde | B | Un | 30'); D.annuler(D.miens.at(-1)); reunir(D); assert.equal(D.avis.length, 1); assert.match(D.avis[0], /30/);
+});
+test('un compte supprimé puis revenu garde les dernières modifications et tout son historique', async () => {
+  const { D, acces, chemin, dir } = await neuf(); appliquer(D, acces, `compte | B | Un\nsolde | B | Un | 1 | ${il(9)}\nsolde | B | Un | 2 | ${il(8)}`); const E = conflit(chemin, D, dir); appliquer(E, acces, 'argent mis | B | Un | 5000\nrenommer | B | Un | Deux\nsolde | B | Deux | 3'); appliquer(D, acces, 'supprimer | banque | B'); reunir(D);
+  const c = Object.values(D.liste('comptes')); assert.deepEqual([c.length, c[0].nom, c[0].investi], [1, 'Deux', 5000]); assert.deepEqual(Object.values(D.liste('releves')).map(r => r.montant).sort(), [1, 2, 3]); appliquer(D, acces, 'projet | P');
+});
+test('journal plein : pas de fausse alerte', async () => {
+  const { D, acces, chemin } = await neuf(); D.sauvegardes = null; appliquer(D, acces, 'compte | B | Un'); for (let i = 0; i < 152; i++) D.ecrire([{ c: 'projets', id: 'p', v: { nom: 'P' + i } }], 'x', 'Moi'); D.annuler(D.miens.at(-1)); const E = await Donnees.ouvrir(chemin, acces, '1234'); for (let i = 1; i < 5; i++) { appliquer(D, acces, `argent mis | B | Un | ${i}`); E.synchroniser(); } assert.deepEqual(E.avis, []);
+});
+test('fichier déplacé ailleurs : l’ancien n’est pas recréé', async () => { const { D, acces, chemin, dir } = await neuf(); fs.renameSync(chemin, path.join(dir, 'Aurum (déplacé).ancien')); assert.throws(() => appliquer(D, acces, 'projet | P'), /déplacé/); assert.ok(!fs.existsSync(chemin)); assert.deepEqual(D.liste('projets'), {}); });
+test('relire l’état ne double rien, même dans les cas tordus', async () => {
+  const { D, acces } = await neuf(); D.ecrire([{ c: 'banques', id: 'b', v: { nom: 'CA / LCL' } }, { c: 'comptes', id: 'c', v: { banque: 'b', nom: 'N', note: 'un\ndeux' } }, { c: 'projets', id: 'p', v: { nom: 'P', note: 'a\nb' } }, { c: 'depenses', id: 'd', v: { projet: 'p', libelle: 'Avion', montant: 5, payee: true } }, { c: 'depenses', id: 'e', v: { projet: 'p', libelle: 'Avion', montant: 5, payee: false } }, { c: 'biens', id: 'i', v: { nom: 'S', note: 'x' } }]);
+  const r = Cmd.analyser(D, acces, Cmd.etat(D, acces)); assert.deepEqual(r.lignes.filter(l => !l.ok), []); assert.equal(r.changements.length, 0); assert.match(K.precise('-1,250'), /-1250 ou -1,25/); D.ecrire([{ c: 'projets', id: 'p', v: null }, { c: 'depenses', id: 'd', v: null }, { c: 'depenses', id: 'e', v: null }], 's'); const n = D.miens.length; D.ecrire([{ c: 'projets', id: 'p', v: null }], 's'); assert.equal(D.miens.length, n);
+});
+test('trois ordinateurs, changements au hasard : tout converge, rien ne disparaît sans avis', async () => {
+  let g = 7; const h = n => (g = g * 16807 % 2147483647) % n; const { D, acces, chemin, dir } = await neuf(); appliquer(D, acces, 'compte | B | Un\ncompte | B | Deux\nprojet | P'); const L = [D, await Donnees.ouvrir(chemin, acces, '1234'), await Donnees.ouvrir(chemin, acces, '1234')], id = Object.keys(D.liste('comptes'))[0]; L.forEach((x, i) => { x.sauvegardes = null; x.horloge = () => Date.now() + i * 9e4 * (i - 1.5); });
+  for (let t = 0; t < 250; t++) { const x = L[h(3)]; if (h(4) === 0) { const c = path.join(dir, `Aurum (conflicted copy ${t}).aurum`); fs.copyFileSync(chemin, c); const E = Donnees.avecCle(c, Donnees.entete(c), D.cle); E.ecrire([{ c: 'releves', id: `${id}_${il(h(30))}`, v: { compte: id, date: auj, montant: t } }].filter(() => E.lire('comptes', id)), 'conflit', 'E'); }
+    try { [() => x.ecrire([{ c: 'comptes', id, v: { ...x.lire('comptes', id), note: 'n' + t } }], 'n', 'M'), () => x.ecrire(x.dependants('comptes', id), 's', 'M'), () => x.annuler(x.miens.at(-1)), () => x.synchroniser(), () => x.reunirCopies(/conflict/), () => x.ecrire([{ c: 'projets', id: 'q' + t, v: { nom: 'Q' + t } }], 'q', 'M')][h(6)](); } catch (e) { if (!/annul|obligatoire|sans/.test(e.message)) throw e; } }
+  for (let i = 0; i < 6; i++) for (const x of L) { x.reunirCopies(/conflict/); x.synchroniser(); } const rev = L.map(x => x.rev); for (const x of L) x.synchroniser(); assert.deepEqual(L.map(x => x.rev), rev); assert.equal(new Set(rev).size, 1);
+  for (const c of ['banques', 'comptes', 'releves', 'projets']) assert.deepEqual(L[1].liste(c), L[0].liste(c)); L[2].ecrire([{ c: 'projets', id: 'fin', v: { nom: 'Fin' } }]); assert.ok(await Donnees.ouvrir(chemin, acces, '1234'));
 });

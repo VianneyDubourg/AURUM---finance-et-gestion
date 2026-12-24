@@ -28,7 +28,7 @@
 
   // « 11,240 » ou « 10.000 » : onze mille ou onze ? Pour une somme d'argent, on demande.
   const ambigu = s => /^[+-]?[1-9]\d{0,2}[.,]\d{3}$/.test(String(s ?? '').replace(/[\s\u00a0\u202f'’]/g, '').replace(/−/g, '-').replace(/(€|\$|£|[A-Za-z]{3,4})$/, ''));
-  const precise = s => { const [a, b] = String(s).replace(/[^\d.,]/g, '').split(/[.,]/); return `« ${s} » peut se lire de deux façons. Écris ${a}${b} ou ${a},${b.slice(0, 2)}.`; };
+  const precise = s => { const [a, b] = String(s).replace(/−/g, '-').replace(/[^\d.,-]/g, '').split(/[.,]/); return `« ${s} » peut se lire de deux façons. Écris ${a}${b} ou ${a},${b.slice(0, 2)}.`; };
   const ecrit = v => { const s = String(v); return (/e-/.test(s) ? v.toFixed(12).replace(/\.?0+$/, '') : s).replace('.', ','); };
 
   // cours : { '2026-12-24': { AUD: 1.65, BTC: 0.0000116 } }, en unités pour 1 euro.

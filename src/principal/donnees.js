@@ -44,10 +44,10 @@ const GROUPES = { comptes: [['type', 'devise'], ['investi', 'investiDevise']], a
 const quand = (x, k) => x.f?.[k] ?? (k in x.v ? x.m : 0);
 const recent = (x, y) => !x ? y : !y ? x : x.m !== y.m ? (x.m > y.m ? x : y) : JSON.stringify(x) >= JSON.stringify(y) ? x : y;
 function joindre(c, x, y) {
-  if (!x || !y || x.sup || y.sup || JSON.stringify(x) === JSON.stringify(y)) return recent(x, y); const m = Math.max(x.m, y.m);
+  if (!x?.v || !y?.v || JSON.stringify(x) === JSON.stringify(y)) return recent(x, y); const m = Math.max(x.m, y.m), sup = recent(x, y).sup; // un élément supprimé garde ses champs à jour, au cas où il revienne
   if (c === 'cours') { const n = recent(x, y); return { m, v: { ...(n === x ? y : x).v, ...n.v } }; } if (!FORME[c]) return recent(x, y);
   const v = {}, f = {}; for (const k of Object.keys(FORME[c])) { const a = quand(x, k), b = quand(y, k), t = Math.max(a, b), s = a !== b ? (a > b ? x : y) : js(x.v[k]) >= js(y.v[k]) ? x : y; if (!t) continue; if (k in s.v) { v[k] = s.v[k]; if (t !== m) f[k] = t; } else f[k] = t; }
-  return { m, v, ...(Object.keys(f).length ? { f } : {}) };
+  return { m, ...(sup ? { sup } : {}), v, ...(Object.keys(f).length ? { f } : {}) };
 }
 function fusionner(a, z) { const r = vide(); for (const c of COLLECTIONS) for (const id of new Set([...Object.keys(a[c] || {}), ...Object.keys(z[c] || {})])) r[c][id] = joindre(c, a[c]?.[id], z[c]?.[id]); return r; }
 const memes = (a, z, l = COLLECTIONS) => l.every(c => { const x = a[c] || {}, y = z[c] || {}, k = Object.keys(x); return k.length === Object.keys(y).length && k.every(i => y[i] && JSON.stringify(x[i]) === JSON.stringify(y[i])); });
@@ -59,8 +59,10 @@ function remplacer(chemin, contenu) { // écrit à côté puis remplace d'un cou
   for (let i = 0; ; i++) { try { fs.renameSync(tmp, chemin); return; } catch (e) { if (i > 7 || !['EPERM', 'EBUSY', 'EACCES'].includes(e.code)) { fs.rmSync(tmp, { force: true }); throw e; } const fin = Date.now() + 40 * (i + 1); while (Date.now() < fin); } }
 }
 
+const deplace = (chemin, id) => { const dir = path.dirname(chemin), debut = `${path.basename(chemin, '.aurum')} (déplacé)`; try { return fs.readdirSync(dir).some(f => { if (!f.startsWith(debut) || !f.endsWith('.ancien')) return false; try { return coffre.entete(fs.readFileSync(path.join(dir, f), 'utf8')).id === id; } catch { return false; } }); } catch { return false; } };
+
 class Donnees {
-  constructor(chemin, x, cle, contenu, options = {}) { Object.assign(this, { chemin, id: x.id, rev: x.rev, serrures: x.serrures, secours: x.secours, cle, sauvegardes: options.sauvegardes, horloge: options.horloge || Date.now }); this.d = { ...vide(), ...contenu }; this.miens = []; this.avis = []; this.aRendre = false; this.dernierM = 0; this.horlogeCommune(); }
+  constructor(chemin, x, cle, contenu, options = {}) { Object.assign(this, { chemin, id: x.id, rev: x.rev, serrures: x.serrures, secours: x.secours, cle, sauvegardes: options.sauvegardes, horloge: options.horloge || Date.now }); this.d = { ...vide(), ...contenu }; this.miens = []; this.reunies = new Set(); this.avis = []; this.aRendre = false; this.dernierM = 0; this.horlogeCommune(); }
   horlogeCommune() { for (const l of [...Object.values(this.d), this.serrures, [this.secours]]) for (const e of Object.values(l)) if (e?.m > this.dernierM) this.dernierM = e.m; } // une correction faite après avoir lu une valeur est toujours plus récente qu'elle, même si les horloges ne sont pas d'accord
   lie(qui) { return `${this.id}:${qui}`; }
 
@@ -89,25 +91,36 @@ class Donnees {
     this.horlogeCommune(); this.nettoyer(); for (const z of doutes) this.signaler(z);
     this.aRendre = !memes(this.d, autre, VRAIES) || Object.entries(this.serrures).some(([k, s]) => s.m !== x.serrures[k]?.m) || this.secours.m !== x.secours.m; return appris;
   }
-  // Changements faits chacun de son côté sur le même champ : une seule valeur reste, on le dit.
+  // Changements faits chacun de son côté sur le même champ : une seule valeur reste, on le dit. Une annulation compte comme un changement.
   doutes(autre) {
-    const J = l => Object.entries(l).filter(([, x]) => x.v && !x.v.annule), debut = l => l.length < 150 ? 0 : Math.min(...l.map(([, x]) => x.m)), A = J(this.d.journal), B = J(autre.journal), dA = debut(A), dB = debut(B), r = [];
-    const seuls = (l, l2, d) => l.filter(([k, x]) => !l2[k] && x.m >= d).flatMap(([k, x]) => x.v.faits.map(f => ({ ...f, j: k, m: x.m }))), a = seuls(A, autre.journal, dB), b = seuls(B, this.d.journal, dA);
-    for (const x of a) for (const y of b) if (x.c === y.c && x.id === y.id && js(x.b) !== js(y.b)) {
-      const champs = !x.b || !y.b ? ['suppression'] : Object.keys(FORME[x.c]).filter(k => js(x.a?.[k]) !== js(x.b[k]) && js(y.a?.[k]) !== js(y.b[k]) && js(x.b[k]) !== js(y.b[k])); if (champs.length) r.push({ x, y, champs });
-    } return r;
+    const debut = J => { const l = Object.values(J); return l.length < 150 ? 0 : Math.min(...l.map(x => x.m)); };
+    const bilan = (J, J2) => { // pour chaque élément touché ici et pas là-bas : valeur finale et champs changés
+      const d = debut(J2), r = {}; for (const [k, x] of Object.entries(J).sort((p, q) => p[1].m - q[1].m)) {
+        if (!x.v) continue; const o = J2[k]; if (x.v.annule ? o?.v?.annule : o) continue; if (!o && x.m < d) continue;
+        for (const f of x.v.faits) { const [a, b] = x.v.annule ? [f.b, f.a] : [f.a, f.b], e = r[f.c + '/' + f.id] ||= { c: f.c, id: f.id, champs: new Set() }; e.b = b; e.j = k + (x.v.annule ? '-' : ''); if (!a !== !b) e.existence = true; for (const q of Object.keys(FORME[f.c])) if (js(a?.[q]) !== js(b?.[q])) e.champs.add(q); }
+      } return r; };
+    const A = bilan(this.d.journal, autre.journal), B = bilan(autre.journal, this.d.journal), r = [];
+    for (const k of Object.keys(A)) { const x = A[k], y = B[k]; if (!y || js(x.b) === js(y.b)) continue; const champs = x.b && y.b ? Object.keys(FORME[x.c]).filter(q => x.champs.has(q) && y.champs.has(q) && js(x.b[q]) !== js(y.b[q])) : []; if (champs.length || !x.b || !y.b) r.push({ x, y, champs }); }
+    return r;
   }
   signaler({ x, y, champs }) {
-    const v = this.lire(x.c, x.id), de = o => x.c === 'releves' ? this.lire('comptes', o?.compte)?.nom : o?.nom ?? o?.libelle, nom = de(v || x.b || y.b) || NOM[x.c], k = champs[0], perdu = v && x.b && y.b && [x.b[k], y.b[k]].find(q => js(q) !== js(v[k])), court = q => String(q ?? 'vide').slice(0, 30).replace(/^(-?\d+)\.(\d+)$/, '$1,$2');
-    const titre = `À vérifier, « ${nom} » a changé sur deux ordinateurs` + (v && x.b && y.b && k !== 'logo' ? `. Gardé : ${court(v[k])}. L’autre disait : ${court(perdu)}` : v ? '. Il a été gardé' : '. Il a été supprimé');
     const id = crypto.createHash('sha256').update([x.j, y.j].sort().join() + x.c + x.id).digest('hex').slice(0, 16); if (this.d.journal[id]) return;
+    const v = this.lire(x.c, x.id), de = o => x.c === 'releves' ? this.lire('comptes', o?.compte)?.nom : o?.nom ?? o?.libelle, nom = de(v || x.b || y.b) || NOM[x.c], court = q => { const s = String(q ?? 'vide').replace(/^(-?\d+)\.(\d+)$/, '$1,$2'); return s.length > 40 ? s.slice(0, 40) + '…' : s; };
+    const detail = v && champs.length ? '. ' + champs.map(k => k === 'logo' ? 'logo' : `${k === 'montant' && x.c === 'releves' ? 'solde' : k} : gardé ${court(v[k])}, l’autre disait ${court([x.b[k], y.b[k]].find(q => js(q) !== js(v[k])))}`).join(' ; ') : v ? ' (changé d’un côté, supprimé de l’autre). Il a été gardé' : ' (changé d’un côté, supprimé de l’autre). Il a été supprimé';
+    const titre = `À vérifier, « ${nom} » a changé sur deux ordinateurs${detail}`;
     this.d.journal[id] = { m: this.maintenant(), v: { date: new Date(this.horloge()).toISOString(), titre, par: '', zone: ZONE[x.c] || 'admin', faits: [] } }; this.avis.push(titre + '.');
   }
   nettoyer() { // supprimé sur un ordinateur pendant qu'on y ajoutait quelque chose sur l'autre : on garde, rien ne doit disparaître sans qu'on l'ait voulu
-    for (let n = 1; n;) { n = 0; for (const [c, k, vers] of LIENS) for (const [id, x] of Object.entries(this.liste(c))) if (!this.lire(vers, x[k])) { n++; const p = this.d[vers][x[k]]; if (p?.v) { this.d[vers][x[k]] = { m: this.maintenant(), v: p.v }; this.avis.push(`« ${p.v.nom} » avait été supprimé, mais quelque chose y a été ajouté sur un autre ordinateur : il est revenu.`); } else this.d[c][id] = { m: this.maintenant(), sup: 1 }; } }
+    const J = () => Object.entries(this.liste('journal')).filter(([, j]) => !j.annule).sort((a, b) => this.d.journal[b[0]].m - this.d.journal[a[0]].m);
+    const raviver = (c, id) => { // l'élément revient, avec ce que la suppression avait emporté
+      const p = this.d[c][id]; this.d[c][id] = { m: this.maintenant(), v: p.v, ...(p.f ? { f: p.f } : {}) }; const trouve = J().find(([, j]) => j.faits.some(f => f.c === c && f.id === id && !f.b)); if (!trouve) return; const [k, j] = trouve;
+      for (const f of j.faits) if (!f.b && f.a && LIENS.some(([fc, champ, vers]) => fc === f.c && vers === c && f.a[champ] === id) && this.d[f.c][f.id]?.sup) { this.d[f.c][f.id].v ||= f.a; raviver(f.c, f.id); }
+      if (j.faits.every(f => js(this.lire(f.c, f.id)) !== js(f.b))) this.d.journal[k] = { m: this.maintenant(), v: { ...j, annule: true } };
+    };
+    for (let n = 1; n;) { n = 0; for (const [c, k, vers] of LIENS) for (const [id, x] of Object.entries(this.liste(c))) if (!this.lire(vers, x[k])) { n++; if (this.d[vers][x[k]]?.v) { raviver(vers, x[k]); this.avis.push(`« ${this.lire(vers, x[k]).nom} » avait été supprimé, mais quelque chose y a été ajouté sur un autre ordinateur : il est revenu.`); } else this.d[c][id] = { m: this.maintenant(), sup: 1 }; } }
   }
   relire() { // le fichier a-t-il changé sur le disque (autre ordinateur) ?
-    let x; try { x = Donnees.entete(this.chemin); } catch (e) { if (e.code === 'ENOENT') return false; throw e; }
+    let x; try { x = Donnees.entete(this.chemin); } catch (e) { if (e.code === 'ENOENT') { if (deplace(this.chemin, this.id)) throw Object.assign(new Error('Ton fichier a été déplacé depuis un autre ordinateur. Rien n’a été enregistré ici : choisis son nouvel emplacement.'), { deplace: true }); return false; } throw e; }
     if (x.rev === this.rev) return false; if (x.id !== this.id) throw new Error('Un autre fichier Aurum a pris la place du tien. Rien n’a été enregistré par-dessus.');
     const appris = this.absorber(x); this.rev = x.rev; return appris;
   }
@@ -116,12 +129,12 @@ class Donnees {
     const dir = path.dirname(this.chemin), base = path.basename(this.chemin, '.aurum'); let n = 0;
     for (const f of fs.readdirSync(dir)) {
       if (!f.endsWith('.aurum') || f === path.basename(this.chemin) || !f.startsWith(base) || !motif.test(f)) continue;
-      const p = path.join(dir, f); try { const x = Donnees.entete(p); if (x.id !== this.id) continue; this.absorber(x); this.enregistrer(); if (this.sauvegardes) { fs.mkdirSync(this.sauvegardes, { recursive: true }); fs.copyFileSync(p, path.join(this.sauvegardes, `copie-${Date.now()}.aurum`)); } fs.rmSync(p); n++; } catch { /* illisible : on la laisse en place */ }
+      const p = path.join(dir, f); try { const x = Donnees.entete(p); if (x.id !== this.id) continue; if (this.reunies.has(x.rev)) { fs.rmSync(p); continue; } this.absorber(x); this.enregistrer(); this.reunies.add(x.rev); n++; if (this.sauvegardes) { fs.mkdirSync(this.sauvegardes, { recursive: true }); fs.copyFileSync(p, path.join(this.sauvegardes, `copie-${Date.now()}.aurum`)); } fs.rmSync(p); } catch { /* illisible : on la laisse en place */ }
     }
     return n;
   }
   enregistrer() {
-    if (fs.existsSync(this.chemin)) this.relire();
+    this.relire();
     const j = Object.entries(this.d.journal).sort((a, z) => z[1].m - a[1].m); for (const [k] of j.slice(150)) delete this.d.journal[k];
     this.noms(); const rev = nouvelId(), t = coffre.ecrire({ id: this.id, rev, serrures: this.serrures, secours: this.secours }, this.cle, this.d);
     remplacer(this.chemin, t); this.rev = rev; this.aRendre = false; this.ecritures = (this.ecritures || 0) + 1; this.sauver(t);
@@ -136,13 +149,13 @@ class Donnees {
     try { const r = f(); this.enregistrer(); return r; } catch (e) { Object.assign(this, avant); throw e; }
   }
   poser(c, id, v, m) {
-    const x = this.d[c][id]; if (v === null) { this.d[c][id] = { m, sup: 1, ...(PARENTS.includes(c) && x?.v ? { v: x.v } : {}) }; return; }
+    const x = this.d[c][id]; if (v === null) { this.d[c][id] = { m, sup: 1, ...(PARENTS.includes(c) && x?.v ? { v: x.v, f: Object.fromEntries(Object.keys(FORME[c]).map(k => [k, quand(x, k)]).filter(q => q[1])) } : {}) }; return; }
     const f = {}; if (x && !x.sup) { const change = k => js(x.v[k]) !== js(v[k]); for (const k of Object.keys(FORME[c])) { const t = (GROUPES[c]?.find(g => g.includes(k)) || [k]).some(change) ? m : quand(x, k); if (t && (t !== m || !(k in v))) f[k] = t; } }
     this.d[c][id] = { m, v, ...(Object.keys(f).length ? { f } : {}) };
   }
   // changements : [{ c, id, v }] ; v = null supprime. serrures : mots de passe à poser en même temps. annule : changement du journal que l'on défait.
   ecrire(changements, titre, par, { serrures = {}, annule } = {}) {
-    const cle = nouvelId();
+    changements = changements.filter(x => x.v !== null || !COLLECTIONS.includes(x.c) || this.lire(x.c, x.id)); if (!changements.length && !annule) return; const cle = nouvelId(); // supprimer deux fois ne compte qu'une fois
     this.essayer(() => {
       const m = this.maintenant(), faits = [];
       for (const { c, id, v } of changements) {
@@ -197,4 +210,4 @@ class Donnees {
     return v;
   }
 }
-module.exports = { Donnees, ROLES, ZONE, nouvelId, remplacer, valider };
+module.exports = { Donnees, deplace, ROLES, ZONE, nouvelId, remplacer, valider };

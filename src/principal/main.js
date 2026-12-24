@@ -1,7 +1,7 @@
 const { app, BrowserWindow, ipcMain, dialog, shell, net, clipboard, nativeImage, Menu, session } = require('electron');
 const fs = require('node:fs'), path = require('node:path');
 if (process.env.AURUM_DOSSIER && !app.isPackaged) app.setPath('userData', process.env.AURUM_DOSSIER);
-const { Donnees, ROLES, nouvelId, remplacer } = require('./donnees'), Cmd = require('./commandes'), { Nuage, dossiersNextcloud } = require('./nuage'), { Cours } = require('./cours'), Hello = require('./hello'), { Maj } = require('./maj'), K = require('../commun/calcul');
+const { Donnees, deplace, ROLES, nouvelId, remplacer } = require('./donnees'), Cmd = require('./commandes'), { Nuage, dossiersNextcloud } = require('./nuage'), { Cours } = require('./cours'), Hello = require('./hello'), { Maj } = require('./maj'), K = require('../commun/calcul');
 const CONFLIT = /\(conflicted copy |_conflict-|\(case clash from |\(copie en conflit|\(\d+\)\.aurum$/i;
 const OUVRABLES = /\.(pdf|png|jpe?g|gif|webp|bmp|tiff?|heic|txt|md|csv|docx?|xlsx?|pptx?|od[tsp]|rtf|eml|msg)$/i;
 
@@ -19,7 +19,7 @@ const pousser = () => { if (D) { if (!D.droits(acces)) return verrouiller(); dir
 const fait = () => { setTimeout(avertir, 50); nuage.aEcrit(D.rev); return etat(); };
 const aurums = d => { try { return fs.readdirSync(d).filter(f => f.endsWith('.aurum') && !CONFLIT.test(f)).map(f => path.join(d, f)); } catch { return []; } };
 
-function dossierIncertain(c) { try { Donnees.entete(c); return false; } catch (e) { return !e.code || e.code === 'ENOENT'; } } // abîmé ou disparu, mais pas seulement occupé
+function dossierIncertain(c) { try { Donnees.entete(c); return false; } catch (e) { return !e.code || (e.code === 'ENOENT' && !deplace(c, conf.idFichier)); } } // abîmé ou disparu, mais pas seulement occupé
 const datesSauvegardes = id => { try { return fs.readdirSync(path.join(sauvegardes(), id)).filter(f => /^aurum-\d{4}-\d\d-\d\d\.aurum$/.test(f)).sort().reverse().map(f => f.slice(6, 16)); } catch { return []; } };
 const libre = (dir, nom, ext) => { for (let i = 1; ; i++) { const p = path.join(dir, `${nom}${i > 1 ? ` ${i}` : ''}${ext}`); if (!fs.existsSync(p)) return p; } };
 const avertir = () => { while (D?.avis.length) dire('message', D.avis.shift()); };
@@ -34,7 +34,7 @@ function debut() {
   const c = conf.chemin; const base = { infos: infos(), nextcloud: dossiersNextcloud()[0] || null };
   if (!c) return { ecran: 'premier', ...base };
   try { const x = Donnees.entete(c); return { ecran: 'verrou', chemin: c, dernier: conf.dernier, hello: Object.keys(conf.hello?.[x.id] || {}), acces: Object.entries(x.serrures).filter(([, s]) => !s.sup).map(([id, s]) => ({ id, nom: s.nom })), ...base }; }
-  catch (e) { return { ecran: 'introuvable', chemin: c, sauvegardes: conf.idFichier && dossierIncertain(c) ? datesSauvegardes(conf.idFichier).slice(0, 30) : [], raison: e.code === 'ENOENT' ? 'Le fichier n’est plus à cet endroit.' : e.code ? 'Le fichier ne se laisse pas lire. Si Nextcloud ne l’a pas encore téléchargé, reconnecte-toi à Internet.' : e.message, ...base }; }
+  catch (e) { return { ecran: 'introuvable', chemin: c, sauvegardes: conf.idFichier && dossierIncertain(c) ? datesSauvegardes(conf.idFichier).slice(0, 30) : [], raison: e.code === 'ENOENT' ? deplace(c, conf.idFichier) ? 'Il a été déplacé depuis un autre ordinateur. Choisis son nouvel emplacement.' : 'Le fichier n’est plus à cet endroit.' : e.code ? 'Le fichier ne se laisse pas lire. Si Nextcloud ne l’a pas encore téléchargé, reconnecte-toi à Internet.' : e.message, ...base }; }
 }
 const chercherDossier = async defaut => { const r = await dialog.showOpenDialog(fen, { title: 'Où ranger tes données ?', defaultPath: defaut, properties: ['openDirectory', 'createDirectory'] }); return r.canceled ? null : r.filePaths[0]; };
 function fichierDoc(id) { const d = D.lire('documents', id); if (!d || !moi().droits.immobilier) throw new Error('Document introuvable.'); const p = path.resolve(docs(), d.fichier); if (path.relative(docs(), p).startsWith('..')) throw new Error('Document introuvable.'); return p; }
@@ -44,10 +44,10 @@ const F = {
   debut: () => D ? { ecran: 'ouvert', etat: etat() } : debut(),
   dossier: async defaut => { const d = await chercherDossier(defaut); return d && { dossier: d, existants: aurums(d) }; },
   fichier: async () => { const r = await dialog.showOpenDialog(fen, { title: 'Ouvrir un fichier Aurum', filters: [{ name: 'Aurum', extensions: ['aurum'] }], properties: ['openFile'] }); return r.canceled ? null : r.filePaths[0]; },
-  utiliser: c => { if (D) admin(); if (!path.relative(sauvegardes(), path.resolve(c)).startsWith('..')) throw new Error('C’est une sauvegarde. Ouvre ton fichier, puis va dans Réglages, Fichier, « Revenir à cette date ».'); Donnees.entete(c); D = null; acces = null; nuage.arreter(); garder({ chemin: c, dernier: null }); return debut(); },
+  utiliser: c => { if (D) admin(); if (!path.relative(sauvegardes(), path.resolve(c)).startsWith('..')) throw new Error('C’est une sauvegarde. Ouvre ton fichier, puis va dans Réglages, Fichier, « Revenir à cette date ».'); const x = Donnees.entete(c); D = null; acces = null; nuage.arreter(); garder({ chemin: c, dernier: null, idFichier: x.id }); return debut(); },
   reprendre: date => { // le fichier est abîmé ou a disparu : une sauvegarde reprend sa place, l'abîmé est gardé à côté
     const c = conf.chemin; if (D || !c || !conf.idFichier || !K.estDate(date) || !dossierIncertain(c)) throw new Error('Ton fichier se lit bien : ouvre-le normalement.');
-    const s = path.join(sauvegardes(), conf.idFichier, `aurum-${date}.aurum`), t = fs.readFileSync(s, 'utf8'); Donnees.entete(s); if (!fs.existsSync(path.dirname(c))) throw new Error('Le dossier n’existe plus. Rebranche-le, ou vérifie que Nextcloud est ouvert.');
+    const s = path.join(sauvegardes(), conf.idFichier, `aurum-${date}.aurum`), t = fs.readFileSync(s, 'utf8'); if (Donnees.entete(s).id !== conf.idFichier) throw new Error('Cette sauvegarde vient d’un autre fichier.'); if (!fs.existsSync(path.dirname(c))) throw new Error('Le dossier n’existe plus. Rebranche-le, ou vérifie que Nextcloud est ouvert.');
     if (fs.existsSync(c)) fs.renameSync(c, libre(path.dirname(c), `${path.basename(c, '.aurum')} (abîmé)`, '.ancien')); remplacer(c, t); return debut();
   },
   creer: async (dossier, { nom, motdepasse, devise1, devise2 }) => { if (D || typeof motdepasse !== 'string' || motdepasse.length < 4) throw new Error('Le mot de passe doit avoir au moins 4 caractères.'); fs.mkdirSync(dossier, { recursive: true }); const r = await Donnees.creer(path.join(dossier, 'Aurum.aurum'), { nom, motdepasse, reglages: { devise1, devise2 } }, {}); garder({ versionVue: app.getVersion() }); return { secours: r.secours, etat: entrer(r.D, r.acces) }; },
@@ -134,7 +134,7 @@ else {
     fen.webContents.setWindowOpenHandler(() => ({ action: 'deny' })); fen.webContents.on('will-navigate', e => e.preventDefault());
     fen.once('ready-to-show', () => fen.show()); fen.on('close', () => { try { garder({ plein: fen.isMaximized(), ...(fen.isMaximized() ? {} : { fenetre: { width: fen.getSize()[0], height: fen.getSize()[1] } }) }); } catch { /* on ferme quand même */ } });
     fen.loadFile(path.join(__dirname, '../ecran/index.html'));
-    setInterval(() => { if (!D) return; try { const e = D.ecritures, r = D.rev, n = D.reunirCopies(CONFLIT), appris = D.synchroniser(); if (D.ecritures !== e) nuage.aEcrit(D.rev); else if (D.rev !== r) nuage.recu(D.rev); if (appris || n) { pousser(); dire('message', n ? 'Deux versions du fichier ont été réunies.' : 'Aurum a été mis à jour depuis un autre ordinateur.'); avertir(); } } catch (e) { if (!e.code) dire('message', e.message); } }, 5000);
+    setInterval(() => { if (!D) return; try { const e = D.ecritures, r = D.rev, n = D.reunirCopies(CONFLIT), appris = D.synchroniser(); if (D.ecritures !== e) nuage.aEcrit(D.rev); else if (D.rev !== r) nuage.recu(D.rev); if (appris || n) { pousser(); dire('message', n ? 'Deux versions du fichier ont été réunies.' : 'Aurum a été mis à jour depuis un autre ordinateur.'); avertir(); } } catch (e) { if (e.deplace) verrouiller(); else if (!e.code) dire('message', e.message); } }, 5000);
     setInterval(() => D && cours.direct(D), 3e5); setInterval(() => D && cours.actualiser(D), 36e5);
     setTimeout(() => maj.verifier(), 3000); setInterval(() => maj.etat.etat !== 'dispo' && maj.verifier(), 216e5);
   });
