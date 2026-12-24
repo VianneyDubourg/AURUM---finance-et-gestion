@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Aurum</title>
+<link rel="icon" href="../commun/icone.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..110,400..800&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="barre">
+  <img src="../commun/icone.svg" alt="" width="20" height="20"><b>Aurum</b><span class="exemple">Chiffres d’exemple</span>
+  <span class="etat"><svg width="14" height="14" viewBox="0 0 14 14"><path d="M2 7.5l3.4 3.4L12 3.6"/></svg>Fichier à jour sur votre Nextcloud</span>
+  <button class="ia" id="ia" aria-expanded="false">Accès IA</button>
+  <span class="fen"><i title="Réduire"><svg viewBox="0 0 10 10"><path d="M0 5.5h10"/></svg></i><i title="Agrandir"><svg viewBox="0 0 10 10"><path d="M.5.5h9v9h-9z"/></svg></i><i class="x" title="Fermer"><svg viewBox="0 0 10 10"><path d="M.5.5l9 9M9.5.5l-9 9"/></svg></i></span>
+</header>
+<p class="bulle" id="bulle" hidden>Aucune IA n’est connectée à vos comptes.</p>
+<main id="mosaique"></main>
+<section id="compte" hidden></section>
+<dialog id="maj"><form method="dialog">
+  <h2>Mettre à jour un solde</h2>
+  <label for="quel">Compte</label><select id="quel"></select>
+  <label for="solde">Nouveau solde</label>
+  <div class="saisie"><input id="solde" inputmode="decimal" autocomplete="off"><span id="dev"></span></div>
+  <p id="err" role="alert"></p>
+  <div class="actions"><button type="button" class="plat" id="annuler">Annuler</button><button class="plein" id="ok">Enregistrer</button></div>
+</form></dialog>
+<div id="bul" class="info" hidden></div>
+<script src="../commun/donnees.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><title>Aurum</title>
+<link rel="icon" href="../commun/icone.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css"></head>
+<body>
+<header class="barre">
+  <img src="../commun/icone.svg" alt="" width="20" height="20"><span class="titre">Aurum</span><span class="exemple">Chiffres d’exemple</span>
+  <div class="fenetre">
+    <button aria-label="Réduire"><svg viewBox="0 0 10 10"><path d="M0 5.5h10"/></svg></button>
+    <button aria-label="Agrandir"><svg viewBox="0 0 10 10"><rect x=".5" y=".5" width="9" height="9" rx="1.2"/></svg></button>
+    <button aria-label="Fermer" class="fermer"><svg viewBox="0 0 10 10"><path d="M.3.3l9.4 9.4M9.7.3L.3 9.7"/></svg></button>
+  </div>
+</header>
+<nav class="menu" aria-label="Menu">
+  <a href="#" data-nav="accueil"><svg viewBox="0 0 20 20"><path d="M2.5 14.5l4.6-5 3.6 3 6.8-7.6"/><path d="M13 4.6h4.6v4.6"/></svg>Vue d’ensemble</a>
+  <a href="#comptes" data-nav="comptes"><svg viewBox="0 0 20 20"><path d="M3 5.5h14M3 10h14M3 14.5h14"/></svg>Comptes</a>
+  <div class="bas">
+    <button id="ia"><svg viewBox="0 0 20 20"><circle cx="6.5" cy="13.5" r="3.5"/><path d="M9 11l7.5-7.5M13.5 6.5l2.5 2.5"/></svg>Accès IA</button>
+    <p><svg viewBox="0 0 20 20"><path d="M5.6 15.5a3.6 3.6 0 0 1-.3-7.2 5 5 0 0 1 9.6.9 3.2 3.2 0 0 1-.4 6.3z"/><path d="M7.6 11.6l1.8 1.8 3.2-3.4"/></svg><span>Fichier à jour<br>sur votre Nextcloud</span></p>
+  </div>
+</nav>
+<main id="vue"></main>
+
+<dialog id="maj"><form method="dialog">
+  <h2>Mettre à jour un solde</h2>
+  <label for="quel">Compte</label><div class="choix"><select id="quel"></select><svg viewBox="0 0 12 12"><path d="M2.5 4.5L6 8l3.5-3.5"/></svg></div>
+  <label for="montant">Nouveau solde</label><div class="saisie"><input id="montant" inputmode="decimal" autocomplete="off"><span id="devise"></span></div>
+  <p id="erreur" role="alert"></p>
+  <div class="actions"><button type="button" class="discret" id="annuler">Annuler</button><button class="principal" id="ok">Enregistrer</button></div>
+</form></dialog>
+<dialog id="dia"><form method="dialog"><h2>Accès IA</h2><p>Vos comptes tiennent dans un seul fichier, sur votre Nextcloud. L’IA à qui vous ouvrez ce fichier peut le lire et mettre à jour vos soldes.</p><div class="actions"><button class="principal">Fermer</button></div></form></dialog>
+<script src="../commun/donnees.js"></script><script src="courbe.js"></script><script src="app.js"></script>
+</body></html>

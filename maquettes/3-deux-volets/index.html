@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><title>Aurum</title>
+<link rel="icon" href="../commun/icone.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css"></head>
+<body>
+<header class="titre">
+  <img src="../commun/icone.svg" alt="" width="20" height="20"><b>Aurum</b><span>Chiffres d’exemple</span>
+  <div class="fenetre">
+    <button aria-label="Réduire"><svg viewBox="0 0 12 12"><path d="M1 6h10"/></svg></button>
+    <button aria-label="Agrandir"><svg viewBox="0 0 12 12"><rect x="1.5" y="1.5" width="9" height="9" rx="1.5"/></svg></button>
+    <button class="fermer" aria-label="Fermer"><svg viewBox="0 0 12 12"><path d="M1.5 1.5l9 9M10.5 1.5l-9 9"/></svg></button>
+  </div>
+</header>
+<aside>
+  <div class="outils">
+    <button class="principal" id="maj"><svg viewBox="0 0 20 20"><path d="M12.8 3.7l3.5 3.5L7 16.5l-4.2.7.7-4.2zM10.8 5.7l3.5 3.5"/></svg>Mettre à jour un solde</button>
+    <button class="discret" id="ia">Accès IA</button>
+  </div>
+  <nav id="liste" aria-label="Comptes"></nav>
+  <p class="fichier"><svg viewBox="0 0 24 24"><path d="M7 18.5a4.5 4.5 0 0 1-.6-9A6 6 0 0 1 18 10.6a4 4 0 0 1-.5 7.9z"/><path d="M9.3 13.6l2.1 2.1 3.7-3.9"/></svg><span>Fichier de données sur votre Nextcloud, à jour</span></p>
+</aside>
+<main id="volet" tabindex="-1"></main>
+
+<dialog id="dMaj" aria-labelledby="tMaj"><form method="dialog" novalidate>
+  <h2 id="tMaj">Mettre à jour un solde</h2>
+  <label>Compte<select id="fCompte"></select></label>
+  <label>Nouveau solde<span class="champ"><input id="fSolde" inputmode="decimal" autocomplete="off"><i id="fDev"></i></span></label>
+  <p id="fErr" role="alert"></p>
+  <div class="actions"><button type="button" class="discret" data-ferme>Annuler</button><button class="principal">Enregistrer</button></div>
+</form></dialog>
+<dialog id="dIa" aria-labelledby="tIa"><h2 id="tIa">Accès IA</h2><p>Vos comptes tiennent dans un seul fichier, sur votre Nextcloud. L’IA à qui vous ouvrez ce fichier peut le lire et mettre à jour vos soldes.</p><div class="actions"><button class="discret" data-ferme>Fermer</button></div></dialog>
+<script src="../commun/donnees.js"></script><script src="app.js"></script>
+</body></html>
