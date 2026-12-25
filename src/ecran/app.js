@@ -16,15 +16,16 @@ function afficher() {
   else Pages[p](v, k);
   v.scrollTop = derniere === cle ? haut : 0; derniere = cle;
 }
-window.onhashchange = () => { if ($('#boite').open) $('#boite').close(); afficher(); };
+window.onhashchange = () => { if ($('#boite').open) $('#boite').close(); etatVue.zoom = null; afficher(); };
 let averti = '';
 aurum.sur((nom, x) => {
-  if (nom === 'etat' && S) { S = x; afficher(); } else if (nom === 'verrou') ouvrirPorte({ ...x, verrouille: true }); else if (nom === 'message') message(x);
+  if (nom === 'etat' && S) { S = x; afficher(); } else if (nom === 'verrou') Photos.oublier(), ouvrirPorte({ ...x, verrouille: true }); else if (nom === 'message') message(x);
   else if (nom === 'nuage' && S) { S.infos.nuage = x; const n = NUAGE[x], p = $('.nuage'); if (p) { p.className = 'nuage ' + x; p.title = n[1]; p.innerHTML = `${I[x] || I.attente}<span>${n[0]}</span>`; } }
   else if (nom === 'maj' && S) { S.infos.maj = x; if (x.etat === 'dispo' && averti !== x.version) { averti = x.version; avertir(); } if (route()[0] === 'reglages') Pages.reglages($('#vue')); else if (x.etat === 'dispo') afficher(); }
 });
 function avertir() { const e = document.createElement('div'); e.className = 'message'; e.textContent = `La version ${S.infos.maj.version} est disponible.`; const b = document.createElement('button'); b.textContent = 'Voir'; b.onclick = () => { e.remove(); aller('reglages'); }; e.append(b); $('#messages').replaceChildren(e); setTimeout(() => e.remove(), 12000); }
-document.addEventListener('keydown', e => { if (!S || !e.ctrlKey) return; if (e.key === 'l') { e.preventDefault(); appel('verrouiller'); } else if (e.key === 'z' && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName)) { e.preventDefault(); if (!e.repeat && !$('#boite').open) defaire(); } });
+const ecrit = e => e?.matches('input:not([type=checkbox]),textarea') && e.checkVisibility(); // une boîte qui se ferme peut garder le curseur : Ctrl+Z doit quand même marcher
+document.addEventListener('keydown', e => { if (!S || !e.ctrlKey) return; if (e.key === 'l') { e.preventDefault(); appel('verrouiller'); } else if (e.key === 'z' && !ecrit(document.activeElement)) { e.preventDefault(); if (!e.repeat && !$('#boite').open) defaire(); } });
 document.addEventListener('dragover', e => e.preventDefault()); document.addEventListener('drop', tenter(async e => { e.preventDefault(); const [p, k] = route(), l = S && !$('#boite').open && ['comptes', 'compte'].includes(p) && droit('comptes') === 2 ? [...e.dataTransfer.files].map(aurum.chemin).filter(Boolean) : []; if (l.length) Releves.montrer(await appel('releveOuvrir', l, p === 'compte' ? k : null)); }));
 const _entrer = entrer; entrer = e => { _entrer(e); if (e.infos.maj.etat === 'dispo' && averti !== e.infos.maj.version) { averti = e.infos.maj.version; avertir(); } appel('nouveautes').then(l => { if (l.length) { montrerNouveautes(l); appel('nouveautesVues'); } }).catch(() => {}); };
 appel('debut').then(d => d.ecran === 'ouvert' ? entrer(d.etat) : ouvrirPorte(d)).catch(e => message(e.message));

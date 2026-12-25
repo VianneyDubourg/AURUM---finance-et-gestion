@@ -1,5 +1,30 @@
 [
  {
+  "version": "1.4.0",
+  "points": [
+   {
+    "icone": "projets",
+    "nom": "Projets à atteindre",
+    "detail": "Bannière, photos, étapes, budget, coffre-fort. La barre suit l’argent de côté et donne la date où tu y arrives."
+   },
+   {
+    "icone": "immobilier",
+    "nom": "Rendement réel",
+    "detail": "Loyers, vente, frais avec leur facture en photo, contacts : chaque bien part de −100 % et remonte avec ce qui rentre."
+   },
+   {
+    "icone": "tableau",
+    "nom": "Courbe plus douce",
+    "detail": "Zoome à la molette ou avec + et −, attrape la courbe pour la déplacer, double-clique pour revenir."
+   },
+   {
+    "icone": "maj",
+    "nom": "Mises à jour",
+    "detail": "Chaque nouvelle version est publiée toute seule et proposée dans Réglages."
+   }
+  ]
+ },
+ {
   "version": "1.3.0",
   "points": [
    {

@@ -18,6 +18,10 @@ npm test
 ## Sortir une version
 
 1. Changer `version` dans `package.json` et ajouter une entrée en haut de `src/nouveautes.json`.
-2. Lancer l'action GitHub « Logiciel » avec « Sortir cette version » coché.
+2. Envoyer sur la branche principale : après les essais Windows, la version est publiée toute seule dans les « Releases ». Sans nouveau numéro, rien n'est publié : la tâche l'écrit en avertissement.
+
+Les logiciels installés lisent ces « Releases » sans compte GitHub : le dépôt doit être public pour que les mises à jour arrivent.
+
+Un champ ou une collection en plus dans le fichier de données demande d'augmenter `FORMAT` dans `src/principal/coffre.js`. Un ordinateur resté sur l'ancienne version refuse alors le fichier : il faut le mettre à jour, pas reprendre une sauvegarde.
 
 Aucune donnée personnelle ne doit entrer dans ce dépôt.

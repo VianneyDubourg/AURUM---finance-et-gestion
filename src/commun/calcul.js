@@ -73,9 +73,10 @@
   }
   // Ce qu'un bien pèse dans le patrimoine : (valeur du bien entier - crédit restant) x part détenue. Sans valeur notée, le prix d'achat sert de valeur, sauf pour une part : on ne sait pas si ce prix est celui du tout ou de la part.
   const netBien = b => { const v = b.valeur ?? ((b.part ?? 100) === 100 ? b.prix : undefined); return v === undefined ? null : (v - (b.dette || 0)) * (b.part ?? 100) / 100; };
+  const vendu = (b, date) => b.vente !== undefined && b.dateVente <= date, present = (b, date) => !(b.dateAchat > date) && !vendu(b, date); // un bien vendu ne compte plus : l'argent est arrivé sur un compte
   function patrimoine(biens, cours, devise, date) { // biens achetés à cette date, dans la monnaie demandée
     const C = Cours(cours), r = { biens: 0, compte: 0, sansValeur: 0, sansCours: 0 };
-    for (const b of Object.values(biens)) { if (b.dateAchat > date) continue; const n = netBien(b); if (n === null) { r.sansValeur++; continue; } const e = C.convertir(n, b.devise, devise, date); if (e === null) { r.sansCours++; continue; } r.biens += e; r.compte++; }
+    for (const b of Object.values(biens)) { if (!present(b, date)) continue; const n = netBien(b); if (n === null) { r.sansValeur++; continue; } const e = C.convertir(n, b.devise, devise, date); if (e === null) { r.sansCours++; continue; } r.biens += e; r.compte++; }
     return r;
   }
   const pointA = (serie, date) => { let r = serie[0]; for (const p of serie) { if (p.d > date) break; r = p; } return r; };
@@ -94,6 +95,56 @@
     return { ok: true, date, valeur: v + q(.5) * n, bas: v + q(.2) * n, haut: v + q(.8) * n, parMois: q(.5) * 30.44, depuis: debut };
   }
 
+  // Mois écoulés entre deux dates, avec la fraction du mois entamé ; et l'inverse.
+  const moisEntre = (a, b) => { let m = Math.max(0, Math.floor((num(b) - num(a)) / 31) - 1); while (plusMois(a, m + 1) <= b) m++; const x = num(plusMois(a, m)); return m + (num(b) - x) / (num(plusMois(a, m + 1)) - x); };
+  const ajouterMois = (d, x) => { const m = Math.floor(x + 1e-9), a = plusMois(d, m); return plus(a, Math.max(0, Math.round((x - m) * (num(plusMois(d, m + 1)) - num(a))))); };
+  // Où en est un projet. serie : [{ d, v, c }] ; v = argent de côté, c = ce qui a été ajouté (sans l'arrivée d'un compte que l'on vient de noter). Rythme moyen sur environ six mois, toujours entre deux vraies mesures.
+  function objectif(serie, but, voulu, jour) {
+    if (!serie.length) return { v: null }; const z = serie.at(-1), r = { v: z.v, d: z.d, part: but > 0 ? Math.max(0, z.v / but) : null, reste: but > 0 ? Math.max(0, but - z.v) : null, atteint: but > 0 && z.v >= but };
+    const auj = jour > z.d ? jour : z.d; if (r.reste && voulu) { if (voulu > auj) r.ilFaut = r.reste / moisEntre(auj, voulu); else r.passee = true; }
+    const avant = plusMois(z.d, -6), b = serie[0].d >= avant ? serie[0] : (d => ({ c: pointA(serie, d).c, d }))(serie.depart ? serie.depart(avant) : pointA(serie, avant).d); if (num(z.d) - num(b.d) < 14) return r;
+    r.parMois = (z.c - b.c) / moisEntre(b.d, z.d); r.depuis = b.d; if (r.reste && r.parMois > .005) { const m = r.reste / r.parMois; if (m < 1200) { const d = ajouterMois(z.d, m); if (d > auj) r.date = d; else r.vieux = true; } } return r;
+  }
+  // Argent de côté d'un projet : tous les comptes, certains, ou des montants notés à la main. Les cours du jour servent pour toutes les dates : seul l'argent ajouté compte comme épargne, pas les variations de change.
+  function deCote(p, pid, { comptes, releves, cours, epargnes }, date) {
+    if (p.cote === 'main') return Object.values(epargnes).filter(e => e.projet === pid && e.date <= date).map(e => ({ d: e.date, v: e.montant, c: e.montant })).sort((a, b) => a.d < b.d ? -1 : 1);
+    const pris = Object.fromEntries(Object.entries(comptes).filter(([k]) => p.cote !== 'comptes' || (p.comptes || []).includes(k))), L = Object.values(releves).filter(r => pris[r.compte] && r.date <= date), C = Cours(cours), fixe = { EUR: 1 };
+    if (!L.length) return []; for (const c of [...Object.values(pris).map(x => x.devise), p.devise]) { const x = C.lire(c, date); if (x) fixe[c] = x.v; }
+    const fin = Object.values(pris).reduce((m, c) => c.ferme && c.ferme <= date && c.ferme > m ? c.ferme : m, L.reduce((m, r) => r.date > m ? r.date : m, '')), T = total(pris, releves, { '1900-01-01': fixe }, p.devise, fin); const par = {}; for (const r of L) (par[r.compte] ||= []).push(r.date);
+    // Un compte rarement noté : on remonte à sa mesure d'avant, sinon toute sa hausse semblerait dater des six derniers mois.
+    const depart = d => Object.values(par).reduce((m, l) => { const a = l.filter(x => x <= d).sort().at(-1); return a && a < m && l.some(x => x > d) ? a : m; }, d); return Object.assign(T.serie, { manque: T.manque.length, depart });
+  }
+  // Ce qu'un bien a coûté et rapporté. Au départ -100 % : rien n'est encore rentré.
+  function bilan(b, frais, recettes, date) {
+    const s = l => l.reduce((t, x) => t + x.montant, 0), f = s(frais), rentre = s(recettes), cout = (b.prix || 0) + f, v = vendu(b, date), total = rentre + (v ? b.vente : 0), taux = x => b.prix === undefined || !(cout > 0) ? null : (x - cout) / cout * 100;
+    const valeur = b.valeur === undefined ? null : b.valeur * (b.part ?? 100) / 100;
+    return { frais: f, cout, recettes: rentre, rentre: total, vendu: v, gain: total - cout, taux: taux(total), siVendu: v || valeur === null ? null : { valeur, taux: taux(rentre + valeur) }, locatif: b.loyer && taux(0) !== null ? b.loyer * 1200 / cout : null };
+  }
+  // Mois loués dont le loyer n'est pas encore noté.
+  function loyersManquants(b, recettes, date) {
+    if (!b.loyer || !b.loueDepuis) return []; const fin = [date, b.loueJusque, b.vente !== undefined ? b.dateVente : null].filter(Boolean).sort()[0], vus = new Set([...recettes.map(r => r.mois).filter(Boolean), ...(b.sansLoyer || [])]), r = [];
+    for (let m = b.loueDepuis.slice(0, 7); m <= fin.slice(0, 7); m = plusMois(m + '-01', 1).slice(0, 7)) if (!vus.has(m)) r.push(m); return r;
+  }
+  // Ce que devient un placement : une mise, un versement chaque mois, un rendement par an.
+  const placement = (mise, mensuel, taux, annees) => { const q = (1 + taux / 100) ** (1 / 12); let v = mise; const l = [v]; for (let i = 1; i <= Math.round(annees * 12); i++) { v = v * q + mensuel; if (!(i % 12) || i === Math.round(annees * 12)) l.push(v); } return { annees: l, valeur: v, verse: mise + mensuel * Math.round(annees * 12) }; };
+
+  // Un même poste rempli sur deux ordinateurs reste une seule ligne : son identifiant vient du projet et du nom.
+  const idPoste = (pid, nom) => { let a = 0xdeadbeef, b = 0x41c6ce57; for (const c of simple(nom)) { const n = c.codePointAt(0); a = Math.imul(a ^ n, 2654435761); b = Math.imul(b ^ n, 1597334677); } return `${pid}_${(a >>> 0).toString(36)}${(b >>> 0).toString(36)}`; };
+  const CATEGORIES = {
+    voyage: { nom: 'Voyage', sections: ['frise', 'budget', 'photos', 'documents'], postes: ['Transport (vol, train)', 'Sur place (voiture, scooter, essence)', 'Logement', 'Nourriture', 'Activités', 'Assurance et visa'] },
+    achat: { nom: 'Achat', sections: ['budget', 'photos', 'documents'], postes: ['Prix', 'Livraison et frais', 'Assurance', 'Accessoires', 'Entretien'] },
+    investissement: { nom: 'Investissement', sections: ['placement', 'budget', 'documents', 'photos'], postes: ['Mise de départ', 'Frais', 'Matériel', 'Conseil'] },
+    logement: { nom: 'Logement et travaux', sections: ['budget', 'taches', 'photos', 'documents'], postes: ['Apport', 'Notaire', 'Travaux', 'Meubles', 'Déménagement', 'Caution'] },
+    evenement: { nom: 'Événement', sections: ['frise', 'budget', 'taches', 'photos'], postes: ['Lieu', 'Repas', 'Tenues', 'Animation', 'Invitations', 'Transport'] },
+    autre: { nom: 'Autre', sections: ['budget', 'photos', 'documents'], postes: ['Achat', 'Matériel', 'Frais'] } };
+  const SECTIONS = { frise: 'Étapes', budget: 'Budget', placement: 'Simulation', depenses: 'Dépenses', taches: 'À faire', photos: 'Photos', documents: 'Coffre-fort' };
+  const ETAPES = { ville: 'Ville', avion: 'Avion', train: 'Train', route: 'Route', logement: 'Logement', activite: 'Activité', autre: 'Autre' };
+  const SORTES = { notaire: 'Notaire', agence: 'Agence', travaux: 'Travaux', meubles: 'Meubles', credit: 'Crédit (intérêts, assurance)', copro: 'Copropriété', taxe: 'Taxe foncière', impots: 'Impôts', assurance: 'Assurance', autre: 'Autre' };
+  // Sections affichées : celles choisies, sinon celles de la catégorie. Les anciens projets gardent leurs dépenses.
+  const sectionsDe = (p, depenses) => p.sections || [...CATEGORIES[p.categorie || 'autre'].sections, ...(depenses ? ['depenses'] : [])];
+  // Objectif : le montant choisi, sinon la somme du budget détaillé.
+  const butDe = (p, postes) => p.budget ?? (postes.length ? postes.reduce((t, x) => t + x.montant, 0) : undefined);
+
   // Solde futur si rien ne change : intérêts composés chaque mois.
   const prevoir = (solde, taux, date, mois = 6) => Array.from({ length: mois + 1 }, (_, i) => ({ d: plusMois(date, i), v: solde * (1 + taux / 1200) ** i }));
 
@@ -109,5 +160,5 @@
   const pct = (v, k = 1) => new Intl.NumberFormat('fr-FR', { maximumFractionDigits: k, minimumFractionDigits: 0 }).format(v).replace('-', '−') + '\u00a0%';
   const simple = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim().replace(/\s+/g, ' ');
 
-  return { COULEURS, MONNAIES, CRYPTOS, TYPES, num, iso, plus, plusMois, jourLocal, estDate, lireNombre, ambigu, precise, ecrit, Cours, historique, soldeA, total, netBien, patrimoine, pointA, tendance, prevoir, format, signe, dateLongue, pct, simple };
+  return { COULEURS, MONNAIES, CRYPTOS, TYPES, num, iso, plus, plusMois, jourLocal, estDate, lireNombre, ambigu, precise, ecrit, Cours, historique, soldeA, total, netBien, patrimoine, vendu, present, moisEntre, ajouterMois, objectif, deCote, bilan, loyersManquants, placement, idPoste, CATEGORIES, SECTIONS, ETAPES, SORTES, sectionsDe, butDe, pointA, tendance, prevoir, format, signe, dateLongue, pct, simple };
 });

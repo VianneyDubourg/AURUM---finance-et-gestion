@@ -8,7 +8,7 @@ Pages.reglages = async vue => {
   $$('[data-o]', vue).forEach(b => b.onclick = () => { onglet = b.dataset.o; Pages.reglages(vue); }); $('[data-nouveau]', vue).onclick = tenter(async () => montrerNouveautes(await appel('nouveautes', true), true)); $('[data-maj]', vue)?.addEventListener('click', tenter(() => appel(S.infos.maj.etat === 'dispo' ? 'majInstaller' : 'majVerifier')));
   await Onglets[onglet]($('#reglage'));
 };
-const texteMaj = m => ({ inconnu: '', inactif: 'Version de développement', recherche: 'Recherche…', ajour: 'Tu as la dernière version', dispo: m.echec ? `Le téléchargement de la version ${m.version} a échoué. Réessaie.` : `La version ${m.version} est disponible`, telechargement: `Téléchargement : ${m.progres} %`, installation: 'Installation, Aurum va se rouvrir…', erreur: 'Impossible de vérifier pour le moment' })[m.etat] || '';
+const texteMaj = m => ({ inconnu: '', inactif: 'Version de développement', recherche: 'Recherche…', ajour: 'Tu as la dernière version', dispo: m.echec ? `Le téléchargement de la version ${m.version} a échoué. Réessaie.` : `La version ${m.version} est disponible`, telechargement: `Téléchargement : ${m.progres} %`, installation: 'Installation, Aurum va se rouvrir…', erreur: m.absente ? 'Les mises à jour ne sont pas accessibles : rien n’est publié, ou le projet GitHub est privé' : 'Pas de réponse : vérifie ta connexion à Internet' })[m.etat] || '';
 const bloc = (t, d, c) => `<section><div><h2>${t}</h2><p>${d}</p></div><div>${c}</div></section>`;
 const Onglets = {
   async general(z) {

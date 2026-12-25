@@ -1,7 +1,7 @@
 // Tableau de bord, comptes, projets, immobilier, accès IA.
 'use strict';
 const Pages = {}, etatVue = { periode: 'an', cherche: '', fermes: false, ia: { texte: '', lignes: null, pret: false } };
-const viderVue = () => Object.assign(etatVue, { periode: 'an', cherche: '', fermes: false, ia: { texte: '', lignes: null, pret: false } });
+const viderVue = () => Object.assign(etatVue, { zoom: null, vu: null, periode: 'an', cherche: '', fermes: false, ia: { texte: '', lignes: null, pret: false } });
 const vide = (titre, texte, bouton = '') => `<div class="rien"><h2>${titre}</h2><p>${texte}</p>${bouton}</div>`;
 
 const PERIODES = { trois: ['3 mois', 91, 'en 3 mois'], six: ['6 mois', 182, 'en 6 mois'], an: ['1 an', 365, 'en un an'], tout: ['Tout', 1e6, 'depuis le début'] };
@@ -15,7 +15,7 @@ Pages.tableau = vue => {
   if (!s.length) { vue.innerHTML = lignePatrimoine() + vide('Ton total s’affichera ici', 'Ajoute un premier compte avec son solde du jour. La courbe se construit au fil de tes mises à jour.', droit('comptes') === 2 ? '<button class="principal" data-neuf>Ajouter un compte</button>' : ''); $('[data-neuf]', vue)?.addEventListener('click', () => editerCompte()); return; }
   const fin = s.at(-1), duree = K.num(fin.d) - K.num(s[0].d), P = Object.entries(PERIODES).filter(([k, p]) => k === 'tout' || p[1] < duree); if (!P.some(([k]) => k === etatVue.periode)) etatVue.periode = 'tout';
   const p = PERIODES[etatVue.periode], debut = etatVue.periode === 'tout' ? s[0].d : K.plus(fin.d, -p[1]), t = T.tendance, d2 = S.reglages.devise2, autre = d2 !== d ? cours().convertir(fin.v, d, d2, fin.d) : null;
-  const codes = new Set([d, ...Object.values(S.comptes).filter(c => !c.ferme).map(c => c.devise), ...(S.patrimoine ? Object.values(S.biens).filter(b => !(b.dateAchat > jour()) && K.netBien(b) !== null).map(b => b.devise) : [])]), vieux = [...codes].filter(c => c !== 'EUR').map(c => cours().lire(c, jour())?.date).filter(Boolean).sort()[0];
+  const codes = new Set([d, ...Object.values(S.comptes).filter(c => !c.ferme).map(c => c.devise), ...(S.patrimoine ? Object.values(S.biens).filter(b => K.present(b, jour()) && K.netBien(b) !== null).map(b => b.devise) : [])]), vieux = [...codes].filter(c => c !== 'EUR').map(c => cours().lire(c, jour())?.date).filter(Boolean).sort()[0];
   vue.innerHTML = `<div class="tete"><div><h1>Total</h1><p class="total">${gros(fin.v, d)}</p></div>${autre !== null ? `<p class="autre">soit ${h(K.format(autre, d2))}</p>` : ''}${droit('comptes') === 2 ? '<button class="principal" data-maj>Mettre à jour un solde</button>' : ''}</div>
     ${lignePatrimoine()}
     <div class="ligne"><p class="varie" id="varie"></p><div class="duree">${P.length > 1 ? P.map(([k, x]) => `<button data-p="${k}" aria-pressed="${k === etatVue.periode}">${x[0]}</button>`).join('') : ''}</div></div>
@@ -25,8 +25,8 @@ Pages.tableau = vue => {
     ${droit('comptes') ? `<div class="banques">${tri(S.banques).map(([bid, b]) => blocBanque(bid, b)).join('')}</div>` : ''}`;
   const varie = (a, b) => { const x = K.pointA(s, a).c, g = K.pointA(s, b).c - x, entier = b >= fin.d && a <= K.plus(debut, 1) && a >= K.plus(debut, -1); $('#varie').innerHTML = `${Math.abs(g) < .005 ? '' : `<span class="${g < 0 ? 'moins' : ''}">${g < 0 ? I.bas : I.haut}</span>`}<b class="${g < 0 ? 'moins' : ''}">${h(K.signe(g, d))}</b> ${entier ? p[2] : `du ${h(K.dateLongue(a))} au ${h(K.dateLongue(b > fin.d ? fin.d : b))}`}${$('.patrimoine') ? ', sur tes comptes' : ''}`; };
   const futur = t.ok ? [{ d: fin.d, v: fin.v }, { d: t.date, v: t.valeur }] : null;
-  Courbe($('#courbe'), { passe: s, futur, format: (v, k) => K.format(v, d, k), debut: K.num(debut), surVue: varie });
-  $$('[data-p]', vue).forEach(b => b.onclick = () => { etatVue.periode = b.dataset.p; afficher(); }); $('[data-maj]', vue)?.addEventListener('click', () => majSolde());
+  Courbe($('#courbe'), { passe: s, futur, format: (v, k) => K.format(v, d, k), debut: K.num(debut), surVue: varie, memoire: 'tableau' });
+  $$('[data-p]', vue).forEach(b => b.onclick = () => { etatVue.periode = b.dataset.p; etatVue.zoom = null; etatVue.glisse = true; afficher(); }); $('[data-maj]', vue)?.addEventListener('click', () => majSolde());
 };
 function blocBanque(bid, b) {
   const l = tri(S.comptes).filter(([, c]) => c.banque === bid && !c.ferme); if (!l.length) return '';
@@ -62,7 +62,7 @@ Pages.compte = (vue, k) => {
   if (s) {
     const J = c.ferme || jour(), T = c.ferme ? [...H.filter(p => p.d < J), { d: J, v: 0 }] : H, convertie = crypto && prix, passe = convertie ? serieValeur(T, dv, J) : [...paliers(T.filter(p => p.d <= J), k), ...(s.d < J ? [{ d: J, v: s.v }] : [])], futur = c.taux && !c.ferme && !crypto && s.v > 0 ? K.prevoir(s.v, c.taux, J, 6) : null;
     $('#gt').innerHTML = futur ? `Si rien ne change, <em>${h(K.format(futur.at(-1).v, dv))}</em> le ${h(K.dateLongue(futur.at(-1).d))}` : convertie ? `Valeur en ${devise()}` : 'Évolution du solde';
-    if (passe.length) Courbe($('#courbe'), { passe, futur, couleur: Banques.lisible(couleurDe(b)), format: (v, d) => K.format(v, convertie ? devise() : dv, d), debut: Math.max(K.num(passe[0].d), K.num(passe.at(-1).d) - 365) });
+    if (passe.length) Courbe($('#courbe'), { passe, futur, couleur: Banques.lisible(couleurDe(b)), format: (v, d) => K.format(v, convertie ? devise() : dv, d), debut: Math.max(K.num(passe[0].d), K.num(passe.at(-1).d) - 365), memoire: k });
   }
 };
 // Un solde venu d'un relevé change le jour même : entre deux opérations, la courbe reste plate.
@@ -121,45 +121,6 @@ function editerBanque(k) {
 }
 
 // Projets et biens partagent la même mise en page : une fiche, et des lignes d'argent.
-const SORTES = {
-  projets: { zone: 'projets', un: 'projet', lignes: 'depenses', lien: 'projet', ligne: 'dépense', titre: 'Projets', ajouter: 'Nouveau projet', rien: ['Aucun projet pour l’instant', 'Un voyage, un achat, une idée : donne-lui un budget et note les dépenses au fur et à mesure.'] },
-  biens: { zone: 'immobilier', un: 'bien', lignes: 'frais', lien: 'bien', ligne: 'frais', titre: 'Immobilier', ajouter: 'Nouveau bien', rien: ['Aucun bien pour l’instant', 'Crée une fiche pour un appartement, une maison ou un immeuble : prix, frais et documents au même endroit.'] } };
-const TYPES_BIEN = [['appartement', 'Appartement'], ['maison', 'Maison'], ['immeuble', 'Immeuble'], ['terrain', 'Terrain'], ['parking', 'Parking'], ['sci', 'Parts de SCI'], ['autre', 'Autre']];
-const lignesDe = (Z, k) => Object.entries(S[Z.lignes]).filter(([, x]) => x[Z.lien] === k).sort((a, b) => (b[1].date || '9').localeCompare(a[1].date || '9'));
-const somme = (l, f = () => true) => l.reduce((t, [, x]) => t + (f(x) ? x.montant : 0), 0);
-function listeFiches(vue, c) {
-  const Z = SORTES[c], ed = droit(Z.zone) === 2, l = tri(S[c]), bouton = ed ? `<button class="principal" data-neuf>${Z.ajouter}</button>` : '';
-  vue.innerHTML = l.length ? `<div class="tete"><h1 class="page">${Z.titre}</h1>${bouton}</div><div class="fiches">${l.map(([k, x]) => { const L = lignesDe(Z, k), t = somme(L, y => c === 'biens' || y.payee), f = v => K.format(v, x.devise, 0), n = Object.values(S.documents).filter(d => d.bien === k).length;
-    return `<a href="#${Z.un}/${k}"><h2>${h(x.nom)}</h2>${c === 'projets' ? `<p>${x.budget ? `<b>${h(f(t))}</b> dépensés sur ${h(f(x.budget))}` : `<b>${h(f(t))}</b> dépensés`}</p>${x.budget ? `<span class="jauge ${t > x.budget ? 'trop' : ''}"><i style="width:${Math.min(100, Math.max(0, t / x.budget * 100))}%"></i></span>` : ''}` : `<p>${h(TYPES_BIEN.find(y => y[0] === x.type)[1])}${x.adresse ? `, ${h(x.adresse)}` : ''}</p><p>${K.netBien(x) === null ? 'Valeur à noter' : `<b>${h(f(K.netBien(x)))}</b> ${x.dateAchat > jour() ? 'à partir de l’achat' : 'dans ton patrimoine'}`}${n ? `, ${n} document${n > 1 ? 's' : ''}` : ''}</p>`}</a>`; }).join('')}</div>` : vide(...Z.rien, bouton);
-  $('[data-neuf]', vue)?.addEventListener('click', () => editerFiche(c));
-}
-Pages.projets = vue => listeFiches(vue, 'projets'); Pages.immobilier = vue => listeFiches(vue, 'biens');
-Pages.projet = (vue, k) => fiche(vue, 'projets', k); Pages.bien = (vue, k) => fiche(vue, 'biens', k);
-function fiche(vue, c, k) {
-  const Z = SORTES[c], x = S[c][k], retour = c === 'biens' ? 'immobilier' : 'projets'; if (!x) return aller(retour); const ed = droit(Z.zone) === 2, L = lignesDe(Z, k), f = v => K.format(v, x.devise), paye = somme(L, y => c === 'biens' || y.payee), prevu = c === 'projets' ? somme(L, y => !y.payee) : 0, D = Object.entries(S.documents).filter(([, d]) => d.bien === k).sort((a, b) => a[1].nom.localeCompare(b[1].nom, 'fr'));
-  const faits = c === 'projets' ? [['Budget', x.budget === undefined ? 'Aucun' : f(x.budget)], ['Dépensé', f(paye)], ...(prevu ? [['Encore prévu', f(prevu)]] : []), ...(x.budget === undefined ? [] : [[x.budget - paye - prevu < 0 ? 'Dépassement' : 'Reste', f(Math.abs(x.budget - paye - prevu)), x.budget - paye - prevu < 0]])] : [['Prix d’achat', x.prix === undefined ? 'Non noté' : f(x.prix)], ['Frais', f(paye)], ['Coût total', f((x.prix || 0) + paye)], ...(x.dateAchat ? [['Acheté le', K.dateLongue(x.dateAchat)]] : []), ...(x.valeur === undefined ? [] : [['Valeur actuelle', f(x.valeur)]]), ...(x.dette ? [['Crédit restant', f(x.dette)]] : []), ...(x.part === undefined || (x.part === 100 && x.type !== 'sci') ? [] : [['Ta part', K.pct(x.part, 4)]]), ['Dans ton patrimoine', K.netBien(x) === null ? 'Valeur à noter' : x.dateAchat > jour() ? 'À partir de l’achat' : f(K.netBien(x)), K.netBien(x) < 0]];
-  vue.innerHTML = `<a class="retour" href="#${retour}">${I.retour}${Z.titre}</a><div class="fiche"><div><h1>${h(x.nom)}</h1>${c === 'biens' ? `<p>${h(TYPES_BIEN.find(y => y[0] === x.type)[1])}${x.adresse ? `, ${h(x.adresse)}` : ''}</p>` : ''}</div>${ed ? `<button class="rond" data-editer title="Modifier" aria-label="Modifier">${I.crayon}</button>` : ''}</div>
-    <div class="faits">${faits.map(([a, b, r]) => `<div><span>${h(a)}</span><b class="${r ? 'moins' : ''}">${h(b)}</b></div>`).join('')}</div>${x.note ? `<p class="note">${h(x.note)}</p>` : ''}
-    <div class="deux ${c}"><section><div class="tete"><h2>${c === 'biens' ? 'Frais' : 'Dépenses'}</h2>${ed ? `<button class="discret bord" data-ligne>${I.plus}Ajouter</button>` : ''}</div>${L.length ? `<ul class="lignes">${L.map(([i, y]) => `<li><span>${h(y.libelle)}<small>${y.date ? h(K.dateLongue(y.date)) : ''}${c === 'projets' && !y.payee ? `${y.date ? ', ' : ''}prévu` : ''}</small></span><b>${h(f(y.montant))}</b>${ed ? `<button class="mini" data-l="${i}" aria-label="Modifier ${h(y.libelle)}">${I.crayon}</button>` : ''}</li>`).join('')}</ul>` : '<p class="g">Rien de noté.</p>'}</section>
-    ${c === 'biens' ? `<section id="depot"><div class="tete"><h2>Documents</h2>${ed ? `<button class="discret bord" data-doc>${I.plus}Ajouter</button>` : ''}</div>${D.length ? `<ul class="lignes docs">${D.map(([i, d]) => `<li><button class="nomdoc" data-ouvrir="${i}">${I.document}<span>${h(d.nom)}<small>${h(K.dateLongue(d.date))}, ${taille(d.taille)}</small></span></button>${ed ? `<button class="mini" data-suppr="${i}" aria-label="Supprimer ${h(d.nom)}">${I.corbeille}</button>` : ''}</li>`).join('')}</ul>` : ''}${ed ? '<p class="glisser">Glisse tes fichiers ici : acte, factures, scans. Ils sont rangés à côté de ton fichier Aurum.</p>' : ''}</section>` : ''}</div>`;
-  $('[data-editer]', vue)?.addEventListener('click', () => editerFiche(c, k)); $('[data-ligne]', vue)?.addEventListener('click', () => editerLigne(c, k)); $$('[data-l]', vue).forEach(b => b.onclick = () => editerLigne(c, k, b.dataset.l));
-  $('[data-doc]', vue)?.addEventListener('click', tenter(async () => { const r = await appel('documentsChoisir', k); if (r) { recevoir(r); message('Document ajouté'); } })); $$('[data-ouvrir]', vue).forEach(b => b.onclick = tenter(() => appel('documentOuvrir', b.dataset.ouvrir)));
-  $$('[data-suppr]', vue).forEach(b => b.onclick = () => { const d = S.documents[b.dataset.suppr]; saisir({ titre: 'Supprimer ce document ?', champs: [{ n: 'x', nom: '', type: 'html', html: `<p>« ${h(d.nom)} » part dans la corbeille de l’ordinateur.</p>` }], ok: 'Supprimer', surOk: async () => { recevoir(await appel('supprimer', 'documents', b.dataset.suppr, null)); message('Document mis à la corbeille'); } }); });
-  const z = $('#depot'); if (z && ed) { z.ondragover = e => { e.preventDefault(); z.classList.add('sur'); }; z.ondragleave = e => { if (!z.contains(e.relatedTarget)) z.classList.remove('sur'); }; z.ondrop = tenter(async e => { e.preventDefault(); z.classList.remove('sur'); const l = [...e.dataTransfer.files].map(aurum.chemin).filter(Boolean); if (!l.length) return; recevoir(await appel('documentsAjouter', k, l)); message(l.length > 1 ? `${l.length} documents ajoutés` : 'Document ajouté'); }); }
-}
-const taille = n => n < 1e6 ? `${Math.max(1, Math.round(n / 1e3))} ko` : `${(n / 1e6).toFixed(1).replace('.', ',')} Mo`;
-function editerFiche(c, k) {
-  const Z = SORTES[c], x = S[c][k], dv = { n: 'devise', nom: 'Monnaie', type: 'choix', options: listeDevises(false, x ? [x.devise] : []), v: x?.devise || devise(), demi: 1 };
-  saisir({ titre: x ? `Modifier ${c === 'biens' ? 'le bien' : 'le projet'}` : Z.ajouter, large: true, champs: [{ n: 'nom', nom: 'Nom', v: x?.nom, oblige: 1, demi: c === 'biens', exemple: c === 'biens' ? 'Par exemple Studio Lyon' : 'Par exemple Tour de Thaïlande' }, ...(c === 'biens' ? [{ n: 'type', nom: 'Type', type: 'choix', options: TYPES_BIEN, v: x?.type || 'appartement', demi: 1 }, { n: 'adresse', nom: 'Adresse', v: x?.adresse }, { n: 'prix', nom: 'Prix d’achat', type: 'nombre', v: x?.prix, demi: 1, aide: 'Ce que tu as payé' }, dv, { n: 'valeur', nom: 'Valeur aujourd’hui', type: 'nombre', v: x?.valeur, demi: 1, exemple: 'Vide : le prix d’achat', aide: 'Du bien entier, ou de toute la SCI' }, { n: 'dette', nom: 'Crédit restant', type: 'nombre', v: x?.dette, demi: 1, exemple: 'Vide si aucun', aide: 'Pour le bien entier, ou toute la SCI' }, { n: 'part', nom: 'Ta part (%)', type: 'nombre', v: x?.part, demi: 1, libre: true, exemple: '100', aide: 'Par exemple 20 dans une SCI' }, { n: 'dateAchat', nom: 'Date d’achat', type: 'date', v: x?.dateAchat, demi: 1 }] : [{ n: 'budget', nom: 'Budget', type: 'nombre', v: x?.budget, demi: 1 }, dv]), { n: 'note', nom: 'Note', type: 'texte', v: x?.note }],
-    supprimer: x && { nom: 'Supprimer', sur: c === 'biens' && Object.values(S.documents).some(d => d.bien === k) ? 'Confirmer, documents compris' : 'Confirmer la suppression', faire: async () => { recevoir(await appel('supprimer', c, k, `${x.nom} supprimé`)); message(`${x.nom} supprimé`); aller(c === 'biens' ? 'immobilier' : 'projets'); } },
-    surOk: async r => { if (r.type === 'sci' && r.part === undefined) throw new Error('Note ta part dans la SCI, 100 si tout est à toi.'); if (r.part < 0 || r.part > 100) throw new Error('Ta part est un pourcentage entre 0 et 100.'); if (Object.entries(S[c]).some(([i, y]) => i !== k && K.simple(y.nom) === K.simple(r.nom))) throw new Error('Ce nom est déjà pris.'); const i = k || id(); await noter([{ c, id: i, v: parDessus(x, r, S[c][k]) }], x ? `${r.nom} modifié` : `${r.nom} ajouté`); if (!x) aller(`${Z.un}/${i}`); } });
-}
-function editerLigne(c, k, i) {
-  const Z = SORTES[c], y = S[Z.lignes][i], p = c === 'projets';
-  saisir({ titre: `${y ? 'Modifier' : 'Ajouter'} ${p ? 'une dépense' : 'des frais'}`, champs: [{ n: 'libelle', nom: 'Quoi', v: y?.libelle, oblige: 1, exemple: p ? 'Par exemple Billet d’avion' : 'Par exemple Notaire' }, { n: 'montant', nom: `Montant (${K.MONNAIES[S[c][k].devise][1]})`, type: 'nombre', v: y?.montant, oblige: 1, demi: 1 }, { n: 'date', nom: 'Date', type: 'date', v: y ? y.date : auj(), demi: 1 }, ...(p ? [{ n: 'payee', nom: 'Déjà payé', type: 'case', v: y ? y.payee : true }] : [])],
-    supprimer: y && { nom: 'Supprimer', sur: 'Confirmer la suppression', faire: () => noter([{ c: Z.lignes, id: i, v: null }], `${y.libelle} supprimé`) }, surOk: r => noter([{ c: Z.lignes, id: i || id(), v: parDessus(y, { ...r, [Z.lien]: k }, S[Z.lignes][i]) }], `${r.libelle} : ${K.format(r.montant, S[c][k].devise)}`) });
-}
-
 Pages.ia = async vue => {
   const E = etatVue.ia; let d; try { d = await appel('iaEtat'); } catch (e) { return message(e.message); } if (route()[0] !== 'ia') return;
   vue.innerHTML = `<div class="tete"><div><h1 class="page">Accès IA</h1><p class="g">Tout se fait depuis cette page. L’IA lit l’état, écrit ses commandes, vérifie, puis applique.</p></div><button class="discret bord" data-copier>Copier le guide et l’état pour une IA</button></div>
