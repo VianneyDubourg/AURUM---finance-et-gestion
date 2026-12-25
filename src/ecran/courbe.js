@@ -15,7 +15,7 @@ const Courbe = (() => {
     let P = o.passe.map(p => [num(p.d), p.v]); if (P.length === 1) P = [[P[0][0] - 1, P[0][1]], P[0]];
     const F = o.futur ? o.futur.map(p => [num(p.d), p.v]) : null, auj = P.at(-1)[0], MIN = P[0][0], MAX = F ? F.at(-1)[0] : auj, cle = 'aire' + ++n;
     let t0 = Math.max(MIN, o.debut ?? MIN), t1 = Math.min(MAX, o.fin ?? MAX), x, y, W, H, G; if (t0 >= auj) t0 = Math.max(MIN, auj - 1);
-    const val = t => { const S = t <= auj || !F ? P : F; let i = S.findIndex(p => p[0] >= t); if (i < 0) i = S.length - 1; if (!i) return S[0][1]; const [a, u] = S[i - 1], [b, v] = S[i]; return u + (v - u) * (t - a) / (b - a || 1); };
+    const val = t => { const S = t <= auj || !F ? P : F; let i = 0, z = S.length - 1; while (i < z) { const m = (i + z) >> 1; if (S[m][0] >= t) z = m; else i = m + 1; } if (!i) return S[0][1]; const [a, u] = S[i - 1], [b, v] = S[i]; return u + (v - u) * (t - a) / (b - a || 1); };
     const C = o.couleur || '#1f63e0'; boite.style.setProperty('--trait', C);
     boite.innerHTML = '<svg role="img" aria-label="Évolution"></svg><div class="bulle" hidden></div>'; const svg = boite.firstChild, bulle = boite.lastChild;
     function dessiner() {

@@ -22,7 +22,8 @@ class Cours {
         const connus = D.liste('cours'), par = {}; for (const c of codes) par[c] = Object.keys(connus).filter(d => c in connus[d]);
         const besoin = new Set(); const comptes = D.liste('comptes'), auj = K.jourLocal();
         for (const x of Object.values(D.liste('releves'))) for (const c of new Set([comptes[x.compte].devise, D.reglage('devise1', 'EUR')])) if (c !== 'EUR' && x.date >= '2024-03-06' && x.date < auj && !par[c].some(d => d <= x.date && K.num(x.date) - K.num(d) <= 3)) besoin.add(x.date);
-        let n = 0; for (const d of [...besoin].filter(d => !this.absents.has(d)).sort().reverse().slice(0, 60)) { try { const p = await this.jour(D, d); if (!ouvert()) return; D.noterCours(d, { ...p.r, ...(D.lire('cours', d) || {}) }, false); n++; } catch (e) { if (e.statut === 404) this.absents.add(d); else break; } }
+        let n = 0, trous = true; const faits = new Set(); while (trous) { trous = false; let vue = null; /* un taux vaut pour les trois jours qui suivent ; une date absente chez la source laisse sa place à la suivante */
+        for (const d of [...besoin].filter(d => !this.absents.has(d)).sort().filter(d => { if (vue && K.num(d) - K.num(vue) <= 3) return false; vue = d; return true; }).reverse()) { if (faits.has(d)) continue; faits.add(d); try { const p = await this.jour(D, d); if (!ouvert()) return; D.noterCours(d, { ...p.r, ...(D.lire('cours', d) || {}) }, false); n++; if (n % 60 === 0) { D.enregistrer(); this.change(); } } catch (e) { if (e.statut === 404) { this.absents.add(d); trous = true; } else { trous = false; break; } } } }
         if (n) { D.enregistrer(); this.change(); }
       }
     } catch { this.info.erreur = true; this.change(); } finally { this.occupe = false; if (this.encore) { this.encore = false; const E = this.donnees(); if (E) this.actualiser(E); } }

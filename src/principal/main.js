@@ -1,10 +1,11 @@
 const { app, BrowserWindow, ipcMain, dialog, shell, net, clipboard, nativeImage, Menu, session } = require('electron');
 const fs = require('node:fs'), path = require('node:path');
 if (process.env.AURUM_DOSSIER && !app.isPackaged) app.setPath('userData', process.env.AURUM_DOSSIER);
-const { Donnees, deplace, ROLES, nouvelId, remplacer } = require('./donnees'), Cmd = require('./commandes'), { Nuage, dossiersNextcloud } = require('./nuage'), { Cours } = require('./cours'), Hello = require('./hello'), { Maj } = require('./maj'), K = require('../commun/calcul');
+const { Donnees, deplace, ROLES, nouvelId, remplacer } = require('./donnees'), Cmd = require('./commandes'), { Nuage, dossiersNextcloud } = require('./nuage'), { Cours } = require('./cours'), Hello = require('./hello'), { Maj } = require('./maj'), Rel = require('./releves'), K = require('../commun/calcul');
 const CONFLIT = /\(conflicted copy |_conflict-|\(case clash from |\(copie en conflit|\(\d+\)\.aurum$/i;
 const OUVRABLES = /\.(pdf|png|jpe?g|gif|webp|bmp|tiff?|heic|txt|md|csv|docx?|xlsx?|pptx?|od[tsp]|rtf|eml|msg)$/i;
 
+let lus = null; // relevés ouverts, en mémoire seulement
 let fen, D = null, acces = null, nuage, cours, maj, conf = {}, essais = 0, attente = 0;
 const confChemin = () => path.join(app.getPath('userData'), 'reglages.json'), sauvegardes = () => path.join(app.getPath('userData'), 'sauvegardes');
 const garder = x => { Object.assign(conf, x); fs.mkdirSync(app.getPath('userData'), { recursive: true }); remplacer(confChemin(), JSON.stringify(conf, null, 1)); };
@@ -31,7 +32,7 @@ function entrer(E, a) {
   let copies = 0; try { copies = D.reunirCopies(CONFLIT); } catch { /* dossier illisible : sans gravité */ }
   nuage.suivre(D.chemin, docs(), D.rev, conf.revConfirmee); cours.actualiser(D); setTimeout(avertir, 300); return { ...etat(), copies };
 }
-function verrouiller() { D = null; acces = null; nuage.arreter(); dire('verrou', debut()); }
+function verrouiller() { lus = null; D = null; acces = null; nuage.arreter(); dire('verrou', debut()); }
 function debut() {
   const c = conf.chemin; const base = { infos: infos(), nextcloud: dossiersNextcloud()[0] || null };
   if (!c) return { ecran: 'premier', ...base };
@@ -71,7 +72,7 @@ const F = {
 
   iaEtat: () => { if (!moi().droits.ia) throw new Error('Accès refusé.'); return { guide: Cmd.GUIDE, etat: Cmd.etat(D, acces) }; },
   iaVerifier: t => { if (!moi().droits.ia) throw new Error('Accès refusé.'); const r = Cmd.analyser(D, acces, t); return { lignes: r.lignes, nombre: r.changements.length }; },
-  iaAppliquer: t => { const a = moi(); if (!a.droits.ia) throw new Error('Accès refusé.'); const r = Cmd.analyser(D, acces, t); if (r.lignes.some(l => !l.ok)) throw new Error('Une ligne est fausse : rien n’a été enregistré.'); if (!r.changements.length) throw new Error('Rien à changer.'); D.ecrire(r.changements, `Accès IA : ${r.lignes.length} ligne${r.lignes.length > 1 ? 's' : ''}`, a.nom); cours.actualiser(D); return fait(); },
+  iaAppliquer: t => { const a = moi(); if (!a.droits.ia) throw new Error('Accès refusé.'); const r = Cmd.analyser(D, acces, t); if (r.lignes.some(l => !l.ok)) throw new Error('Une ligne est fausse : rien n’a été enregistré.'); if (!r.changements.length) throw new Error('Rien à changer.'); D.ecrire(r.changements, r.lignes.length > 1 ? `Accès IA : ${r.lignes.length} lignes` : `Accès IA : ${r.lignes[0].message}`, a.nom); cours.actualiser(D); return fait(); },
 
   accesEnregistrer: async (id, v, mdp) => { admin(); const neuf = !id; id ||= nouvelId(); if (neuf && !mdp) throw new Error('Choisis un mot de passe pour cet accès.'); if (mdp && mdp.length < 4) throw new Error('Le mot de passe doit avoir au moins 4 caractères.'); if (Object.entries(D.liste('acces')).some(([k, x]) => k !== id && K.simple(x.nom) === K.simple(v.nom || ''))) throw new Error('Ce nom est déjà pris.'); const E = D, s = mdp && await E.serrure(id, mdp); if (D !== E) throw new Error('Aurum est verrouillé.'); D.ecrire([{ c: 'acces', id, v }], null, null, s ? { serrures: { [id]: s } } : {}); return fait(); },
   accesSupprimer: id => { admin(); if (id === acces) throw new Error('Tu ne peux pas supprimer l’accès que tu utilises.'); D.ecrire([{ c: 'acces', id, v: null }], null); return fait(); },
@@ -86,6 +87,17 @@ const F = {
   },
   documentOuvrir: async id => { const p = fichierDoc(id); if (!fs.existsSync(p)) throw new Error('Le fichier n’est plus dans le dossier.'); if (OUVRABLES.test(p)) { const e = await shell.openPath(p); if (e) throw new Error('Aucun logiciel n’a pu ouvrir ce fichier.'); } else shell.showItemInFolder(p); },
   documentMontrer: id => shell.showItemInFolder(fichierDoc(id)),
+
+  releveChoisir: async compte => { moi(); D.exiger(acces, 'releves'); const r = await dialog.showOpenDialog(fen, { title: 'Importer un relevé', filters: [{ name: 'Relevés', extensions: ['csv', 'ofx', 'qfx', 'qbo', 'qif', 'xlsx', 'txt', 'tsv'] }, { name: 'Tous les fichiers', extensions: ['*'] }], properties: ['openFile', 'multiSelections'] }); return r.canceled ? null : F.releveOuvrir(r.filePaths, compte); },
+  releveOuvrir: (chemins, compte) => {
+    moi(); D.exiger(acces, 'releves'); const lots = [], refus = []; for (const c of chemins.slice(0, 40)) try { if (fs.statSync(c).size > 3e7) throw new Error('Ce fichier est trop gros.'); lots.push(...Rel.lire(fs.readFileSync(c), c)); } catch (e) { refus.push(`${path.basename(c)} : ${e.code ? 'ce fichier ne se laisse pas lire.' : e.message}`); }
+    lus = { D, jeton: nouvelId(), lots }; const comptes = Rel.destinations(D, lots, compte); lus.vus = Rel.preparer(D, lots, comptes.map(k => ({ compte: k }))).apercus; return { jeton: lus.jeton, refus, comptes, apercus: lus.vus };
+  },
+  releveVoir: (jeton, choix) => { moi(); D.exiger(acces, 'releves'); if (lus?.jeton !== jeton || lus.D !== D) throw new Error('Ouvre le relevé à nouveau.'); return lus.vus = Rel.preparer(D, lus.lots, choix).apercus; },
+  releveImporter: (jeton, choix) => {
+    const a = moi(); D.exiger(acces, 'releves'); D.exiger(acces, 'comptes'); if (lus?.jeton !== jeton || lus.D !== D) throw new Error('Ouvre le relevé à nouveau.'); D.synchroniser(); const r = Rel.preparer(D, lus.lots, choix), f = r.apercus.find((x, i) => choix[i]?.compte && (x.erreur || x.besoin || (x.confirmer && choix[i].confirme !== x.solde))); if (JSON.stringify(r.apercus) !== JSON.stringify(lus.vus)) { lus.vus = r.apercus; return { apercus: r.apercus }; } /* ce qui est écrit est toujours ce qui a été montré */ if (f) throw new Error(f.erreur || (f.besoin ? 'Il manque un solde.' : 'Confirme le solde.'));
+    if (!r.changements.length) return { rien: true, etat: etat() }; D.ecrire(r.changements, r.titre, a.nom); lus = null; cours.actualiser(D); return { etat: fait() };
+  },
 
   logoImage: async () => { D.exiger(acces, 'banques'); const r = await dialog.showOpenDialog(fen, { title: 'Logo de la banque', filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp', 'ico', 'bmp'] }], properties: ['openFile'] }); if (r.canceled) return null; const i = nativeImage.createFromPath(r.filePaths[0]); if (i.isEmpty()) throw new Error('Cette image ne se laisse pas lire.'); return petit(i).toDataURL(); },
   logoSite: async site => { D.exiger(acces, 'banques'); return (await logoDuSite(site)).toDataURL(); },

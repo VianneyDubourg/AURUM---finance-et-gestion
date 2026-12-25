@@ -1,5 +1,20 @@
 [
  {
+  "version": "1.3.0",
+  "points": [
+   {
+    "icone": "comptes",
+    "nom": "Import de relevés",
+    "detail": "Glisse le fichier de ta banque sur la page Comptes : solde et courbe se remplissent, et la fois suivante Aurum reprend où il s’était arrêté."
+   },
+   {
+    "icone": "ia",
+    "nom": "Relevés PDF avec une IA",
+    "detail": "L’IA recopie les opérations dans la page Accès IA. Si un centime manque, Aurum refuse et dit l’écart."
+   }
+  ]
+ },
+ {
   "version": "1.2.0",
   "points": [
    {

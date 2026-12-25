@@ -124,3 +124,5 @@ dialog input:not([type=checkbox]):not([type=radio]):not([type=color]),dialog tex
 .reglage .paire{width:420px}
 @media(max-width:1240px){.liste .rang{grid-template-columns:36px minmax(0,1.5fr) minmax(0,1.1fr) minmax(0,1fr) 105px 105px}.corps{grid-template-columns:minmax(0,1fr) 220px}}
 @media(prefers-reduced-motion:no-preference){dialog[open]{animation:monte .16s ease-out}@keyframes monte{from{opacity:0;transform:translateY(8px)}}}
+
+.releve{display:grid;justify-items:start;margin-bottom:8px;font-size:15px}.lot{padding:16px 0;border-top:1px solid var(--filet)}.lot:first-of-type{border-top:0;padding-top:0}.lot h3{font-size:17px;font-weight:600;overflow-wrap:anywhere}.lot>p{margin-top:6px;font-size:15px}.lot .champs{margin-top:12px}.lot ul{margin:6px 0 0;font-size:14px;list-style:none;padding:0}.lot .coche{margin-top:12px;flex-direction:row;justify-content:flex-start;cursor:pointer}.lot [data-suite]{margin-top:12px;display:grid;gap:4px;font-size:15px}.lot [data-suite] p{margin:0}.lot .ok{color:var(--vert)}

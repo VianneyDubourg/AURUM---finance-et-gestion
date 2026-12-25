@@ -1,5 +1,6 @@
 // Le langage de la page « Accès IA » : une ligne par action, des champs séparés par |. L'état d'Aurum s'écrit dans ce même langage.
 const crypto = require('node:crypto'), K = require('../commun/calcul'), { ZONE, nouvelId } = require('./donnees');
+const Rel = require('./releves');
 const TYPES_BIEN = ['appartement', 'maison', 'immeuble', 'terrain', 'parking', 'sci', 'autre'];
 const empreinte = (...x) => crypto.createHash('sha256').update(x.join('\u0000')).digest('hex').slice(0, 16);
 
@@ -45,6 +46,10 @@ renommer | banque | compte | nouveau nom
 projet | nom | budget | devise | note
 depense | projet | libellé | montant | date | payé ou prévu
   Une dépense payée remplace la dépense prévue qui porte le même libellé.
+releve | banque | compte | date de début | solde de début | date de fin | solde de fin
+op | date | montant | libellé
+fin
+  Voir « Mettre à jour avec un relevé ».
 bien | nom | type | prix | devise | date d'achat | adresse | valeur | part | crédit restant
   type : appartement, maison, immeuble, terrain, parking, sci, autre.
   Prix : ce que l'utilisateur a payé. Valeur actuelle et crédit restant : pour le bien entier (ou la SCI entière), jamais multipliés par la part.
@@ -59,7 +64,24 @@ supprimer | solde | banque | compte | date
 supprimer | depense | projet | libellé | montant   (montant utile si le libellé existe deux fois)
 supprimer | frais | bien | libellé | montant
 
+## Mettre à jour avec un relevé
+Pour un fichier CSV, Excel, OFX ou QIF, propose d'abord le bouton « Importer un relevé » de la page Comptes : Aurum lit le fichier tout seul.
+Pour un PDF, une capture ou une page de banque :
+1. Dans l'état, cherche sous le compte « # relevé : reprendre au ». Commence à cette date, incluse. Sans cette ligne, prends tout l'historique.
+2. Écris un bloc par relevé : la ligne releve, une ligne op par opération, puis fin. Un montant qui sort du compte est négatif.
+3. Le solde de début est celui d'avant la première opération. Le solde de fin est celui d'après la dernière.
+4. Recopie ces deux soldes depuis le relevé, ne les calcule jamais. Aurum vérifie que début + opérations = fin et refuse le bloc si un centime manque.
+5. Un relevé déjà entré peut être redonné : rien n'est compté deux fois. Un solde que l'utilisateur a écrit lui-même n'est jamais remplacé.
+6. « Attention » dans une réponse : relis le relevé, puis demande à l'utilisateur avant d'appliquer.
+7. Beaucoup d'opérations ? Fais un bloc par mois, du plus ancien au plus récent.
+Si tu ne lis pas un montant avec certitude, demande-le.
+Pour un placement sans relevé (Bricks par exemple) : « solde » pour la valeur totale du jour, « argent mis » pour le total versé.
+
 ## Exemples
+releve | BoursoBank | Courant | 2026-12-01 | 1250,40 | 2026-12-24 | 1100,40
+op | 2026-12-03 | -200 | Loyer
+op | 2026-12-10 | 50 | Remboursement
+fin
 solde | Westpac | Life | 11 740,55 | 2026-12-24
 compte | Bitstack | Bitcoin | crypto | BTC
 achat | Bitstack | Bitcoin | 0,00031 | 25 | 24/12/2026
@@ -78,7 +100,7 @@ function etat(D, acces) {
     s.push('', ligne('banque', b.nom, b.site));
     for (const [cid, c] of Object.entries(V.comptes)) if (c.banque === bid) {
       const r = K.historique(V.releves, cid).at(-1); s.push(ligne('compte', b.nom, c.nom, c.type, c.devise, n2(c.taux), c.investi === undefined ? '' : n2(c.investi) + (K.CRYPTOS[c.devise] ? ' ' + c.investiDevise : ''), c.vire ? 'virement' : ''));
-      if (r) s.push(ligne('solde', b.nom, c.nom, n2(r.v), r.d)); if (c.ferme) s.push(ligne('fermer', b.nom, c.nom, c.ferme)); if (c.note) s.push(ligne('note', 'compte', `${b.nom} / ${c.nom}`, c.note));
+      if (r) s.push(ligne('solde', b.nom, c.nom, n2(r.v), r.d)); if (c.importe) { const v = K.soldeA(K.historique(V.releves, cid), K.plus(c.importe, -1)); s.push(`# relevé : reprendre au ${c.importe} inclus${v ? `, solde avant ce jour : ${n2(v.v)}` : ''}`); } if (c.ferme) s.push(ligne('fermer', b.nom, c.nom, c.ferme)); if (c.note) s.push(ligne('note', 'compte', `${b.nom} / ${c.nom}`, c.note));
     }
   }
   if (a.projets) for (const [id, p] of Object.entries(V.projets)) { s.push('', ligne('projet', p.nom, n2(p.budget), p.devise, p.note)); for (const x of Object.values(V.depenses)) if (x.projet === id) s.push(ligne('depense', p.nom, x.libelle, n2(x.montant), x.date, x.payee ? 'payé' : 'prévu')); }
@@ -94,10 +116,10 @@ function analyser(D, acces, script) {
   const exige = (c, nom, mot, filtre) => { const r = chercher(c, nom, filtre, mot); if (!r) { const l = Object.values(T[c]).filter(filtre || (() => true)).map(x => x.nom); throw new Error(`${mot} « ${nom} » introuvable.${l.length ? ' Existe : ' + l.join(', ') + '.' : ''}`); } return r; };
   const compte = (b, n) => { const [bid, bq] = exige('banques', b, 'Banque'), [id, c] = exige('comptes', n, 'Compte', x => x.banque === bid); return { id, c, nom: `${bq.nom} / ${c.nom}` }; };
   const symbole = d => K.MONNAIES[d]?.[1] ?? d;
-  const nb = (s, mot, oblige = true, devise = null) => { // devise : celle attendue ; une autre écrite à côté du montant est refusée
+  const nb = (s, mot, oblige = true, devise = null) => { const ecrit = s; // devise : celle attendue ; une autre écrite à côté du montant est refusée
     if (!s) { if (oblige) throw new Error(`Il manque : ${mot}.`); return undefined; }
     if (devise) { s = s.replace(/^([+−-]?)\s*(A\$|[€$£])\s*(?=[\d.,])(.*)$/, (_, g, y, n) => `${g}${n} ${y === 'A$' ? 'AUD' : y}`); const suite = /[^\d.,\s\u00a0\u202f'’+−-]+$/.exec(s)?.[0]; if (suite && /\d/.test(s) && suite.toUpperCase() !== devise && suite !== symbole(devise)) throw new Error(`« ${s} » : le montant est attendu en ${devise}. Écris-le sans symbole.`); if (suite) s = s.slice(0, -suite.length).trim(); if (!K.CRYPTOS[devise] && K.ambigu(s)) throw new Error(K.precise(s)); } else if (mot === 'taux') s = s.replace(/\s*%$/, '');
-    const v = K.lireNombre(s); if (v === null) throw new Error(`« ${s} » n’est pas un nombre (${mot}).`); return v; };
+    const v = K.lireNombre(s); if (v === null) throw new Error(`« ${ecrit} » n’est pas un nombre (${mot}).`); return v; };
   const dt = (s, defaut = auj) => { if (!s) return defaut; if (/^aujourd.?hui$/.test(K.simple(s))) return auj; const m = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/.exec(s), d = m ? `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : s; if (!K.estDate(d)) throw new Error(`Date « ${s} » incomprise.`); return d; };
   const passe = d => { if (d > auj) throw new Error(`Le ${d} est dans le futur.`); return d; };
   const dev = (s, defaut, crypto) => { if (!s) return defaut; const c = s.toUpperCase(); if (!K.MONNAIES[c] && !(crypto && K.CRYPTOS[c])) throw new Error(`Devise « ${s} » inconnue.`); return c; };
@@ -153,12 +175,30 @@ function analyser(D, acces, script) {
       const oter = (cc, i) => { for (const [e, k] of enfants[cc] || []) for (const [ei, x] of Object.entries(T[e])) if (x[k] === i) oter(e, ei); mettre(cc, i, null); n++; }; oter(c, id);
       return `Suppression de ${q === 'compte' ? `${a} / ${b}` : a}${n ? ` et de ${n} élément${n > 1 ? 's' : ''} rattaché${n > 1 ? 's' : ''}` : ''}.`;
     } };
+  let bloc = null; // relevé en cours de lecture : ses lignes sont vérifiées ensemble
+  const finir = () => {
+    const { x: [b, n, d0, s0, d1, s1], ops } = bloc, tot = d => { if (d > K.plus(auj, 1)) throw new Error(`Le ${d} est dans le futur.`); return d; } /* demain est permis : en Australie, on y est déjà */, { id, c, nom } = compte(b, n), de = tot(dt(d0, '')), a = tot(dt(d1, '')); if (!de || !a) throw new Error('Il manque la date de début ou de fin.'); if (a < de) throw new Error('La date de fin est avant la date de début.');
+    const av = nb(s0, 'solde de début', true, c.devise), ap = nb(s1, 'solde de fin', true, c.devise), fautes = [], l = ops.map(o => { try { if (!o.x[0] || !o.x[1]) throw new Error('Une opération s’écrit : op | date | montant | libellé.'); const d = tot(dt(o.x[0])); if (d < de || d > a) throw new Error(`L’opération du ${d} est en dehors du relevé (${de} à ${a}).`); return { d, m: nb(o.x[1], 'montant', true, c.devise) }; } catch (e) { fautes.push({ n: o.n, texte: o.t, ok: false, message: e.message }); return { d: '', m: 0 }; } }).sort((p, q) => p.d < q.d ? -1 : p.d > q.d ? 1 : 0), t = av + l.reduce((s, o) => s + o.m, 0), k = K.CRYPTOS[c.devise] ? 1e-8 : .005;
+    if (fautes.length) { lignes.push(...fautes); throw new Error(`${fautes.length} opération${fautes.length > 1 ? 's' : ''} à corriger dans ce relevé, voir la ligne ${fautes.map(f => f.n).slice(0, 10).join(', ')}.`); }
+    if (Math.abs(t - ap) >= k) throw new Error(`Le compte n’y est pas : ${K.format(av, c.devise)} + les ${l.length} opérations = ${K.format(t, c.devise)}, le relevé dit ${K.format(ap, c.devise)}. Écart : ${K.format(ap - t, c.devise)}. Il manque une opération, ou un montant ou un signe est faux.`);
+    if (!l.length) return `${nom} : aucune opération sur cette période, rien à changer.`;
+    if (c.ferme && l.at(-1).d >= c.ferme) throw new Error(`${nom} est fermé depuis le ${c.ferme}. Écris d’abord : rouvrir | banque | compte.`);
+    const J = Rel.jours({ ops: l }, ap, c.devise), r = Rel.comparer(J, T.releves, id, false, c.devise, c.importe), fin = l.at(-1).d, F = v => K.format(v, c.devise); for (const m of r.ch) mettre('releves', m.id, m.v); const v = { ...c, importe: c.importe > fin ? c.importe : fin }; if (!pareils(v, c)) mettre('comptes', id, v);
+    if (!r.ch.length && !r.conflits.length) return `${nom} : tout est déjà noté jusqu’au ${K.dateLongue(fin)}, rien à changer.`;
+    return `${nom} : ${l.length} opération${l.length > 1 ? 's' : ''} vérifiée${l.length > 1 ? 's' : ''}, du ${K.dateLongue(l[0].d)} au ${K.dateLongue(fin)}, solde ${K.format(ap, c.devise)}.${r.ecart ? ` Attention : le ${r.ecart.d} Aurum avait ${F(r.ecart.avant)}, ce relevé commence à ${F(r.ecart.releve)}. Il manque sans doute des opérations entre les deux, ou ce n’est pas le bon compte.` : ''}${r.suite ? ` Attention : ce relevé finit à ${F(r.suite.releve)}, mais le suivant, déjà dans Aurum, part de ${F(r.suite.apres)} le ${r.suite.d}.` : ''}${r.garde ? ` Le ${r.garde.d}, Aurum connaît plus d’opérations que ce relevé et garde ${F(r.garde.note)}.` : ''}${r.changes.length ? ` Attention, soldes d’un relevé précédent qui vont changer : ${r.changes.slice(0, 5).map(q => `${q.d}, ${F(q.avant)} devient ${F(q.releve)}`).join(' ; ')}${r.changes.length > 5 ? ` et ${r.changes.length - 5} autres` : ''}. Vérifie les dates et les montants avant d’appliquer.` : ''}`+`${r.conflits.length ? ` Soldes écrits par l’utilisateur, gardés : ${r.conflits.slice(0, 5).map(q => `${q.d}, ${K.format(q.note, c.devise)} (le relevé dit ${K.format(q.releve, c.devise)})`).join(' ; ')}${r.conflits.length > 5 ? ` et ${r.conflits.length - 5} autres` : ''}.` : ''}`;
+  };
+  const jouer = (n, t, f) => { const avant = new Map(modifs), copie = structuredClone(T); try { lignes.push({ n, texte: t, ok: true, message: f() }); } catch (e) { modifs.clear(); for (const [k, v] of avant) modifs.set(k, v); Object.assign(T, copie); lignes.push({ n, texte: t, ok: false, message: e.message }); } };
   String(script).split(/\r?\n/).forEach((brut, i) => {
     const t = brut.replace(/\s{2,}#.*$/, '').trim(); if (!t || t.startsWith('#')) return;
-    const [cmd, ...x] = t.split('|').map(s => s.trim()), f = Object.hasOwn(F, K.simple(cmd)) && F[K.simple(cmd)], avant = new Map(modifs), copie = structuredClone(T);
-    try { if (!f) throw new Error(`Commande « ${cmd} » inconnue. Choix : ${Object.keys(F).join(', ')}.`); lignes.push({ n: i + 1, texte: t, ok: true, message: f(...x) }); }
-    catch (e) { modifs.clear(); for (const [k, v] of avant) modifs.set(k, v); Object.assign(T, copie); lignes.push({ n: i + 1, texte: t, ok: false, message: e.message }); }
+    const [cmd, ...x] = t.split('|').map(s => s.trim()), f = Object.hasOwn(F, K.simple(cmd)) && F[K.simple(cmd)], mot = K.simple(cmd);
+    if (bloc && mot === 'op') { bloc.ops.push({ n: i + 1, t, x }); return; }
+    if (bloc && mot === 'fin') { jouer(bloc.n, bloc.t, finir); bloc = null; return; }
+    if (bloc) { lignes.push({ n: bloc.n, texte: bloc.t, ok: false, message: 'Ce relevé n’est pas terminé : ajoute une ligne « fin » après ses opérations.' }); bloc = null; }
+    if (mot === 'releve') { bloc = { n: i + 1, t, x, ops: [] }; return; }
+    if (mot === 'op' || mot === 'fin') { lignes.push({ n: i + 1, texte: t, ok: false, message: 'Cette ligne va dans un bloc qui commence par « releve ».' }); return; }
+    jouer(i + 1, t, () => { if (!f) throw new Error(`Commande « ${cmd} » inconnue. Choix : ${Object.keys(F).join(', ')}, releve.`); return f(...x); });
   });
+  if (bloc) lignes.push({ n: bloc.n, texte: bloc.t, ok: false, message: 'Ce relevé n’est pas terminé : ajoute une ligne « fin » après ses opérations.' });
   // Un élément créé puis supprimé dans le même texte n'a pas à être écrit.
   return { lignes, changements: [...modifs.values()].filter(m => m.v !== null || D.lire(m.c, m.id)) };
 }
