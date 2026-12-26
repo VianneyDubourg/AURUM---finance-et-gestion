@@ -118,7 +118,7 @@
   function bilan(b, frais, recettes, date, baux = []) {
     const s = l => l.reduce((t, x) => t + x.montant, 0), f = s(frais), rentre = s(recettes), cout = (b.prix || 0) + f, v = vendu(b, date), total = rentre + (v ? b.vente : 0), taux = x => b.prix === undefined || !(cout > 0) ? null : (x - cout) / cout * 100;
     const valeur = b.valeur === undefined ? null : b.valeur * (b.part ?? 100) / 100;
-    const ici = date.slice(0, 7), loues = baux.filter(x => !(x.depart < date)).map(x => loyerDu(x, x.debut > date ? x.debut.slice(0, 7) : ici, true)), loyer = loues.reduce((t, p) => t + p.loyer - (p.charges || 0), 0);
+    const ici = date.slice(0, 7), la = baux.filter(x => !(x.depart < date)), prochain = la.map(x => x.debut || '').sort()[0], loues = la.filter(x => !(x.debut > date) || x.debut === prochain).map(x => loyerDu(x, x.debut > date ? x.debut.slice(0, 7) : ici, true)), loyer = loues.reduce((t, p) => t + p.loyer - (p.charges || 0), 0);
     return { frais: f, cout, recettes: rentre, rentre: total, vendu: v, gain: total - cout, taux: taux(total), siVendu: v || valeur === null ? null : { valeur, taux: taux(rentre + valeur) }, locatif: loyer && taux(0) !== null ? loyer * 1200 / cout : null, charges: loues.some(p => p.charges) };
   }
   // Montants d'un bail, dans l'ordre : depuis le début, puis à partir d'un mois, puis pour un seul mois. Un changement qui ne change rien disparaît.
@@ -142,8 +142,8 @@
   }
   // Tous les baux d'un bien, du plus ancien au plus récent, avec leurs mois. Chaque recette va à son bail ; une ancienne recette sans bail va au premier bail qui couvre son mois.
   function suiviLoyers(bien, baux, recettes, date) {
-    const vente = bien.vente !== undefined ? bien.dateVente : undefined, l = baux.map(([id, b]) => ({ id, b, R: [], fin: [b.depart, vente].filter(Boolean).sort()[0] })).sort((x, y) => (x.b.debut || '') < (y.b.debut || '') || ((x.b.debut || '') === (y.b.debut || '') && x.id < y.id) ? -1 : 1);
-    const couvre = (x, m) => x.b.debut && x.b.debut.slice(0, 7) <= m && !(x.fin?.slice(0, 7) < m); for (const e of recettes) { const r = e[1]; if (r.mois) (r.bail && l.find(x => x.id === r.bail) || l.find(x => couvre(x, r.mois)))?.R.push(e); }
+    const vente = bien.vente !== undefined ? bien.dateVente : undefined, l = baux.map(([id, b]) => ({ id, b, R: [], fin: [b.depart, vente].filter(Boolean).sort()[0] })).sort((x, y) => { const c = [x, y].map(z => `${z.b.debut || ''}|${simple(z.b.locataire || '')}|${z.id}`); return c[0] < c[1] ? -1 : 1; });
+    const couvre = (x, m) => x.b.debut && x.b.debut.slice(0, 7) <= m && !(x.fin?.slice(0, 7) < m); for (const e of recettes) { const r = e[1]; if (r.mois) (r.bail ? l.find(x => x.id === r.bail) : l.find(x => couvre(x, r.mois)))?.R.push(e); }
     const places = new Set(); for (const x of l) { x.mois = moisLoyers(x.b, x.R.map(e => e[1]), date, vente).map(m => ({ ...m, bail: x.id })); x.retard = x.mois.reduce((t, m) => t + (m.retard ? centimes(m.reste) : 0), 0) / 100; x.la = !(x.fin < date); const M = new Set(x.mois.map(m => m.mois)); x.R = x.R.filter(e => M.has(e[1].mois)); for (const e of x.R) places.add(e[0]); }
     return { baux: l, mois: l.flatMap(x => x.mois), autres: recettes.filter(([i]) => !places.has(i)), retard: l.reduce((t, x) => t + centimes(x.retard), 0) / 100 };
   }

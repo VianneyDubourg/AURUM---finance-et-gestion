@@ -62,6 +62,21 @@ function joindre(c, x, y) {
   const v = {}, f = {}; for (const k of new Set([...Object.keys(FORME[c]), ...Object.keys(x.v), ...Object.keys(y.v)])) { /* les champs d'une version plus récente d'Aurum traversent aussi */ const q = c === 'releves' && (k === 'auto' || k === 'main') ? 'montant' : k /* « venu d'un relevé » suit toujours le montant, même quand le champ est absent */, a = quand(x, q), b = quand(y, q), t = Math.max(a, b), s = a !== b ? (a > b ? x : y) : js(x.v[k]) >= js(y.v[k]) ? x : y; if (!t) continue; if (k in s.v) { v[k] = s.v[k]; if (t !== m) f[k] = t; } else f[k] = t; }
   return { m, ...(sup ? { sup } : {}), v, ...(Object.keys(f).length ? { f } : {}) };
 }
+// Jusqu'à la 1.4.0, le loyer était noté sur le bien : il devient un bail. Chaque champ garde sa date d'origine et le bail le même identifiant partout :
+// deux ordinateurs qui le font chacun de leur côté se réunissent donc comme n'importe quel changement, et le plus récent gagne. Renvoie les mois déjà réglés à un autre montant.
+const REPRIS = ['loyer', 'loueDepuis', 'loueJusque', 'sansLoyer'], sansRepris = v => { const r = { ...v }; for (const k of REPRIS) delete r[k]; return r; }, bailRepris = id => id + '_bail';
+function reprendreBaux(d) {
+  const regles = {}; for (const [id, x] of Object.entries(d.biens || {})) {
+    if (!x.v || !REPRIS.some(k => k in x.v)) continue; const { loyer, loueDepuis, loueJusque, sansLoyer } = x.v, i = bailRepris(id), a = d.baux[i], t = { debut: quand(x, 'loueDepuis'), depart: quand(x, 'loueJusque'), montants: Math.max(quand(x, 'loyer'), quand(x, 'sansLoyer')) }, m = x.sup ? x.m : Math.max(...Object.values(t));
+    if ((loyer || loueDepuis) && (!a || (a.sup && a.m < m))) {
+      const R = Object.entries(d.recettes || {}).filter(([, r]) => r.v?.bien === id && r.v.mois), recu = {}; for (const [, r] of R) if (!r.sup) recu[r.v.mois] = (recu[r.v.mois] || 0) + Math.round(r.v.montant * 100);
+      /* un mois qui avait une recette était réglé : il le reste, même si le loyer a changé depuis */ const payes = Object.entries(recu).filter(([, v]) => loyer && v > 0 && v !== Math.round(loyer * 100)).map(([q, v]) => ({ mois: q, loyer: v / 100, seul: true })), vides = (loyer && sansLoyer || []).filter(q => !(recu[q] > 0)).map(q => ({ mois: q, loyer: 0, seul: true }));
+      const v = valider('baux', { bien: id, debut: loueDepuis, depart: loueJusque, montants: loyer ? [{ loyer }, ...payes, ...vides] : undefined }), f = {}; for (const [k, q] of Object.entries(t)) if (q && (q !== m || !(k in v))) f[k] = q; d.baux[i] = { m, ...(x.sup ? { sup: 1 } : {}), v, ...(Object.keys(f).length ? { f } : {}) }; regles[i] = [...payes, ...vides];
+      for (const [k, r] of R) if (!r.v.bail) d.recettes[k] = { ...r, v: { ...r.v, bail: i }, f: { ...r.f, bail: 1 } };
+    }
+    d.biens[id] = { ...x, v: sansRepris(x.v), f: { ...x.f, ...Object.fromEntries(REPRIS.map(k => [k, quand(x, k)]).filter(q => q[1])) } };
+  } return regles;
+}
 function fusionner(a, z) { const r = vide(); for (const c of new Set([...COLLECTIONS, ...Object.keys(a), ...Object.keys(z)])) for (const id of new Set([...Object.keys(a[c] || {}), ...Object.keys(z[c] || {})])) (r[c] ||= {})[id] = joindre(c, a[c]?.[id], z[c]?.[id]); return r; }
 const memes = (a, z, l = COLLECTIONS) => l.every(c => { const x = a[c] || {}, y = z[c] || {}, k = Object.keys(x); return k.length === Object.keys(y).length && k.every(i => y[i] && JSON.stringify(x[i]) === JSON.stringify(y[i])); });
 const VRAIES = COLLECTIONS.filter(c => c !== 'cours' && c !== 'journal');
@@ -75,7 +90,7 @@ function remplacer(chemin, contenu) { // écrit à côté puis remplace d'un cou
 const deplace = (chemin, id) => { const dir = path.dirname(chemin), debut = `${path.basename(chemin, '.aurum')} (déplacé)`; try { return fs.readdirSync(dir).some(f => { if (!f.startsWith(debut) || !f.endsWith('.ancien')) return false; try { return coffre.entete(fs.readFileSync(path.join(dir, f), 'utf8')).id === id; } catch { return false; } }); } catch { return false; } };
 
 class Donnees {
-  constructor(chemin, x, cle, contenu, options = {}) { Object.assign(this, { chemin, id: x.id, rev: x.rev, serrures: x.serrures, secours: x.secours, cle, sauvegardes: options.sauvegardes, horloge: options.horloge || Date.now }); this.d = { ...vide(), ...contenu }; this.miens = []; this.reunies = new Set(); this.avis = []; this.aRendre = false; this.dernierM = 0; this.horlogeCommune(); }
+  constructor(chemin, x, cle, contenu, options = {}) { Object.assign(this, { chemin, id: x.id, rev: x.rev, serrures: x.serrures, secours: x.secours, cle, sauvegardes: options.sauvegardes, horloge: options.horloge || Date.now }); this.d = { ...vide(), ...contenu }; this.regles = reprendreBaux(this.d); this.miens = []; this.reunies = new Set(); this.avis = []; this.aRendre = false; this.dernierM = 0; this.horlogeCommune(); }
   horlogeCommune() { for (const l of [...Object.values(this.d), this.serrures, [this.secours]]) for (const e of Object.values(l)) if (e?.m > this.dernierM) this.dernierM = e.m; } // une correction faite après avoir lu une valeur est toujours plus récente qu'elle, même si les horloges ne sont pas d'accord
   lie(qui) { return `${this.id}:${qui}`; }
 
@@ -99,9 +114,10 @@ class Donnees {
   noms() { for (const [k, s] of Object.entries(this.serrures)) { const a = this.lire('acces', k); if (a) s.nom = a.nom; else if (!s.sup) this.serrures[k] = { m: this.maintenant(), sup: 1 }; } } // le nom reste lisible sur l'écran d'ouverture
 
   absorber(x) { // réunit une autre version du même fichier ; renvoie vrai si elle nous a appris quelque chose
-    if (x.id !== this.id) return false; const autre = { ...vide(), ...coffre.lire(x, this.cle) }, f = fusionner(this.d, autre), appris = !memes(f, this.d), doutes = this.doutes(autre), J = this.d.journal, seules = new Set([...Object.keys(J).filter(k => !autre.journal[k]), ...Object.keys(autre.journal).filter(k => !J[k])]);
+    if (x.id !== this.id) return false; const autre = { ...vide(), ...coffre.lire(x, this.cle) }, regles = [this.regles, reprendreBaux(autre)], f = fusionner(this.d, autre), appris = !memes(f, this.d), doutes = this.doutes(autre), J = this.d.journal, seules = new Set([...Object.keys(J).filter(k => !autre.journal[k]), ...Object.keys(autre.journal).filter(k => !J[k])]);
     const ici = this.d; this.d = f; for (const k of Object.keys(x.serrures)) this.serrures[k] = recent(this.serrures[k], x.serrures[k]); this.secours = recent(this.secours, x.secours);
     this.horlogeCommune(); this.nettoyer(seules);
+    for (const r of regles) for (const [i, l] of Object.entries(r)) { const b = this.lire('baux', i), plus = b?.montants && l.filter(p => !b.montants.some(q => q.seul && q.mois === p.mois) && K.loyerDu(b, p.mois).loyer !== p.loyer); if (plus?.length) this.poser('baux', i, { ...b, montants: K.rangerMontants([...b.montants, ...plus]) }, this.maintenant()); } // un mois réglé dans une copie 1.4.0 le reste
     for (const [k, p] of Object.entries(this.liste('projets'))) { // une section libre ajoutée d'un côté reste visible, même si l'autre ordinateur a changé la liste après, ou supprimé le projet
       const L = [ici, autre], brut = L.map(d => d.projets[k]?.v?.sections), revenu = L.some(d => d.projets[k]?.sup), w = K.sectionsDe(p, Object.values(this.liste('depenses')).some(x => x.projet === k));
       const plus = new Set([0, 1].flatMap(n => !revenu && js(brut[n]) === js(p.sections) ? [] : (brut[n] || []).filter(s => s.startsWith('texte:') && !w.includes(s) && this.lire('textes', s.slice(6)) && (revenu || !L[1 - n].textes?.[s.slice(6)])))); if (plus.size) this.poser('projets', k, { ...p, sections: [...w, ...plus] }, this.maintenant()); }
@@ -132,22 +148,11 @@ class Donnees {
     const raviver = (c, id) => { // l'élément revient, avec ce que la suppression avait emporté
       const p = this.d[c][id]; if (p.sup) this.d[c][id] = { m: this.maintenant(), v: p.v, ...(p.f ? { f: p.f } : {}) }; const trouve = J().find(([, j]) => j.faits.some(f => f.c === c && f.id === id && !f.b)); if (!trouve) return; const [k, j] = trouve;
       for (const f of j.faits) if (!f.b && f.a && LIENS.some(([fc, champ, vers]) => fc === f.c && vers === c && f.a[champ] === id) && this.d[f.c][f.id]?.sup && !J().some(([l, y]) => l !== k && seules.has(l) && y.faits.some(q => q.c === f.c && q.id === f.id && !q.b))) { /* sauf ce que l'autre ordinateur avait lui aussi supprimé */ this.d[f.c][f.id].v ||= f.a; raviver(f.c, f.id); }
+      if (c === 'biens' && this.d.baux[bailRepris(id)]?.sup && j.faits.some(f => f.c === c && f.id === id && f.a && REPRIS.some(q => q in f.a))) raviver('baux', bailRepris(id));
       if (j.faits.every(f => js(this.lire(f.c, f.id)) !== js(f.b))) this.d.journal[k] = { m: this.maintenant(), v: { ...j, annule: true } };
     };
     for (const [k, j] of J()) if (seules.has(k)) for (const f of j.faits) if (!f.b && this.lire(f.c, f.id) && !this.lire('journal', k).annule) raviver(f.c, f.id); // modifié ailleurs après la suppression : il est revenu, son contenu aussi
     for (let n = 1; n;) { n = 0; for (const [c, k, vers] of LIENS) for (const [id, x] of Object.entries(this.liste(c))) if (!this.lire(vers, x[k])) { n++; if (this.d[vers][x[k]]?.v) { raviver(vers, x[k]); this.avis.push(`« ${this.lire(vers, x[k]).nom} » avait été supprimé, mais quelque chose y a été ajouté sur un autre ordinateur : il est revenu.`); } else this.d[c][id] = { m: this.maintenant(), sup: 1 }; } }
-    this.reprendreBaux();
-  }
-  reprendreBaux() { // le loyer noté sur le bien (1.4.0 et avant) devient un bail. Même identifiant et même date sur tous les ordinateurs : une reprise n'écrase jamais une modification.
-    for (const [id, b] of Object.entries(this.liste('biens'))) {
-      const { loyer, loueDepuis, loueJusque, sansLoyer, ...reste } = b, i = id + '_bail'; if ([loyer, loueDepuis, loueJusque, sansLoyer].every(v => v === undefined)) continue;
-      if (!this.d.baux[i] && (loyer || loueDepuis)) {
-        const recu = {}; for (const r of Object.values(this.liste('recettes'))) if (r.bien === id && r.mois) recu[r.mois] = (recu[r.mois] || 0) + Math.round(r.montant * 100);
-        /* un mois qui avait une recette était réglé : il le reste, même si le loyer a changé depuis */ const seuls = !loyer ? [] : [...Object.entries(recu).filter(([, v]) => v > 0 && v !== Math.round(loyer * 100)).map(([m, v]) => ({ mois: m, loyer: v / 100, seul: true })), ...(sansLoyer || []).filter(m => !(recu[m] > 0)).map(m => ({ mois: m, loyer: 0, seul: true }))];
-        this.d.baux[i] = { m: this.d.biens[id].m, v: valider('baux', { bien: id, debut: loueDepuis, depart: loueJusque, montants: loyer ? [{ loyer }, ...seuls] : undefined }) };
-      }
-      this.poser('biens', id, reste, this.maintenant());
-    }
   }
   relire() { // le fichier a-t-il changé sur le disque (autre ordinateur) ?
     let x; try { x = Donnees.entete(this.chemin); } catch (e) { if (e.code === 'ENOENT') { if (deplace(this.chemin, this.id)) throw Object.assign(new Error('Ton fichier a été déplacé depuis un autre ordinateur. Rien n’a été enregistré ici : choisis son nouvel emplacement.'), { deplace: true }); return false; } throw e; }
@@ -167,7 +172,7 @@ class Donnees {
     this.relire();
     const j = Object.entries(this.d.journal).sort((a, z) => z[1].m - a[1].m); for (const [k] of j.slice(150)) delete this.d.journal[k];
     this.noms(); const rev = nouvelId(), t = coffre.ecrire({ id: this.id, rev, serrures: this.serrures, secours: this.secours }, this.cle, this.d);
-    remplacer(this.chemin, t); this.rev = rev; this.aRendre = false; this.ecritures = (this.ecritures || 0) + 1; this.sauver(t);
+    remplacer(this.chemin, t); this.rev = rev; this.regles = {}; this.aRendre = false; this.ecritures = (this.ecritures || 0) + 1; this.sauver(t);
   }
   sauver(t) { // une copie par jour, trente jours, sur cet ordinateur
     if (!this.sauvegardes) return;
@@ -192,7 +197,7 @@ class Donnees {
         if (!COLLECTIONS.includes(c) || c === 'journal' || c === 'cours' || !/^[\w-]{1,80}$/.test(id)) erreur('Changement refusé.');
         const b = v === null ? null : valider(c, v), avant = this.lire(c, id); if (b && avant && FORME[c]) for (const k of Object.keys(avant)) if (!(k in FORME[c])) b[k] = avant[k]; faits.push({ c, id, a: this.lire(c, id) ?? null, b }); this.poser(c, id, b, m);
       }
-      this.reprendreBaux(); Object.assign(this.serrures, serrures); this.controler(changements);
+      reprendreBaux(this.d); Object.assign(this.serrures, serrures); this.controler(changements);
       if (titre) this.d.journal[cle] = { m, v: { date: new Date(this.horloge()).toISOString(), titre: String(titre).slice(0, 200), par: par || '', faits: faits.filter(f => f.c !== 'acces' && !FICHIERS[f.c]) } };
       if (annule) this.d.journal[annule] = { m: this.maintenant(), v: { ...this.lire('journal', annule), annule: true } };
     });
@@ -208,8 +213,10 @@ class Donnees {
     const j = this.lire('journal', id); if (!j || j.annule) erreur('Ce changement ne peut plus être annulé.');
     if (!j.faits.length) erreur('Ce changement ne s’annule pas.'); if (peut) for (const f of j.faits) peut(f.c);
     for (const f of j.faits) if (!f.a && f.b) for (const [c, lien] of Object.entries(FICHIERS)) if (lien + 's' === f.c && Object.values(this.liste(c)).some(x => x[lien] === f.id)) throw Object.assign(new Error(`« ${f.b.nom} » contient des photos ou des documents : supprime-le depuis sa fiche.`), { passer: true });
-    for (const f of j.faits) if (js(this.lire(f.c, f.id)) !== js(f.b)) erreur('Cet élément a été modifié depuis : annule d’abord le changement le plus récent.');
-    this.ecrire(j.faits.map(f => ({ c: f.c, id: f.id, v: f.a })), null, null, { annule: id });
+    const net = (c, v) => c === 'biens' && v ? sansRepris(v) : c === 'recettes' && v?.bail && v.bail === bailRepris(v.bien) ? { ...v, bail: undefined } : v, repris = f => f.c === 'biens' && this.lire('baux', bailRepris(f.id));
+    for (const f of j.faits) if (js(net(f.c, this.lire(f.c, f.id))) !== js(net(f.c, f.b))) erreur('Cet élément a été modifié depuis : annule d’abord le changement le plus récent.');
+    if (j.faits.some(f => repris(f) && f.a && f.b && REPRIS.some(k => js(f.a[k]) !== js(f.b[k])))) erreur('Ce loyer est maintenant dans le bail du locataire : corrige-le dans la fiche du bien.');
+    this.ecrire(j.faits.flatMap(f => { const v = f.a, i = f.c === 'recettes' && v?.mois && !v.bail && bailRepris(v.bien); return [{ c: f.c, id: f.id, v: v && repris(f) ? sansRepris(v) : i && this.lire('baux', i) ? { ...v, bail: i } : v }, ...(!v && repris(f) ? [{ c: 'baux', id: bailRepris(f.id), v: null }] : [])]; }), null, null, { annule: id });
   }
   // Supprimer un élément supprime aussi ce qui en dépend.
   dependants(c, id) {
