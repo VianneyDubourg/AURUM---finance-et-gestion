@@ -2,15 +2,15 @@
 const fs = require('node:fs'), path = require('node:path'), crypto = require('node:crypto');
 const coffre = require('./coffre'), K = require('../commun/calcul');
 
-const COLLECTIONS = ['banques', 'comptes', 'releves', 'projets', 'depenses', 'biens', 'frais', 'documents', 'epargnes', 'etapes', 'postes', 'taches', 'textes', 'recettes', 'contacts', 'pieces', 'acces', 'reglages', 'cours', 'journal'], FICHIERS = { documents: 'bien', pieces: 'projet' };
-const ZONE = { banques: 'comptes', comptes: 'comptes', releves: 'comptes', projets: 'projets', depenses: 'projets', biens: 'immobilier', frais: 'immobilier', documents: 'immobilier', epargnes: 'projets', etapes: 'projets', postes: 'projets', taches: 'projets', textes: 'projets', pieces: 'projets', recettes: 'immobilier', contacts: 'immobilier' };
+const COLLECTIONS = ['banques', 'comptes', 'releves', 'projets', 'depenses', 'biens', 'frais', 'documents', 'epargnes', 'etapes', 'postes', 'taches', 'textes', 'recettes', 'loyers', 'contacts', 'pieces', 'acces', 'reglages', 'cours', 'journal'], FICHIERS = { documents: 'bien', pieces: 'projet' };
+const ZONE = { banques: 'comptes', comptes: 'comptes', releves: 'comptes', projets: 'projets', depenses: 'projets', biens: 'immobilier', frais: 'immobilier', documents: 'immobilier', epargnes: 'projets', etapes: 'projets', postes: 'projets', taches: 'projets', textes: 'projets', pieces: 'projets', recettes: 'immobilier', loyers: 'immobilier', contacts: 'immobilier' };
 const ROLES = {
   admin: { nom: 'Administrateur', admin: true, droits: { tableau: 1, comptes: 2, projets: 2, immobilier: 2, ia: 1 } },
   comptable: { nom: 'Comptable', droits: { tableau: 1, comptes: 1, projets: 1, immobilier: 1, ia: 0 } },
   ia: { nom: 'IA', droits: { tableau: 1, comptes: 2, projets: 2, immobilier: 2, ia: 1 } },
   lecture: { nom: 'Lecture seule', droits: { tableau: 1, comptes: 1, projets: 0, immobilier: 0, ia: 0 } },
   perso: { nom: 'Sur mesure', droits: { tableau: 1, comptes: 0, projets: 0, immobilier: 0, ia: 0 } } };
-const LIENS = [['comptes', 'banque', 'banques'], ['releves', 'compte', 'comptes'], ['depenses', 'projet', 'projets'], ['frais', 'bien', 'biens'], ['documents', 'bien', 'biens'], ...['epargnes', 'etapes', 'postes', 'taches', 'textes', 'pieces'].map(c => [c, 'projet', 'projets']), ['recettes', 'bien', 'biens'], ['contacts', 'bien', 'biens']];
+const LIENS = [['comptes', 'banque', 'banques'], ['releves', 'compte', 'comptes'], ['depenses', 'projet', 'projets'], ['frais', 'bien', 'biens'], ['documents', 'bien', 'biens'], ...['epargnes', 'etapes', 'postes', 'taches', 'textes', 'pieces'].map(c => [c, 'projet', 'projets']), ['recettes', 'bien', 'biens'], ['loyers', 'bien', 'biens'], ['contacts', 'bien', 'biens']];
 const nouvelId = () => crypto.randomBytes(8).toString('hex');
 const vide = () => Object.fromEntries(COLLECTIONS.map(c => [c, {}]));
 
@@ -28,7 +28,9 @@ const FORME = {
   releves: { compte: texte(40, 1), date: date(1), montant: nombre(-G, G, 1), auto: v => Number.isInteger(v) && v ? v : undefined, main: v => v ? true : undefined },
   projets: { nom: texte(80, 1), budget: nombre(0, G), devise: parmi(Object.keys(K.MONNAIES), 'EUR'), note: texte(20000), categorie: v => v === undefined ? undefined : parmi(Object.keys(K.CATEGORIES))(v), banniere: texte(80), sections: liste(x => K.SECTIONS[x] || /^texte:[\w-]{1,80}$/.test(x), 60), cote: v => v === undefined || v === 'tout' ? undefined : parmi(['comptes', 'main'])(v), comptes: liste(ident, 200), voulu: date(), mise: nombre(0, G), mensuel: nombre(0, G), rendement: nombre(-99, 1000), annees: nombre(0, 80) },
   depenses: { projet: texte(40, 1), libelle: texte(120, 1), montant: nombre(-G, G, 1), date: date(), payee: v => !!v },
-  biens: { nom: texte(80, 1), type: parmi(['appartement', 'maison', 'immeuble', 'terrain', 'parking', 'sci', 'autre'], 'appartement'), adresse: texte(300), dateAchat: date(), prix: nombre(0, G), valeur: nombre(0, G), part: nombre(0, 100), dette: nombre(0, G), devise: parmi(Object.keys(K.MONNAIES), 'EUR'), note: texte(20000), banniere: texte(80), loyer: nombre(0, G), loueDepuis: date(), loueJusque: date(), sansLoyer: liste(x => /^\d{4}-\d\d$/.test(x), 1200), vente: nombre(0, G), dateVente: date() },
+  biens: { nom: texte(80, 1), type: parmi(['appartement', 'maison', 'immeuble', 'terrain', 'parking', 'sci', 'autre'], 'appartement'), adresse: texte(300), dateAchat: date(), prix: nombre(0, G), valeur: nombre(0, G), part: nombre(0, 100), dette: nombre(0, G), devise: parmi(Object.keys(K.MONNAIES), 'EUR'), note: texte(20000), banniere: texte(80), loyer: nombre(0, G), loueDepuis: date(), loueJusque: date(), sansLoyer: liste(x => /^\d{4}-\d\d$/.test(x), 1200), vente: nombre(0, G), dateVente: date(),
+    /* loyer : ce que le locataire paie en tout chaque mois ; charges : la part de charges comprise dedans */ charges: nombre(0, G), locataire: texte(120), mailLocataire: texte(120), finBail: date(), jourLoyer: v => v === undefined || (Number.isInteger(v) && v >= 1 && v <= 31) ? v : erreur('jour entre 1 et 31 attendu'), depot: nombre(0, G), garantie: v => v === undefined ? undefined : parmi(Object.keys(K.GARANTIES))(v), garant: texte(200), accordMail: date() },
+  loyers: { bien: texte(40, 1), mois: v => /^\d{4}-(0[1-9]|1[0-2])$/.test(v) ? v : erreur('mois invalide'), loyer: nombre(0, G, 1), charges: nombre(0, G), seul: oui }, // montant attendu à partir d'un mois, ou pour ce seul mois
   frais: { bien: texte(40, 1), libelle: texte(120, 1), montant: nombre(-G, G, 1), date: date(), sorte: v => v === undefined ? undefined : parmi(Object.keys(K.SORTES))(v) },
   epargnes: { projet: texte(40, 1), date: date(1), montant: nombre(-G, G, 1) },
   etapes: { projet: texte(40, 1), titre: texte(120, 1), genre: parmi(Object.keys(K.ETAPES), 'ville'), date: date(1), fin: date(), lieu: texte(200), note: texte(2000) },
@@ -41,7 +43,7 @@ const FORME = {
   documents: { bien: texte(40, 1), nom: texte(200, 1), fichier: texte(400, 1), taille: nombre(0, G), date: date(1), photo: oui, frais: texte(40) },
   acces: { nom: texte(40, 1), role: parmi(Object.keys(ROLES)), droits: v => { const r = {}; for (const [k, max] of [['tableau', 1], ['comptes', 2], ['projets', 2], ['immobilier', 2], ['ia', 1]]) r[k] = Number.isInteger(v?.[k]) && v[k] >= 0 && v[k] <= max ? v[k] : 0; return r; } },
   reglages: { valeur: v => ['string', 'number', 'boolean'].includes(typeof v) && String(v).length < 500 ? v : erreur('réglage invalide') } };
-const NOM = { banques: 'Banque', comptes: 'Compte', releves: 'Solde', projets: 'Projet', depenses: 'Dépense', biens: 'Bien', frais: 'Frais', documents: 'Document', epargnes: 'Épargne', etapes: 'Étape', postes: 'Budget', taches: 'Tâche', textes: 'Texte', pieces: 'Fichier', recettes: 'Recette', contacts: 'Contact', acces: 'Accès', reglages: 'Réglage' };
+const NOM = { banques: 'Banque', comptes: 'Compte', releves: 'Solde', projets: 'Projet', depenses: 'Dépense', biens: 'Bien', frais: 'Frais', documents: 'Document', epargnes: 'Épargne', etapes: 'Étape', postes: 'Budget', taches: 'Tâche', textes: 'Texte', pieces: 'Fichier', recettes: 'Recette', loyers: 'Loyer', contacts: 'Contact', acces: 'Accès', reglages: 'Réglage' };
 function valider(c, v) {
   const f = FORME[c]; if (!f) erreur('collection inconnue'); const r = {};
   for (const k of Object.keys(f)) { let x; try { x = f[k](v[k]); } catch (e) { throw new Error(`${NOM[c]}, ${k} : ${e.message}.`); } if (x !== undefined) r[k] = x; }
@@ -49,7 +51,7 @@ function valider(c, v) {
 }
 
 // Chaque élément garde la date de sa dernière modification (m), et f donne celle des champs plus anciens. Deux versions se réunissent donc champ par champ.
-const GROUPES = { comptes: [['type', 'devise'], ['investi', 'investiDevise']], acces: [['role', 'droits']] }, REVIENNENT = ['banques', 'comptes', 'releves', 'projets', 'depenses', 'biens', 'frais', 'epargnes', 'etapes', 'postes', 'taches', 'textes', 'recettes', 'contacts'], js = v => JSON.stringify(v ?? null);
+const GROUPES = { comptes: [['type', 'devise'], ['investi', 'investiDevise']], acces: [['role', 'droits']], biens: [['loyer', 'charges']], loyers: [['loyer', 'charges']] }, REVIENNENT = ['banques', 'comptes', 'releves', 'projets', 'depenses', 'biens', 'frais', 'epargnes', 'etapes', 'postes', 'taches', 'textes', 'recettes', 'loyers', 'contacts'], js = v => JSON.stringify(v ?? null);
 const quand = (x, k) => x.f?.[k] ?? (k in x.v ? x.m : 0);
 const recent = (x, y) => !x ? y : !y ? x : x.m !== y.m ? (x.m > y.m ? x : y) : JSON.stringify(x) >= JSON.stringify(y) ? x : y;
 function joindre(c, x, y) {

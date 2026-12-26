@@ -118,13 +118,36 @@
   function bilan(b, frais, recettes, date) {
     const s = l => l.reduce((t, x) => t + x.montant, 0), f = s(frais), rentre = s(recettes), cout = (b.prix || 0) + f, v = vendu(b, date), total = rentre + (v ? b.vente : 0), taux = x => b.prix === undefined || !(cout > 0) ? null : (x - cout) / cout * 100;
     const valeur = b.valeur === undefined ? null : b.valeur * (b.part ?? 100) / 100;
-    return { frais: f, cout, recettes: rentre, rentre: total, vendu: v, gain: total - cout, taux: taux(total), siVendu: v || valeur === null ? null : { valeur, taux: taux(rentre + valeur) }, locatif: b.loyer && taux(0) !== null ? b.loyer * 1200 / cout : null };
+    return { frais: f, cout, recettes: rentre, rentre: total, vendu: v, gain: total - cout, taux: taux(total), siVendu: v || valeur === null ? null : { valeur, taux: taux(rentre + valeur) }, locatif: b.loyer && taux(0) !== null ? (b.loyer - (b.charges || 0)) * 1200 / cout : null };
   }
-  // Mois loués dont le loyer n'est pas encore noté.
-  function loyersManquants(b, recettes, date) {
-    if (!b.loyer || !b.loueDepuis) return []; const fin = [date, b.loueJusque, b.vente !== undefined ? b.dateVente : null].filter(Boolean).sort()[0], vus = new Set([...recettes.map(r => r.mois).filter(Boolean), ...(b.sansLoyer || [])]), r = [];
-    for (let m = b.loueDepuis.slice(0, 7); m <= fin.slice(0, 7); m = plusMois(m + '-01', 1).slice(0, 7)) if (!vus.has(m)) r.push(m); return r;
+  // Loyer attendu un mois donné, charges comprises. paliers : montants notés « à partir de » ou pour un seul mois. Sans palier, c'est celui du bien.
+  function loyerDu(b, paliers, mois) {
+    const s = paliers.find(p => p.seul && p.mois === mois); if (s) return s; const l = paliers.filter(p => !p.seul).sort((x, y) => x.mois < y.mois ? -1 : 1); return l.findLast(p => p.mois <= mois) || l[0] || b;
   }
+  const finMois = m => plus(plusMois(m + '-01', 1), -1), centimes = v => Math.round(v * 100);
+  // L'état de chaque mois loué. Plusieurs paiements (locataire, CAF) s'additionnent. Statut : avenir, paye, partiel, retard ou sans (pas de loyer ce mois-là).
+  function moisLoyers(b, recettes, paliers, date) {
+    if (!b.loyer || !b.loueDepuis) return []; const recu = {}; for (const r of recettes) if (r.mois) (recu[r.mois] ||= []).push(r);
+    const debut = b.loueDepuis.slice(0, 7), avance = plusMois(date, 12).slice(0, 7), bout = [b.loueJusque, b.vente !== undefined ? b.dateVente : null].filter(Boolean).sort()[0]?.slice(0, 7), l = [];
+    let fin = [date.slice(0, 7), debut, ...Object.keys(recu).filter(m => m <= avance)].sort().at(-1); if (bout && fin > bout) fin = bout; /* un loyer payé d'avance se voit aussi */
+    for (let m = debut; m <= fin; m = plusMois(m + '-01', 1).slice(0, 7)) {
+      const p = loyerDu(b, paliers, m), P = recu[m] || [], total = P.reduce((t, r) => t + centimes(r.montant), 0), du = centimes(p.loyer), dernier = finMois(m), j = `${m}-${String(b.jourLoyer || 31).padStart(2, '0')}`; let limite = j < dernier ? j : dernier; if (limite < b.loueDepuis) limite = b.loueDepuis;
+      const sans = !P.length && ((b.sansLoyer || []).includes(m) || !du), reste = sans ? 0 : Math.max(0, du - total), retard = reste > 0 && date > limite;
+      l.push({ mois: m, du: sans ? 0 : du / 100, charges: sans ? 0 : p.charges || 0, recu: total / 100, reste: reste / 100, trop: sans ? 0 : Math.max(0, total - du) / 100, limite, retard, statut: sans ? 'sans' : !reste ? 'paye' : total > 0 ? 'partiel' : retard ? 'retard' : 'avenir' });
+    } return l;
+  }
+  // Mois dont il manque encore tout ou partie du loyer, jusqu'au mois en cours.
+  const loyersManquants = (b, recettes, date, paliers = []) => moisLoyers(b, recettes, paliers, date).filter(m => m.reste > 0 && m.mois <= date.slice(0, 7)).map(m => m.mois);
+  // Part du mois vraiment louée, pour une entrée ou un départ en cours de mois.
+  const partLouee = (b, m) => { const a = b.loueDepuis > m + '-01' ? b.loueDepuis : m + '-01', z = b.loueJusque && b.loueJusque < finMois(m) ? b.loueJusque : finMois(m); return Math.max(0, num(z) - num(a) + 1) / +finMois(m).slice(8); };
+  // Nouveau montant à partir d'un mois ('debut' : correction depuis le début). L'ancien reste celui des mois d'avant. L : toute la collection loyers.
+  function changerLoyer(id, b, L, des, loyer, charges) {
+    const g = Object.entries(L).filter(([, p]) => p.bien === id && !p.seul), debut = b.loueDepuis?.slice(0, 7), v = (mois, l, c) => ({ bien: id, mois, loyer: l, ...(c ? { charges: c } : {}) });
+    if (des === 'debut' || !debut || des <= debut) return g.map(([i]) => ({ c: 'loyers', id: i, v: null }));
+    return [...g.filter(([, p]) => p.mois > des).map(([i]) => ({ c: 'loyers', id: i, v: null })), ...(g.some(([, p]) => p.mois < des) ? [] : [{ c: 'loyers', id: `${id}_${debut}`, v: v(debut, b.loyer, b.charges) }]), { c: 'loyers', id: `${id}_${des}`, v: v(des, loyer, charges) }];
+  }
+  // Le même paiement noté sur deux ordinateurs reste un seul paiement ; deux paiements différents ne se remplacent jamais.
+  const idPaiement = (bien, r, pris) => { const i = `${bien}_${r.mois}_${r.date}_${centimes(r.montant)}`; for (let n = 1; ; n++) if (!pris[n > 1 ? `${i}_${n}` : i]) return n > 1 ? `${i}_${n}` : i; };
   // Ce que devient un placement : une mise, un versement chaque mois, un rendement par an.
   const placement = (mise, mensuel, taux, annees) => { const q = (1 + taux / 100) ** (1 / 12); let v = mise; const l = [v]; for (let i = 1; i <= Math.round(annees * 12); i++) { v = v * q + mensuel; if (!(i % 12) || i === Math.round(annees * 12)) l.push(v); } return { annees: l, valeur: v, verse: mise + mensuel * Math.round(annees * 12) }; };
 
@@ -139,6 +162,7 @@
     autre: { nom: 'Autre', sections: ['budget', 'photos', 'documents'], postes: ['Achat', 'Matériel', 'Frais'] } };
   const SECTIONS = { frise: 'Étapes', budget: 'Budget', placement: 'Simulation', depenses: 'Dépenses', taches: 'À faire', photos: 'Photos', documents: 'Coffre-fort' };
   const ETAPES = { ville: 'Ville', avion: 'Avion', train: 'Train', route: 'Route', logement: 'Logement', activite: 'Activité', autre: 'Autre' };
+  const GARANTIES = { aucune: 'Aucune', garant: 'Garant', visale: 'Visale' };
   const SORTES = { notaire: 'Notaire', agence: 'Agence', travaux: 'Travaux', meubles: 'Meubles', credit: 'Crédit (intérêts, assurance)', copro: 'Copropriété', taxe: 'Taxe foncière', impots: 'Impôts', assurance: 'Assurance', autre: 'Autre' };
   // Sections affichées : celles choisies, sinon celles de la catégorie. Les anciens projets gardent leurs dépenses.
   const sectionsDe = (p, depenses) => p.sections || [...CATEGORIES[p.categorie || 'autre'].sections, ...(depenses ? ['depenses'] : [])];
@@ -160,5 +184,5 @@
   const pct = (v, k = 1) => new Intl.NumberFormat('fr-FR', { maximumFractionDigits: k, minimumFractionDigits: 0 }).format(v).replace('-', '−') + '\u00a0%';
   const simple = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim().replace(/\s+/g, ' ');
 
-  return { COULEURS, MONNAIES, CRYPTOS, TYPES, num, iso, plus, plusMois, jourLocal, estDate, lireNombre, ambigu, precise, ecrit, Cours, historique, soldeA, total, netBien, patrimoine, vendu, present, moisEntre, ajouterMois, objectif, deCote, bilan, loyersManquants, placement, idPoste, CATEGORIES, SECTIONS, ETAPES, SORTES, sectionsDe, butDe, pointA, tendance, prevoir, format, signe, dateLongue, pct, simple };
+  return { COULEURS, MONNAIES, CRYPTOS, TYPES, num, iso, plus, plusMois, jourLocal, estDate, lireNombre, ambigu, precise, ecrit, Cours, historique, soldeA, total, netBien, patrimoine, vendu, present, moisEntre, ajouterMois, objectif, deCote, bilan, loyersManquants, loyerDu, moisLoyers, partLouee, changerLoyer, idPaiement, GARANTIES, placement, idPoste, CATEGORIES, SECTIONS, ETAPES, SORTES, sectionsDe, butDe, pointA, tendance, prevoir, format, signe, dateLongue, pct, simple };
 });

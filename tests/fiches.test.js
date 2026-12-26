@@ -17,14 +17,14 @@ test('argent de côté : arrivée d’un compte, change et crypto ne sont pas de
 });
 test('bien : de −100 % à la vente, loyers manquants, hors du patrimoine une fois vendu', () => {
   const b = { prix: 1e5, devise: 'EUR', loyer: 500, loueDepuis: '2026-10-15', valeur: 12e4 }, x = K.bilan(b, [], [], '2026-12-25'); assert.deepEqual([x.taux, x.siVendu.taux, x.locatif], [-100, 20, 6]); assert.equal(K.bilan(b, [{ montant: 1e4 }], [{ montant: 1100 }], '2026-12-25').taux, -99);
-  assert.deepEqual(K.loyersManquants(b, [{ mois: '2026-11' }], '2026-12-25'), ['2026-10', '2026-12']); assert.deepEqual(K.loyersManquants({ ...b, loueJusque: '2026-10-31' }, [], '2026-12-25'), ['2026-10']);
+  assert.deepEqual(K.loyersManquants(b, [{ mois: '2026-11', montant: 500 }], '2026-12-25'), ['2026-10', '2026-12']); assert.deepEqual(K.loyersManquants({ ...b, loueJusque: '2026-10-31' }, [], '2026-12-25'), ['2026-10']);
   const v = { ...b, vente: 15e4, dateVente: '2026-12-20' }; assert.equal(K.bilan(v, [{ montant: 2e4 }], [], '2026-12-25').taux, 25); assert.equal(K.patrimoine({ v }, {}, 'EUR', '2026-12-19').biens, 12e4); assert.equal(K.patrimoine({ v }, {}, 'EUR', '2026-12-20').compte, 0); assert.equal(K.bilan({ devise: 'EUR' }, [], [], '2026-12-25').taux, null);
 });
 test('langage IA : tout se remplit, l’état rejoué ne change rien', async () => {
   const { D, acces } = await neuf(); cmd(D, acces, `compte | W | Life | epargne | EUR\nsolde | W | Life | 4400 | ${il(1)}\nprojet | Japon | 50000 | EUR | Cerisiers | voyage | 2028-04-01\nmis de cote | Japon | W / Life\nposte | Japon | Logement | 2400\netape | Japon | Départ | 2028-04-01 | | Lyon | avion\ntache | Japon | Passeport\ntexte | Japon | Pourquoi | Pour les cerisiers\nsimulation | Japon | 1000 | 100 | 5 | 10\nprojet | Moto | 3000\nmis de cote | Moto | main\nepargne | Moto | 500 | ${il(40)}\nbien | Studio | appartement | 100000\nfrais | Studio | Notaire | 8000 | ${il(90)} | notaire\nloyer | Studio | 600 | ${il(70)}\nrecette | Studio | Loyer | 600 | ${il(20)} | ${il(20).slice(0, 7)}\ncontact | Studio | Camille | Plombier | 04 00 00 00 00`);
   const p = Object.values(D.liste('projets')).find(x => x.nom === 'Japon'); assert.deepEqual([p.cote, p.comptes.length, p.categorie, p.voulu], ['comptes', 1, 'voyage', '2028-04-01']); assert.ok(p.sections.includes('taches') && p.sections.includes('placement') && p.sections.some(s => s.startsWith('texte:')));
   const e = Cmd.etat(D, acces), r = Cmd.analyser(D, acces, e); assert.deepEqual(r.lignes.filter(l => !l.ok), []); assert.deepEqual(r.changements, []); const { D: D2, acces: a2 } = await neuf(); cmd(D2, a2, e); assert.equal(Cmd.etat(D2, a2), e);
-  const non = t => Cmd.analyser(D, acces, t).lignes[0]; for (const [t, m] of [['epargne | Japon | 500', /viennent|vient/], [`recette | Studio | Loyer | 610 | ${il(20)} | ${il(20).slice(0, 7)}`, /déjà noté/], ['vente | Studio | 5', /date/], ['mis de cote | Japon | Life', /banque/], ['etape | Japon | X', /date/]]) { const l = non(t); assert.equal(l.ok, false); assert.match(l.message, m); }
+  const non = t => Cmd.analyser(D, acces, t).lignes[0]; for (const [t, m] of [['epargne | Japon | 500', /viennent|vient/], ['vente | Studio | 5', /date/], ['mis de cote | Japon | Life', /banque/], ['etape | Japon | X', /date/]]) { const l = non(t); assert.equal(l.ok, false); assert.match(l.message, m); }
   cmd(D, acces, 'supprimer | projet | Japon'); assert.ok(['etapes', 'postes', 'taches', 'textes'].every(c => !Object.keys(D.liste(c)).length)); const j = Object.entries(D.liste('journal')).at(-1); D.annuler(Object.entries(D.liste('journal')).find(([, x]) => x.faits.some(f => f.c === 'textes' && !f.b))[0]); assert.equal(Object.keys(D.liste('textes')).length, 1); assert.ok(j);
 });
 test('droits : les nouvelles sections suivent leur page', async () => {
@@ -42,9 +42,9 @@ test('rythme : des soldes espacés ne gonflent pas la date, une date passée ne 
   const v = K.objectif(m([['2026-01-01', 1e4], ['2026-02-01', 2e4]]), 5e4, '2026-06-01', '2026-12-25'); assert.deepEqual([v.date, v.vieux, v.ilFaut, v.passee], [undefined, true, undefined, true]); assert.ok(Math.abs(K.objectif(m([['2026-01-01', 1e4], ['2026-02-01', 2e4]]), 5e4, '2027-06-25', '2026-12-25').ilFaut - 5000) < 1);
 });
 test('fichier d’une version plus récente refusé, élément orphelin réparé à l’ouverture', async () => {
-  const { D, acces } = await neuf(); D.ecrire([{ c: 'projets', id: 'p', v: { nom: 'P' } }, { c: 'etapes', id: 'e', v: { projet: 'p', titre: 'E', date: '2027-01-01' } }]); assert.equal(Donnees.entete(D.chemin).version, 3);
+  const { D, acces } = await neuf(); D.ecrire([{ c: 'projets', id: 'p', v: { nom: 'P' } }, { c: 'etapes', id: 'e', v: { projet: 'p', titre: 'E', date: '2027-01-01' } }]); assert.equal(Donnees.entete(D.chemin).version, 4);
   D.d.projets.p = { m: Date.now() + 5, sup: 1 }; D.d.journal = {}; D.enregistrer(); const E = await Donnees.ouvrir(D.chemin, acces, '1234', {}); E.ecrire([{ c: 'banques', id: 'b', v: { nom: 'B' } }], 'x', 'A'); assert.ok(E.lire('banques', 'b'));
-  const x = JSON.parse(fs.readFileSync(D.chemin)); x.version = 4; fs.writeFileSync(D.chemin, JSON.stringify(x)); assert.throws(() => Donnees.entete(D.chemin), /Mets le logiciel à jour/);
+  const x = JSON.parse(fs.readFileSync(D.chemin)); x.version = 5; fs.writeFileSync(D.chemin, JSON.stringify(x)); assert.throws(() => Donnees.entete(D.chemin), /Mets le logiciel à jour/);
 });
 test('deux ordinateurs : sections libres des deux côtés, même budget compté une fois', async () => {
   const { D, acces } = await neuf(); D.ecrire([{ c: 'projets', id: 'p', v: { nom: 'P' } }]); const c2 = path.join(dir(), 'A.aurum'); fs.copyFileSync(D.chemin, c2); const E = await Donnees.ouvrir(c2, acces, '1234', {});
