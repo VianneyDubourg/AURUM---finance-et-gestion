@@ -2,15 +2,15 @@
 const fs = require('node:fs'), path = require('node:path'), crypto = require('node:crypto');
 const coffre = require('./coffre'), K = require('../commun/calcul');
 
-const COLLECTIONS = ['banques', 'comptes', 'releves', 'projets', 'depenses', 'biens', 'frais', 'documents', 'epargnes', 'etapes', 'postes', 'taches', 'textes', 'recettes', 'loyers', 'contacts', 'pieces', 'acces', 'reglages', 'cours', 'journal'], FICHIERS = { documents: 'bien', pieces: 'projet' };
-const ZONE = { banques: 'comptes', comptes: 'comptes', releves: 'comptes', projets: 'projets', depenses: 'projets', biens: 'immobilier', frais: 'immobilier', documents: 'immobilier', epargnes: 'projets', etapes: 'projets', postes: 'projets', taches: 'projets', textes: 'projets', pieces: 'projets', recettes: 'immobilier', loyers: 'immobilier', contacts: 'immobilier' };
+const COLLECTIONS = ['banques', 'comptes', 'releves', 'projets', 'depenses', 'biens', 'frais', 'documents', 'epargnes', 'etapes', 'postes', 'taches', 'textes', 'recettes', 'baux', 'contacts', 'pieces', 'acces', 'reglages', 'cours', 'journal'], FICHIERS = { documents: 'bien', pieces: 'projet' };
+const ZONE = { banques: 'comptes', comptes: 'comptes', releves: 'comptes', projets: 'projets', depenses: 'projets', biens: 'immobilier', frais: 'immobilier', documents: 'immobilier', epargnes: 'projets', etapes: 'projets', postes: 'projets', taches: 'projets', textes: 'projets', pieces: 'projets', recettes: 'immobilier', baux: 'immobilier', contacts: 'immobilier' };
 const ROLES = {
   admin: { nom: 'Administrateur', admin: true, droits: { tableau: 1, comptes: 2, projets: 2, immobilier: 2, ia: 1 } },
   comptable: { nom: 'Comptable', droits: { tableau: 1, comptes: 1, projets: 1, immobilier: 1, ia: 0 } },
   ia: { nom: 'IA', droits: { tableau: 1, comptes: 2, projets: 2, immobilier: 2, ia: 1 } },
   lecture: { nom: 'Lecture seule', droits: { tableau: 1, comptes: 1, projets: 0, immobilier: 0, ia: 0 } },
   perso: { nom: 'Sur mesure', droits: { tableau: 1, comptes: 0, projets: 0, immobilier: 0, ia: 0 } } };
-const LIENS = [['comptes', 'banque', 'banques'], ['releves', 'compte', 'comptes'], ['depenses', 'projet', 'projets'], ['frais', 'bien', 'biens'], ['documents', 'bien', 'biens'], ...['epargnes', 'etapes', 'postes', 'taches', 'textes', 'pieces'].map(c => [c, 'projet', 'projets']), ['recettes', 'bien', 'biens'], ['loyers', 'bien', 'biens'], ['contacts', 'bien', 'biens']];
+const LIENS = [['comptes', 'banque', 'banques'], ['releves', 'compte', 'comptes'], ['depenses', 'projet', 'projets'], ['frais', 'bien', 'biens'], ['documents', 'bien', 'biens'], ...['epargnes', 'etapes', 'postes', 'taches', 'textes', 'pieces'].map(c => [c, 'projet', 'projets']), ['recettes', 'bien', 'biens'], ['baux', 'bien', 'biens'], ['contacts', 'bien', 'biens']];
 const nouvelId = () => crypto.randomBytes(8).toString('hex');
 const vide = () => Object.fromEntries(COLLECTIONS.map(c => [c, {}]));
 
@@ -22,28 +22,30 @@ function erreur(m) { throw new Error(m); }
 const CODES = [...Object.keys(K.MONNAIES), ...Object.keys(K.CRYPTOS)], G = 1e12;
 const image = v => v === undefined || v === '' ? undefined : typeof v === 'string' && v.length < 4e5 && /^data:image\/(png|jpeg|webp|gif|svg\+xml|x-icon|vnd\.microsoft\.icon);base64,[A-Za-z0-9+/=]+$/.test(v) ? v : erreur('image refusée');
 const oui = v => v ? true : undefined, liste = (ok, max) => v => v === undefined ? undefined : Array.isArray(v) && v.length <= max && v.every(x => typeof x === 'string' && ok(x)) ? [...new Set(v)] : erreur('liste refusée'), ident = x => /^[\w-]{1,80}$/.test(x);
+const mois = v => typeof v === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(v) ? v : erreur('mois invalide');
+const montants = v => { if (v === undefined) return undefined; if (!Array.isArray(v) || v.length > 1500) erreur('liste refusée'); const vus = new Set(), l = v.map(x => { const r = { ...(x?.mois === undefined ? {} : { mois: mois(x.mois) }), loyer: nombre(0, G, 1)(x?.loyer), ...(x.charges ? { charges: nombre(0, G)(x.charges) } : {}), ...(x.seul ? { seul: true } : {}) }, cle = `${r.mois}${r.seul}`; if (r.charges > r.loyer) erreur('charges plus grandes que le total'); if ((r.seul && !r.mois) || vus.has(cle)) erreur('montant en double ou sans mois'); vus.add(cle); return r; }); return l.length ? K.rangerMontants(l) : undefined; };
 const FORME = {
   banques: { nom: texte(60, 1), couleur: v => v === undefined ? '#1f63e0' : /^#[0-9a-f]{6}$/i.test(v) ? v : erreur('couleur invalide'), logo: image, sans: v => v ? true : undefined, teinte: v => v ? true : undefined, site: texte(200) },
   comptes: { banque: texte(40, 1), nom: texte(80, 1), type: parmi(Object.keys(K.TYPES), 'courant'), devise: parmi(CODES, 'EUR'), taux: nombre(0, 100), investi: nombre(0, G), investiDevise: v => v === undefined ? undefined : parmi(Object.keys(K.MONNAIES))(v), note: texte(2000), ferme: date(), vire: v => v ? true : undefined, importe: date(), releve: texte(64) },
   releves: { compte: texte(40, 1), date: date(1), montant: nombre(-G, G, 1), auto: v => Number.isInteger(v) && v ? v : undefined, main: v => v ? true : undefined },
   projets: { nom: texte(80, 1), budget: nombre(0, G), devise: parmi(Object.keys(K.MONNAIES), 'EUR'), note: texte(20000), categorie: v => v === undefined ? undefined : parmi(Object.keys(K.CATEGORIES))(v), banniere: texte(80), sections: liste(x => K.SECTIONS[x] || /^texte:[\w-]{1,80}$/.test(x), 60), cote: v => v === undefined || v === 'tout' ? undefined : parmi(['comptes', 'main'])(v), comptes: liste(ident, 200), voulu: date(), mise: nombre(0, G), mensuel: nombre(0, G), rendement: nombre(-99, 1000), annees: nombre(0, 80) },
   depenses: { projet: texte(40, 1), libelle: texte(120, 1), montant: nombre(-G, G, 1), date: date(), payee: v => !!v },
-  biens: { nom: texte(80, 1), type: parmi(['appartement', 'maison', 'immeuble', 'terrain', 'parking', 'sci', 'autre'], 'appartement'), adresse: texte(300), dateAchat: date(), prix: nombre(0, G), valeur: nombre(0, G), part: nombre(0, 100), dette: nombre(0, G), devise: parmi(Object.keys(K.MONNAIES), 'EUR'), note: texte(20000), banniere: texte(80), loyer: nombre(0, G), loueDepuis: date(), loueJusque: date(), sansLoyer: liste(x => /^\d{4}-\d\d$/.test(x), 1200), vente: nombre(0, G), dateVente: date(),
-    /* loyer : ce que le locataire paie en tout chaque mois ; charges : la part de charges comprise dedans */ charges: nombre(0, G), locataire: texte(120), mailLocataire: texte(120), finBail: date(), jourLoyer: v => v === undefined || (Number.isInteger(v) && v >= 1 && v <= 31) ? v : erreur('jour entre 1 et 31 attendu'), depot: nombre(0, G), garantie: v => v === undefined ? undefined : parmi(Object.keys(K.GARANTIES))(v), garant: texte(200), accordMail: date() },
-  loyers: { bien: texte(40, 1), mois: v => /^\d{4}-(0[1-9]|1[0-2])$/.test(v) ? v : erreur('mois invalide'), loyer: nombre(0, G, 1), charges: nombre(0, G), seul: oui }, // montant attendu à partir d'un mois, ou pour ce seul mois
+  biens: { nom: texte(80, 1), type: parmi(['appartement', 'maison', 'immeuble', 'terrain', 'parking', 'sci', 'autre'], 'appartement'), adresse: texte(300), dateAchat: date(), prix: nombre(0, G), valeur: nombre(0, G), part: nombre(0, 100), dette: nombre(0, G), devise: parmi(Object.keys(K.MONNAIES), 'EUR'), note: texte(20000), banniere: texte(80), loyer: nombre(0, G), loueDepuis: date(), loueJusque: date(), sansLoyer: liste(x => /^\d{4}-\d\d$/.test(x), 1200), vente: nombre(0, G), dateVente: date() }, // loyer, loueDepuis, loueJusque et sansLoyer : versions 1.4.0 et avant, repris dans « baux »
+  /* montants : le total payé chaque mois (loyer) et la part de charges comprise dedans. Sans mois : depuis le début ; avec mois : à partir de ce mois ; seul : ce mois-là uniquement */
+  baux: { bien: texte(40, 1), locataire: texte(120), mail: texte(120), debut: date(), finPrevue: date(), depart: date(), montants, jour: v => v === undefined || (Number.isInteger(v) && v >= 1 && v <= 31) ? v : erreur('jour entre 1 et 31 attendu'), depot: nombre(0, G), garantie: v => v === undefined ? undefined : parmi(Object.keys(K.GARANTIES))(v), garant: texte(200), accordMail: date() },
   frais: { bien: texte(40, 1), libelle: texte(120, 1), montant: nombre(-G, G, 1), date: date(), sorte: v => v === undefined ? undefined : parmi(Object.keys(K.SORTES))(v) },
   epargnes: { projet: texte(40, 1), date: date(1), montant: nombre(-G, G, 1) },
   etapes: { projet: texte(40, 1), titre: texte(120, 1), genre: parmi(Object.keys(K.ETAPES), 'ville'), date: date(1), fin: date(), lieu: texte(200), note: texte(2000) },
   postes: { projet: texte(40, 1), nom: texte(80, 1), montant: nombre(0, G, 1), rang: nombre(0, 1e4) },
   taches: { projet: texte(40, 1), nom: texte(200, 1), faite: oui },
   textes: { projet: texte(40, 1), titre: texte(80, 1), texte: texte(20000) },
-  recettes: { bien: texte(40, 1), libelle: texte(120, 1), montant: nombre(-G, G, 1), date: date(1), mois: v => v === undefined ? undefined : /^\d{4}-(0[1-9]|1[0-2])$/.test(v) ? v : erreur('mois invalide') },
+  recettes: { bien: texte(40, 1), libelle: texte(120, 1), montant: nombre(-G, G, 1), date: date(1), mois: v => v === undefined ? undefined : mois(v), bail: texte(80) },
   contacts: { bien: texte(40, 1), nom: texte(80, 1), metier: texte(80), tel: texte(40), mail: texte(120), note: texte(2000) },
   pieces: { projet: texte(40, 1), nom: texte(200, 1), fichier: texte(400, 1), taille: nombre(0, G), date: date(1), photo: oui },
   documents: { bien: texte(40, 1), nom: texte(200, 1), fichier: texte(400, 1), taille: nombre(0, G), date: date(1), photo: oui, frais: texte(40) },
   acces: { nom: texte(40, 1), role: parmi(Object.keys(ROLES)), droits: v => { const r = {}; for (const [k, max] of [['tableau', 1], ['comptes', 2], ['projets', 2], ['immobilier', 2], ['ia', 1]]) r[k] = Number.isInteger(v?.[k]) && v[k] >= 0 && v[k] <= max ? v[k] : 0; return r; } },
   reglages: { valeur: v => ['string', 'number', 'boolean'].includes(typeof v) && String(v).length < 500 ? v : erreur('réglage invalide') } };
-const NOM = { banques: 'Banque', comptes: 'Compte', releves: 'Solde', projets: 'Projet', depenses: 'Dépense', biens: 'Bien', frais: 'Frais', documents: 'Document', epargnes: 'Épargne', etapes: 'Étape', postes: 'Budget', taches: 'Tâche', textes: 'Texte', pieces: 'Fichier', recettes: 'Recette', loyers: 'Loyer', contacts: 'Contact', acces: 'Accès', reglages: 'Réglage' };
+const NOM = { banques: 'Banque', comptes: 'Compte', releves: 'Solde', projets: 'Projet', depenses: 'Dépense', biens: 'Bien', frais: 'Frais', documents: 'Document', epargnes: 'Épargne', etapes: 'Étape', postes: 'Budget', taches: 'Tâche', textes: 'Texte', pieces: 'Fichier', recettes: 'Recette', baux: 'Bail', contacts: 'Contact', acces: 'Accès', reglages: 'Réglage' };
 function valider(c, v) {
   const f = FORME[c]; if (!f) erreur('collection inconnue'); const r = {};
   for (const k of Object.keys(f)) { let x; try { x = f[k](v[k]); } catch (e) { throw new Error(`${NOM[c]}, ${k} : ${e.message}.`); } if (x !== undefined) r[k] = x; }
@@ -51,7 +53,7 @@ function valider(c, v) {
 }
 
 // Chaque élément garde la date de sa dernière modification (m), et f donne celle des champs plus anciens. Deux versions se réunissent donc champ par champ.
-const GROUPES = { comptes: [['type', 'devise'], ['investi', 'investiDevise']], acces: [['role', 'droits']], biens: [['loyer', 'charges']], loyers: [['loyer', 'charges']] }, REVIENNENT = ['banques', 'comptes', 'releves', 'projets', 'depenses', 'biens', 'frais', 'epargnes', 'etapes', 'postes', 'taches', 'textes', 'recettes', 'loyers', 'contacts'], js = v => JSON.stringify(v ?? null);
+const GROUPES = { comptes: [['type', 'devise'], ['investi', 'investiDevise']], acces: [['role', 'droits']] }, REVIENNENT = ['banques', 'comptes', 'releves', 'projets', 'depenses', 'biens', 'frais', 'epargnes', 'etapes', 'postes', 'taches', 'textes', 'recettes', 'baux', 'contacts'], js = v => JSON.stringify(v ?? null);
 const quand = (x, k) => x.f?.[k] ?? (k in x.v ? x.m : 0);
 const recent = (x, y) => !x ? y : !y ? x : x.m !== y.m ? (x.m > y.m ? x : y) : JSON.stringify(x) >= JSON.stringify(y) ? x : y;
 function joindre(c, x, y) {
@@ -120,8 +122,8 @@ class Donnees {
   }
   signaler({ x, y, champs }) {
     const id = crypto.createHash('sha256').update([x.j, y.j].sort().join() + x.c + x.id).digest('hex').slice(0, 16); if (this.d.journal[id]) return;
-    const v = this.lire(x.c, x.id), de = o => x.c === 'releves' ? this.lire('comptes', o?.compte)?.nom : o?.nom ?? o?.libelle, nom = de(v || x.b || y.b) || NOM[x.c], court = q => { const s = String(q ?? 'vide').replace(/^(-?\d+)\.(\d+)$/, '$1,$2'); return s.length > 40 ? s.slice(0, 40) + '…' : s; };
-    const detail = v && champs.length ? '. ' + champs.map(k => k === 'logo' ? 'logo' : `${k === 'montant' && x.c === 'releves' ? 'solde' : k} : gardé ${court(v[k])}, l’autre disait ${court([x.b[k], y.b[k]].find(q => js(q) !== js(v[k])))}`).join(' ; ') : v ? ' (changé d’un côté, supprimé de l’autre). Il a été gardé' : ' (changé d’un côté, supprimé de l’autre). Il a été supprimé';
+    const v = this.lire(x.c, x.id), de = o => x.c === 'releves' ? this.lire('comptes', o?.compte)?.nom : o?.nom ?? o?.libelle ?? o?.locataire, nom = de(v || x.b || y.b) || NOM[x.c], court = q => { const s = String(q ?? 'vide').replace(/^(-?\d+)\.(\d+)$/, '$1,$2'); return s.length > 40 ? s.slice(0, 40) + '…' : s; };
+    const detail = v && champs.length ? '. ' + champs.map(k => k === 'logo' ? 'logo' : k === 'montants' ? 'montant du loyer, à relire dans la fiche du bien' : `${k === 'montant' && x.c === 'releves' ? 'solde' : k} : gardé ${court(v[k])}, l’autre disait ${court([x.b[k], y.b[k]].find(q => js(q) !== js(v[k])))}`).join(' ; ') : v ? ' (changé d’un côté, supprimé de l’autre). Il a été gardé' : ' (changé d’un côté, supprimé de l’autre). Il a été supprimé';
     const titre = `À vérifier, « ${nom} » a changé sur deux ordinateurs${detail}`;
     this.d.journal[id] = { m: this.maintenant(), v: { date: new Date(this.horloge()).toISOString(), titre, par: '', zone: ZONE[x.c] || 'admin', faits: [] } }; this.avis.push(titre + '.');
   }
@@ -134,6 +136,18 @@ class Donnees {
     };
     for (const [k, j] of J()) if (seules.has(k)) for (const f of j.faits) if (!f.b && this.lire(f.c, f.id) && !this.lire('journal', k).annule) raviver(f.c, f.id); // modifié ailleurs après la suppression : il est revenu, son contenu aussi
     for (let n = 1; n;) { n = 0; for (const [c, k, vers] of LIENS) for (const [id, x] of Object.entries(this.liste(c))) if (!this.lire(vers, x[k])) { n++; if (this.d[vers][x[k]]?.v) { raviver(vers, x[k]); this.avis.push(`« ${this.lire(vers, x[k]).nom} » avait été supprimé, mais quelque chose y a été ajouté sur un autre ordinateur : il est revenu.`); } else this.d[c][id] = { m: this.maintenant(), sup: 1 }; } }
+    this.reprendreBaux();
+  }
+  reprendreBaux() { // le loyer noté sur le bien (1.4.0 et avant) devient un bail. Même identifiant et même date sur tous les ordinateurs : une reprise n'écrase jamais une modification.
+    for (const [id, b] of Object.entries(this.liste('biens'))) {
+      const { loyer, loueDepuis, loueJusque, sansLoyer, ...reste } = b, i = id + '_bail'; if ([loyer, loueDepuis, loueJusque, sansLoyer].every(v => v === undefined)) continue;
+      if (!this.d.baux[i] && (loyer || loueDepuis)) {
+        const recu = {}; for (const r of Object.values(this.liste('recettes'))) if (r.bien === id && r.mois) recu[r.mois] = (recu[r.mois] || 0) + Math.round(r.montant * 100);
+        /* un mois qui avait une recette était réglé : il le reste, même si le loyer a changé depuis */ const seuls = !loyer ? [] : [...Object.entries(recu).filter(([, v]) => v > 0 && v !== Math.round(loyer * 100)).map(([m, v]) => ({ mois: m, loyer: v / 100, seul: true })), ...(sansLoyer || []).filter(m => !(recu[m] > 0)).map(m => ({ mois: m, loyer: 0, seul: true }))];
+        this.d.baux[i] = { m: this.d.biens[id].m, v: valider('baux', { bien: id, debut: loueDepuis, depart: loueJusque, montants: loyer ? [{ loyer }, ...seuls] : undefined }) };
+      }
+      this.poser('biens', id, reste, this.maintenant());
+    }
   }
   relire() { // le fichier a-t-il changé sur le disque (autre ordinateur) ?
     let x; try { x = Donnees.entete(this.chemin); } catch (e) { if (e.code === 'ENOENT') { if (deplace(this.chemin, this.id)) throw Object.assign(new Error('Ton fichier a été déplacé depuis un autre ordinateur. Rien n’a été enregistré ici : choisis son nouvel emplacement.'), { deplace: true }); return false; } throw e; }
@@ -178,7 +192,7 @@ class Donnees {
         if (!COLLECTIONS.includes(c) || c === 'journal' || c === 'cours' || !/^[\w-]{1,80}$/.test(id)) erreur('Changement refusé.');
         const b = v === null ? null : valider(c, v), avant = this.lire(c, id); if (b && avant && FORME[c]) for (const k of Object.keys(avant)) if (!(k in FORME[c])) b[k] = avant[k]; faits.push({ c, id, a: this.lire(c, id) ?? null, b }); this.poser(c, id, b, m);
       }
-      Object.assign(this.serrures, serrures); this.controler(changements);
+      this.reprendreBaux(); Object.assign(this.serrures, serrures); this.controler(changements);
       if (titre) this.d.journal[cle] = { m, v: { date: new Date(this.horloge()).toISOString(), titre: String(titre).slice(0, 200), par: par || '', faits: faits.filter(f => f.c !== 'acces' && !FICHIERS[f.c]) } };
       if (annule) this.d.journal[annule] = { m: this.maintenant(), v: { ...this.lire('journal', annule), annule: true } };
     });

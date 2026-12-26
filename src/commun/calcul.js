@@ -115,39 +115,52 @@
     const depart = d => Object.values(par).reduce((m, l) => { const a = l.filter(x => x <= d).sort().at(-1); return a && a < m && l.some(x => x > d) ? a : m; }, d); return Object.assign(T.serie, { manque: T.manque.length, depart });
   }
   // Ce qu'un bien a coûté et rapporté. Au départ -100 % : rien n'est encore rentré.
-  function bilan(b, frais, recettes, date) {
+  function bilan(b, frais, recettes, date, baux = []) {
     const s = l => l.reduce((t, x) => t + x.montant, 0), f = s(frais), rentre = s(recettes), cout = (b.prix || 0) + f, v = vendu(b, date), total = rentre + (v ? b.vente : 0), taux = x => b.prix === undefined || !(cout > 0) ? null : (x - cout) / cout * 100;
     const valeur = b.valeur === undefined ? null : b.valeur * (b.part ?? 100) / 100;
-    return { frais: f, cout, recettes: rentre, rentre: total, vendu: v, gain: total - cout, taux: taux(total), siVendu: v || valeur === null ? null : { valeur, taux: taux(rentre + valeur) }, locatif: b.loyer && taux(0) !== null ? (b.loyer - (b.charges || 0)) * 1200 / cout : null };
+    const ici = date.slice(0, 7), loues = baux.filter(x => !(x.depart < date)).map(x => loyerDu(x, x.debut > date ? x.debut.slice(0, 7) : ici, true)), loyer = loues.reduce((t, p) => t + p.loyer - (p.charges || 0), 0);
+    return { frais: f, cout, recettes: rentre, rentre: total, vendu: v, gain: total - cout, taux: taux(total), siVendu: v || valeur === null ? null : { valeur, taux: taux(rentre + valeur) }, locatif: loyer && taux(0) !== null ? loyer * 1200 / cout : null, charges: loues.some(p => p.charges) };
   }
-  // Loyer attendu un mois donné, charges comprises. paliers : montants notés « à partir de » ou pour un seul mois. Sans palier, c'est celui du bien.
-  function loyerDu(b, paliers, mois) {
-    const s = paliers.find(p => p.seul && p.mois === mois); if (s) return s; const l = paliers.filter(p => !p.seul).sort((x, y) => x.mois < y.mois ? -1 : 1); return l.findLast(p => p.mois <= mois) || l[0] || b;
+  // Montants d'un bail, dans l'ordre : depuis le début, puis à partir d'un mois, puis pour un seul mois. Un changement qui ne change rien disparaît.
+  function rangerMontants(l) {
+    const r = p => p.seul ? 2 : p.mois ? 1 : 0, t = l.map(p => ({ ...(p.mois ? { mois: p.mois } : {}), loyer: p.loyer, ...(p.charges ? { charges: p.charges } : {}), ...(p.seul ? { seul: true } : {}) })).sort((x, y) => r(x) - r(y) || ((x.mois || '') < (y.mois || '') ? -1 : 1)), v = []; for (const p of t) { const a = v.at(-1); if (!(r(p) === 1 && a && a.loyer === p.loyer && (a.charges || 0) === (p.charges || 0))) v.push(p); } return v;
   }
+  // Loyer attendu un mois donné, charges comprises. normal : sans tenir compte d'un montant prévu pour ce seul mois.
+  const loyerDu = (bail, mois, normal) => { const l = bail.montants || [], s = !normal && l.find(p => p.seul && p.mois === mois); return s || l.findLast(p => !p.seul && !(p.mois > mois)) || l.find(p => !p.seul) || { loyer: 0 }; };
   const finMois = m => plus(plusMois(m + '-01', 1), -1), centimes = v => Math.round(v * 100);
   // L'état de chaque mois loué. Plusieurs paiements (locataire, CAF) s'additionnent. Statut : avenir, paye, partiel, retard ou sans (pas de loyer ce mois-là).
-  function moisLoyers(b, recettes, paliers, date) {
-    if (!b.loyer || !b.loueDepuis) return []; const recu = {}; for (const r of recettes) if (r.mois) (recu[r.mois] ||= []).push(r);
-    const debut = b.loueDepuis.slice(0, 7), avance = plusMois(date, 12).slice(0, 7), bout = [b.loueJusque, b.vente !== undefined ? b.dateVente : null].filter(Boolean).sort()[0]?.slice(0, 7), l = [];
+  function moisLoyers(b, recettes, date, vente) {
+    if (!b.debut || !b.montants?.some(p => p.loyer)) return []; const recu = {}; for (const r of recettes) if (r.mois) (recu[r.mois] ||= []).push(r);
+    const debut = b.debut.slice(0, 7), avance = plusMois(date, 12).slice(0, 7), bout = [b.depart, vente].filter(Boolean).sort()[0]?.slice(0, 7), l = [];
     let fin = [date.slice(0, 7), debut, ...Object.keys(recu).filter(m => m <= avance)].sort().at(-1); if (bout && fin > bout) fin = bout; /* un loyer payé d'avance se voit aussi */
     for (let m = debut; m <= fin; m = plusMois(m + '-01', 1).slice(0, 7)) {
-      const p = loyerDu(b, paliers, m), P = recu[m] || [], total = P.reduce((t, r) => t + centimes(r.montant), 0), du = centimes(p.loyer), dernier = finMois(m), j = `${m}-${String(b.jourLoyer || 31).padStart(2, '0')}`; let limite = j < dernier ? j : dernier; if (limite < b.loueDepuis) limite = b.loueDepuis;
-      const sans = !P.length && ((b.sansLoyer || []).includes(m) || !du), reste = sans ? 0 : Math.max(0, du - total), retard = reste > 0 && date > limite;
-      l.push({ mois: m, du: sans ? 0 : du / 100, charges: sans ? 0 : p.charges || 0, recu: total / 100, reste: reste / 100, trop: sans ? 0 : Math.max(0, total - du) / 100, limite, retard, statut: sans ? 'sans' : !reste ? 'paye' : total > 0 ? 'partiel' : retard ? 'retard' : 'avenir' });
+      const P = recu[m] || []; let p = loyerDu(b, m); if (!p.loyer && P.length) p = loyerDu(b, m, true);
+      const total = P.reduce((t, r) => t + centimes(r.montant), 0), du = centimes(p.loyer), dernier = finMois(m), j = `${m}-${String(b.jour || 31).padStart(2, '0')}`; let limite = j < dernier ? j : dernier; if (limite < b.debut) limite = b.debut;
+      const sans = !P.length && !du, reste = Math.max(0, du - total), retard = reste > 0 && date > limite;
+      l.push({ mois: m, du: du / 100, charges: p.charges || 0, recu: total / 100, reste: reste / 100, trop: Math.max(0, total - du) / 100, limite, retard, statut: sans ? 'sans' : !reste ? 'paye' : total > 0 ? 'partiel' : retard ? 'retard' : 'avenir' });
     } return l;
   }
-  // Mois dont il manque encore tout ou partie du loyer, jusqu'au mois en cours.
-  const loyersManquants = (b, recettes, date, paliers = []) => moisLoyers(b, recettes, paliers, date).filter(m => m.reste > 0 && m.mois <= date.slice(0, 7)).map(m => m.mois);
-  // Part du mois vraiment louée, pour une entrée ou un départ en cours de mois.
-  const partLouee = (b, m) => { const a = b.loueDepuis > m + '-01' ? b.loueDepuis : m + '-01', z = b.loueJusque && b.loueJusque < finMois(m) ? b.loueJusque : finMois(m); return Math.max(0, num(z) - num(a) + 1) / +finMois(m).slice(8); };
-  // Nouveau montant à partir d'un mois ('debut' : correction depuis le début). L'ancien reste celui des mois d'avant. L : toute la collection loyers.
-  function changerLoyer(id, b, L, des, loyer, charges) {
-    const g = Object.entries(L).filter(([, p]) => p.bien === id && !p.seul), debut = b.loueDepuis?.slice(0, 7), v = (mois, l, c) => ({ bien: id, mois, loyer: l, ...(c ? { charges: c } : {}) });
-    if (des === 'debut' || !debut || des <= debut) return g.map(([i]) => ({ c: 'loyers', id: i, v: null }));
-    return [...g.filter(([, p]) => p.mois > des).map(([i]) => ({ c: 'loyers', id: i, v: null })), ...(g.some(([, p]) => p.mois < des) ? [] : [{ c: 'loyers', id: `${id}_${debut}`, v: v(debut, b.loyer, b.charges) }]), { c: 'loyers', id: `${id}_${des}`, v: v(des, loyer, charges) }];
+  // Tous les baux d'un bien, du plus ancien au plus récent, avec leurs mois. Chaque recette va à son bail ; une ancienne recette sans bail va au premier bail qui couvre son mois.
+  function suiviLoyers(bien, baux, recettes, date) {
+    const vente = bien.vente !== undefined ? bien.dateVente : undefined, l = baux.map(([id, b]) => ({ id, b, R: [], fin: [b.depart, vente].filter(Boolean).sort()[0] })).sort((x, y) => (x.b.debut || '') < (y.b.debut || '') || ((x.b.debut || '') === (y.b.debut || '') && x.id < y.id) ? -1 : 1);
+    const couvre = (x, m) => x.b.debut && x.b.debut.slice(0, 7) <= m && !(x.fin?.slice(0, 7) < m); for (const e of recettes) { const r = e[1]; if (r.mois) (r.bail && l.find(x => x.id === r.bail) || l.find(x => couvre(x, r.mois)))?.R.push(e); }
+    const places = new Set(); for (const x of l) { x.mois = moisLoyers(x.b, x.R.map(e => e[1]), date, vente).map(m => ({ ...m, bail: x.id })); x.retard = x.mois.reduce((t, m) => t + (m.retard ? centimes(m.reste) : 0), 0) / 100; x.la = !(x.fin < date); const M = new Set(x.mois.map(m => m.mois)); x.R = x.R.filter(e => M.has(e[1].mois)); for (const e of x.R) places.add(e[0]); }
+    return { baux: l, mois: l.flatMap(x => x.mois), autres: recettes.filter(([i]) => !places.has(i)), retard: l.reduce((t, x) => t + centimes(x.retard), 0) / 100 };
   }
+  // Part du mois vraiment louée, pour une entrée ou un départ en cours de mois.
+  const partLouee = (b, m) => { const a = b.debut > m + '-01' ? b.debut : m + '-01', z = b.depart && b.depart < finMois(m) ? b.depart : finMois(m); return Math.max(0, num(z) - num(a) + 1) / +finMois(m).slice(8); };
+  // Nouveau montant à partir d'un mois ('debut' : correction depuis le début). Les mois d'avant gardent l'ancien, une augmentation déjà notée pour plus tard reste.
+  function changerMontant(bail, des, loyer, charges, date) {
+    const ici = date.slice(0, 7), l = bail.montants || [], deb = des === 'debut' || !bail.debut || !l.some(p => !p.seul && !p.mois), v = { ...(deb ? {} : { mois: des }), loyer, ...(charges ? { charges } : {}) };
+    return rangerMontants([...l.filter(p => p.seul || (p.mois ? (deb ? p.mois > ici : p.mois < des || (p.mois > ici && p.mois !== des)) : !deb)), v]);
+  }
+  // Montant pour un seul mois ; sans loyer : retour au montant normal.
+  const montantSeul = (bail, mois, loyer, charges) => rangerMontants([...(bail.montants || []).filter(p => !(p.seul && p.mois === mois)), ...(loyer === undefined ? [] : [{ mois, loyer, ...(charges ? { charges } : {}), seul: true }])]);
   // Le même paiement noté sur deux ordinateurs reste un seul paiement ; deux paiements différents ne se remplacent jamais.
-  const idPaiement = (bien, r, pris) => { const i = `${bien}_${r.mois}_${r.date}_${centimes(r.montant)}`; for (let n = 1; ; n++) if (!pris[n > 1 ? `${i}_${n}` : i]) return n > 1 ? `${i}_${n}` : i; };
+  function idPaiement(r, pris) {
+    const t = [r.bien, r.bail || '', r.mois || '', r.date, centimes(r.montant), simple(r.libelle)].join('|'); let a = 0xdeadbeef, b = 0x41c6ce57; for (let i = 0; i < t.length; i++) { const c = t.charCodeAt(i); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); }
+    a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909); b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909); const i = 'p' + (a >>> 0).toString(16).padStart(8, '0') + (b >>> 0).toString(16).padStart(8, '0'); for (let n = 1; ; n++) { const k = n > 1 ? `${i}_${n}` : i; if (!pris[k]) return k; }
+  }
   // Ce que devient un placement : une mise, un versement chaque mois, un rendement par an.
   const placement = (mise, mensuel, taux, annees) => { const q = (1 + taux / 100) ** (1 / 12); let v = mise; const l = [v]; for (let i = 1; i <= Math.round(annees * 12); i++) { v = v * q + mensuel; if (!(i % 12) || i === Math.round(annees * 12)) l.push(v); } return { annees: l, valeur: v, verse: mise + mensuel * Math.round(annees * 12) }; };
 
@@ -184,5 +197,5 @@
   const pct = (v, k = 1) => new Intl.NumberFormat('fr-FR', { maximumFractionDigits: k, minimumFractionDigits: 0 }).format(v).replace('-', '−') + '\u00a0%';
   const simple = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim().replace(/\s+/g, ' ');
 
-  return { COULEURS, MONNAIES, CRYPTOS, TYPES, num, iso, plus, plusMois, jourLocal, estDate, lireNombre, ambigu, precise, ecrit, Cours, historique, soldeA, total, netBien, patrimoine, vendu, present, moisEntre, ajouterMois, objectif, deCote, bilan, loyersManquants, loyerDu, moisLoyers, partLouee, changerLoyer, idPaiement, GARANTIES, placement, idPoste, CATEGORIES, SECTIONS, ETAPES, SORTES, sectionsDe, butDe, pointA, tendance, prevoir, format, signe, dateLongue, pct, simple };
+  return { COULEURS, MONNAIES, CRYPTOS, TYPES, num, iso, plus, plusMois, jourLocal, estDate, lireNombre, ambigu, precise, ecrit, Cours, historique, soldeA, total, netBien, patrimoine, vendu, present, moisEntre, ajouterMois, objectif, deCote, bilan, rangerMontants, loyerDu, moisLoyers, suiviLoyers, partLouee, changerMontant, montantSeul, idPaiement, GARANTIES, placement, idPoste, CATEGORIES, SECTIONS, ETAPES, SORTES, sectionsDe, butDe, pointA, tendance, prevoir, format, signe, dateLongue, pct, simple };
 });
