@@ -1,5 +1,30 @@
 [
  {
+  "version": "1.5.0",
+  "points": [
+   {
+    "icone": "immobilier",
+    "nom": "Un bail par locataire",
+    "detail": "Loyers mois par mois, quittance ou reçu en PDF. L’aide de la CAF et le locataire soldent ensemble le même mois."
+   },
+   {
+    "icone": "comptes",
+    "nom": "Loyers trouvés dans tes relevés",
+    "detail": "À l’import, Aurum reconnaît les loyers reçus. Rien n’est noté sans ton accord."
+   },
+   {
+    "icone": "projets",
+    "nom": "États des lieux",
+    "detail": "Entrée, visites et sortie avec photos, pièce par pièce. La sortie montre ce qui s’est abîmé, et le PDF s’imprime ou s’envoie."
+   },
+   {
+    "icone": "tableau",
+    "nom": "Loyers en retard",
+    "detail": "Le retard s’affiche à l’ouverture et le message est prêt. C’est toujours toi qui l’envoies."
+   }
+  ]
+ },
+ {
   "version": "1.4.2",
   "points": [
    {
