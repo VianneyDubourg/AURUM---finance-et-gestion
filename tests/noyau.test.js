@@ -175,3 +175,6 @@ test('banques connues : noms, couleurs lisibles, couleur d’un logo', () => {
   for (const [n, a] of [['Boursorama', 'BoursoBank'], ['WESTPAC life', 'Westpac'], ['Brix', 'Bricks'], ['Crédit Agricole Normandie', 'Crédit Agricole'], ['Banque BNP', 'BNP Paribas']]) assert.equal(B.trouver(n)?.nom, a); for (const n of ['Banque française', 'Tirelire', 'Upstairs', 'Banque', '']) assert.equal(B.trouver(n), null, n);
   const p = []; for (let i = 0; i < 400; i++) p.push(...(i % 4 ? [255, 255, 255, 255] : [213, 0, 43, 255])); assert.equal(B.dominante(p), '#d5002b'); assert.equal(B.dominante([0, 0, 0, 0]), null); assert.equal(B.accorder('#d5002b', '#d2221e'), '#d5002b'); assert.equal(B.accorder('#1a3dff', '#ed603e'), '#ed603e'); assert.equal(B.accorder('#1a3dff', '#1b1b1b'), '#1a3dff'); assert.equal(B.accorder('#c20000', '#6c472b'), '#c20000');
 });
+test('taux de change : redemandés à chaque fois, jamais relus dans la copie gardée par le navigateur', async () => {
+  const { Cours } = require('../src/principal/cours'), vus = [], C = new Cours({ aller: async (u, o) => { vus.push(o.cache); return { ok: true, json: async () => ({ date: '2026-12-26', eur: { aud: 1.7 } }) }; }, donnees: () => null, change() {} }); await C.jour({ reglage: () => 'AUD', liste: () => ({}) }, 'latest'); assert.deepEqual(vus, ['no-store']);
+});
