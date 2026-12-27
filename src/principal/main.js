@@ -1,7 +1,7 @@
 const { app, BrowserWindow, ipcMain, dialog, shell, net, clipboard, nativeImage, Menu, session } = require('electron');
 const fs = require('node:fs'), path = require('node:path');
 if (process.env.AURUM_DOSSIER && !app.isPackaged) app.setPath('userData', process.env.AURUM_DOSSIER);
-const { Donnees, deplace, ROLES, ZONE, FICHIERS, REVIENNENT, nouvelId, remplacer } = require('./donnees'), Cmd = require('./commandes'), { Nuage, dossiersNextcloud } = require('./nuage'), { Cours } = require('./cours'), Hello = require('./hello'), { Maj } = require('./maj'), Rel = require('./releves'), K = require('../commun/calcul');
+const { Donnees, deplace, ROLES, ZONE, FICHIERS, REVIENNENT, nouvelId, remplacer } = require('./donnees'), Cmd = require('./commandes'), { Nuage, dossiersNextcloud } = require('./nuage'), { Cours } = require('./cours'), Hello = require('./hello'), { Maj } = require('./maj'), Rel = require('./releves'), Q = require('./quittance'), K = require('../commun/calcul');
 const CONFLIT = /\(conflicted copy |_conflict-|\(case clash from |\(copie en conflit|\(\d+\)\.aurum$/i;
 const OUVRABLES = /\.(pdf|png|jpe?g|gif|webp|bmp|tiff?|heic|txt|md|csv|docx?|xlsx?|pptx?|od[tsp]|rtf|eml|msg)$/i;
 
@@ -44,6 +44,13 @@ const IMAGES = /\.(png|jpe?g|webp|gif|bmp|avif)$/i, vignettes = () => path.join(
 const dedans = (dir, p) => { const r = path.relative(dir, p); return !r || !(path.isAbsolute(r) || r === '..' || r.startsWith('..' + path.sep)); }; // sous Windows, un autre disque donne un chemin absolu
 function fichierDoc(c, id) { const d = FICHIERS[c] && D?.lire(c, id); if (!d || !moi().droits[ZONE[c]]) throw new Error('Document introuvable.'); const p = path.resolve(docs(), d.fichier); if (!dedans(docs(), p)) throw new Error('Document introuvable.'); return p; }
 const propre = s => s.replace(/[<>:"/\\|?*\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').replace(/[. ]+$/, '').trim().slice(0, 80) || 'Sans nom';
+
+// Un PDF fabriqué ici, dans une fenêtre cachée sans script ni accès à Internet.
+async function enPdf(html) {
+  const f = new BrowserWindow({ show: false, webPreferences: { sandbox: true, contextIsolation: true, javascript: false, partition: 'pdf' } }); f.webContents.session.webRequest.onBeforeRequest((d, ok) => ok({ cancel: !d.url.startsWith('data:') }));
+  try { await f.loadURL('data:text/html;charset=utf-8;base64,' + Buffer.from(html).toString('base64')); return await f.webContents.printToPDF({ preferCSSPageSize: true, printBackground: true }); } finally { f.destroy(); }
+}
+let pdfEnCours = Promise.resolve(); const chacunSonTour = f => { const p = pdfEnCours.then(f, f); pdfEnCours = p.catch(() => {}); return p; }; // deux clics ne font jamais deux documents
 
 const F = {
   debut: () => D ? { ecran: 'ouvert', etat: etat() } : debut(),
@@ -91,6 +98,16 @@ const F = {
       if (l.length) D.ecrire(l, null, a.nom); }
     catch (e) { for (const p of copies) fs.rmSync(p, { force: true }); throw e; } if (quoi.banniere && l.length) D.ecrire([{ c: pc, id: parent, v: { ...D.lire(pc, parent), banniere: l[0].id } }], `${b.nom} : bannière changée`, a.nom); return fait();
   },
+  quittance: (bail, mois) => { D.exiger(moi() && acces, 'documents'); const v = Q.preparer(D, bail, mois, K.jourLocal()); return { ...v, absent: !!v.fait && !fs.existsSync(fichierDoc('documents', v.id)) }; },
+  quittanceFaire: (bail, mois) => chacunSonTour(async () => {
+    const a = moi(); D.exiger(acces, 'documents'); const E = D, v = Q.preparer(D, bail, mois, K.jourLocal()), vieux = v.fait && fichierDoc('documents', v.id); if (v.manque.length) throw new Error('Il manque le nom ou une adresse pour faire ce document.'); if (v.fait?.pareil && fs.existsSync(vieux)) return { id: v.id, etat: etat() };
+    const date = K.jourLocal(), pdf = await enPdf(Q.page(v, date)); if (D !== E || !D.lire('baux', bail)) throw new Error('Aurum a été verrouillé, ou ce bail vient d’être supprimé.'); if (Q.preparer(D, bail, mois, K.jourLocal()).empreinte !== v.empreinte) throw new Error('Les paiements viennent de changer. Réessaie.');
+    const sous = `${propre(D.lire('biens', v.bien).nom)} ${v.bien.slice(0, 4)}`, nom = Q.nomFichier(v), fichier = `${sous}/${propre(nom)} ${bail.slice(0, 6)}${v.entier ? '' : ` ${Math.round(v.recu * 100)}`}.pdf`, p = path.join(docs(), fichier); fs.mkdirSync(path.dirname(p), { recursive: true });
+    try { remplacer(p, pdf); } catch (e) { if (['EPERM', 'EBUSY', 'EACCES'].includes(e.code)) throw new Error('Le document est ouvert dans un autre logiciel. Ferme-le, puis réessaie.'); throw e; }
+    D.ecrire([{ c: 'documents', id: v.id, v: { bien: v.bien, nom: `${nom}.pdf`, fichier, taille: pdf.length, date, empreinte: v.empreinte } }], null, a.nom); if (vieux && vieux !== p) fs.rmSync(vieux, { force: true }); return { id: v.id, etat: fait() };
+  }),
+  // Ouvre un brouillon dans le logiciel de mail de l'ordinateur et montre le PDF à joindre. Rien ne part tout seul.
+  quittanceMail: async (bail, mois) => { moi(); D.exiger(acces, 'documents'); const v = Q.preparer(D, bail, mois, K.jourLocal()); if (!v.mail) throw new Error('Le locataire n’a pas donné son accord pour recevoir ses quittances par mail. Note-le d’abord dans son bail.'); if (!v.fait?.pareil) throw new Error('Fais d’abord le document.'); const p = fichierDoc('documents', v.id); if (!fs.existsSync(p)) throw new Error('Le fichier n’est plus dans le dossier. Refais-le.'); const { sujet, corps } = Q.lettre(v, v.bailleur); shell.showItemInFolder(p); await shell.openExternal(`mailto:${encodeURIComponent(v.mail).replace(/%40/g, '@')}?subject=${encodeURIComponent(sujet)}&body=${encodeURIComponent(corps)}`); },
   fichierOuvrir: async (c, id) => { const p = fichierDoc(c, id); if (!fs.existsSync(p)) throw new Error('Le fichier n’est plus dans le dossier.'); if (OUVRABLES.test(p)) { const e = await shell.openPath(p); if (e) throw new Error('Aucun logiciel n’a pu ouvrir ce fichier.'); } else shell.showItemInFolder(p); },
   // Une photo : sa version réduite si cet ordinateur l'a déjà faite, sinon l'original. taille : v (vignette), b (bannière), rien (original).
   photo: async (c, id, taille) => { const p = fichierDoc(c, id); if (!IMAGES.test(p)) throw new Error('Ce fichier n’est pas une photo.'); if (['v', 'b'].includes(taille)) try { return { petite: await fs.promises.readFile(path.join(vignettes(), `${id}${taille}.jpg`)) }; } catch { /* pas encore réduite */ } return { photo: await fs.promises.readFile(p) }; },

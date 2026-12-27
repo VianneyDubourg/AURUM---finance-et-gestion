@@ -148,3 +148,5 @@ dialog.visionneuse{width:calc(100vw - 60px);max-width:1500px;padding:14px;overfl
 .moislist .nommois{padding:0;flex:1;min-width:0;text-align:left;font-size:16px}.nommois span::first-letter{text-transform:uppercase}.nommois span{display:block}.nommois:hover:enabled span{color:var(--bleu)}.nommois:disabled{color:inherit;opacity:1;cursor:default}.statut{flex:none!important;font-size:14px;font-weight:600;white-space:nowrap;color:var(--gris)}.s-paye{color:var(--vert)}.s-retard{color:var(--rouge)}.s-partiel{color:#8a4b00}.deux details summary{color:var(--bleu);font-weight:500;cursor:pointer;margin-top:10px}
 .loyers input[type=date]{width:165px!important}.loyers small{margin:0!important;font-weight:400}
 .champ{min-width:0}.champ>label{overflow-wrap:anywhere}
+.mini.faite{color:var(--bleu)}
+#boite .compte+.boutons{margin:14px 0 8px}
