@@ -28,4 +28,4 @@ function page(v, date) {
 }
 const nomFichier = v => `${v.entier ? 'Quittance' : 'Reçu'} ${v.mois} ${v.locataire}`;
 const lettre = (v, bailleur) => ({ sujet: `${v.entier ? 'Quittance de loyer' : 'Reçu de paiement'} ${deMois(v.mois)}`, corps: `Bonjour ${v.locataire},\r\n\r\nVoici ${v.entier ? 'la quittance de loyer' : 'le reçu de paiement partiel'} ${deMois(v.mois)}, en pièce jointe.\r\n\r\nCordialement,\r\n${bailleur}` });
-module.exports = { deMois, preparer, page, nomFichier, lettre };
+module.exports = { h, laPolice, deMois, preparer, page, nomFichier, lettre };

@@ -1,0 +1,48 @@
+// États des lieux : suite dans le temps, comparaison, fusion, document. Tous les noms sont inventés.
+const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), os = require('node:os'), path = require('node:path');
+const K = require('../src/commun/calcul'), { Donnees } = require('../src/principal/donnees'), Cmd = require('../src/principal/commandes'), L = require('../src/principal/etatlieux');
+const dir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'aurum-e-')), neuf = () => Donnees.creer(path.join(dir(), 'A.aurum'), { nom: 'Alex', motdepasse: '1234' }, {});
+const cmd = (D, a, t) => { const r = Cmd.analyser(D, a, t); assert.deepEqual(r.lignes.filter(l => !l.ok), []); if (r.changements.length) D.ecrire(r.changements, 'x', 'Alex'); return r.lignes.map(l => l.message); };
+const TEXTE = `bien | Studio | appartement | 100000 | EUR | 2026-01-10 | 1 rue des Essais, Ville
+bail | Studio | 2026-02-01 | Camille Essai | 600
+etat des lieux | Studio | entree | 2026-02-01 | Camille Essai
+element | Studio | 2026-02-01 | Cuisine | Sol | bon
+element | Studio | 2026-02-01 | Cuisine | Évier | neuf | robinet changé
+element | Studio | 2026-02-01 | WC | Murs | bon
+compteur | Studio | 2026-02-01 | Eau froide | 120
+cle | Studio | 2026-02-01 | Porte d'entrée | 2
+etat des lieux | Studio | visite | 2026-08-01 | Camille Essai
+element | Studio | 2026-08-01 | Cuisine | Sol | use
+etat des lieux | Studio | sortie | 2026-12-20 | Camille Essai
+element | Studio | 2026-12-20 | cuisine | Sol | mauvais | brûlure
+element | Studio | 2026-12-20 | Cuisine | evier | neuf
+element | Studio | 2026-12-20 | WC | Murs
+compteur | Studio | 2026-12-20 | Eau froide | 160
+bail | Studio | 2026-12-20 | Dominique Test | 620
+etat des lieux | Studio | entree | 2026-12-20 | Dominique Test
+element | Studio | entree 2026-12-20 | Cuisine | Sol | bon`;
+const E = (D, so, d) => Object.entries(D.liste('etats')).find(([, x]) => x.sorte === so && x.date === d)[0];
+
+test('chaque état des lieux se compare au bon : une sortie à l’entrée du même locataire', async () => {
+  const { D, acces: a } = await neuf(); assert.throws(() => cmd(D, a, 'element | Rien | 2026-02-01 | Cuisine | Sol')); cmd(D, a, TEXTE); const T = D.liste('etats'), so = E(D, 'sortie', '2026-12-20'), en = E(D, 'entree', '2026-02-01'), vi = E(D, 'visite', '2026-08-01'), n2 = E(D, 'entree', '2026-12-20');
+  assert.deepEqual(K.suiteEtats(T, T[so].bien).map(([i]) => i), [en, vi, so, n2]); assert.equal(K.etatAvant(T, so), en); assert.equal(K.etatAvant(T, vi), en); assert.equal(K.etatAvant(T, n2), so); assert.equal(K.etatAvant(T, en), null);
+  assert.deepEqual([K.pire('bon', 'use'), K.pire('use', 'bon'), K.pire(undefined, 'mauvais'), K.pire('bon', 'bon')], [true, false, false, false]);
+  const v = L.preparer(D, so); assert.equal(v.locataire, 'Camille Essai'); assert.deepEqual(v.manque, ['bailleur', 'adresseBailleur']); assert.deepEqual(v.pieces[0].elements.map(y => [y.nom, y.etat, y.avant?.etat, !!y.pire]), [['Sol', 'mauvais', 'bon', true], ['evier', 'neuf', 'neuf', false]]); assert.deepEqual(v.compteurs, [{ nom: 'Eau froide', valeur: '160', avant: '120' }]);
+  assert.equal(L.preparer(D, n2).avant, null, 'le nouveau locataire ne voit pas l’état laissé par l’ancien');
+  const p = L.page(v, i => 'x' + i); assert.match(p, /État des lieux de sortie/); assert.match(p, /Mauvais \*/); assert.match(p, /brûlure/); assert.match(p, /état non noté/); assert.ok(!p.includes('Dominique')); assert.ok(!/undefined|null|NaN/.test(p.replace(/base64,[^)]*/, ""))); assert.match(L.lettre(v).corps, /Voici l’état des lieux de sortie du 20 décembre 2026/);
+  D.ecrire([{ c: 'biens', id: T[so].bien, v: { ...D.lire('biens', T[so].bien), bailleur: '<b>Alex</b> & fils', adresseBailleur: '2 rue X' } }], 'x', 'Alex'); assert.ok(!L.page(L.preparer(D, so), String).includes('<b>Alex</b> & fils')); assert.notEqual(L.preparer(D, so).empreinte, v.empreinte);
+});
+test('l’état donné à l’IA redonne la même chose, sans doublon ; un état terminé ne change plus', async () => {
+  const { D, acces: a } = await neuf(); cmd(D, a, TEXTE); const t = Cmd.etat(D, a), r = Cmd.analyser(D, a, t); assert.deepEqual(r.lignes.filter(l => !l.ok), []); assert.deepEqual(r.changements, []);
+  const B = await neuf(); cmd(B.D, B.acces, t); assert.equal(Cmd.etat(B.D, B.acces), t); const so = E(D, 'sortie', '2026-12-20'); D.ecrire([{ c: 'etats', id: so, v: { ...D.lire('etats', so), fini: '2026-12-20' } }], 'x', 'Alex');
+  for (const l of ['element | Studio | sortie 2026-12-20 | Cuisine | Sol | bon', 'compteur | Studio | sortie 2026-12-20 | Gaz | 3', 'etat des lieux | Studio | sortie | 2026-12-20 | | coucou']) assert.match(Cmd.analyser(D, a, l).lignes[0].message, /terminé/); assert.match(Cmd.analyser(D, a, 'cle | Studio | 2026-12-20 | Badge | 1').lignes[0].message, /Plusieurs/); assert.deepEqual(Cmd.analyser(D, a, Cmd.etat(D, a)).changements, []);
+});
+test('supprimer un état des lieux emporte ses pièces, ses photos et son PDF, rien d’autre', async () => {
+  const { D, acces: a } = await neuf(); cmd(D, a, TEXTE); const so = E(D, 'sortie', '2026-12-20'), b = D.lire('etats', so).bien, [cu] = K.suiteLieux(D.liste('lieux'), so)[0], doc = x => ({ bien: b, nom: 'a.jpg', fichier: 'S/a.jpg', taille: 1, date: '2026-12-20', ...x });
+  D.ecrire([{ c: 'documents', id: 'p1', v: doc({ photo: true, lieu: cu }) }, { c: 'documents', id: 'e_' + so, v: doc({ etat: so }) }, { c: 'documents', id: 'p2', v: doc({ photo: true }) }], 'x', 'Alex'); const l = D.dependants('etats', so); assert.equal(l.length, 1 + 2 + 2); assert.equal(new Set(l.map(x => x.c + x.id)).size, 5);
+  assert.deepEqual(D.dependants('lieux', cu).map(x => x.c).sort(), ['documents', 'lieux']); D.ecrire(l, 'x', 'Alex'); assert.deepEqual(Object.keys(D.liste('documents')), ['p2']); assert.equal(Object.keys(D.liste('etats')).length, 3); assert.equal(D.dependants('biens', b).filter(x => x.c === 'etats').length, 3);
+});
+test('valeurs refusées, et zone Immobilier respectée', async () => {
+  const { D, acces: a } = await neuf(); cmd(D, a, TEXTE); const [i, l] = Object.entries(D.liste('lieux'))[0]; for (const elements of [[{ nom: 'Sol', etat: 'parfait' }], [{ etat: 'bon' }], 'x']) assert.throws(() => D.ecrire([{ c: 'lieux', id: i, v: { ...l, elements } }], 'x', 'Alex'));
+  const { ZONE } = require('../src/principal/donnees'); if (ZONE) assert.deepEqual([ZONE.etats, ZONE.lieux], ['immobilier', 'immobilier']);
+});
