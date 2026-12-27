@@ -1,0 +1,30 @@
+# Installe d'anciennes versions d'Aurum telles quelles et les met à jour depuis les vraies Releases GitHub.
+name: Mise à jour réelle
+on:
+  push:
+    paths: ['.github/workflows/maj-reelle.yml', 'tests/maj-reelle.js']
+permissions: { contents: read }
+jobs:
+  essai:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env: { PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: 1 }
+    strategy:
+      fail-fast: false
+      matrix: { depart: [4881e73, 96dedd8] }
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - shell: bash
+        run: |
+          cp tests/maj-reelle.js ../maj-reelle.js
+          git checkout -q ${{ matrix.depart }}
+          cp ../maj-reelle.js tests/maj-reelle.js
+          npm ci && npm i --no-save playwright@1.56.0
+          npm run exe
+          node tests/maj-reelle.js sortie
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'maj-${{ matrix.depart }}', path: 'captures/*.png' }
