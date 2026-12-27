@@ -1,7 +1,7 @@
 const { app, BrowserWindow, ipcMain, dialog, shell, net, clipboard, nativeImage, Menu, session } = require('electron');
 const fs = require('node:fs'), path = require('node:path');
 if (process.env.AURUM_DOSSIER && !app.isPackaged) app.setPath('userData', process.env.AURUM_DOSSIER);
-const { Donnees, deplace, ROLES, ZONE, FICHIERS, REVIENNENT, nouvelId, remplacer } = require('./donnees'), Cmd = require('./commandes'), { Nuage, dossiersNextcloud } = require('./nuage'), { Cours } = require('./cours'), Hello = require('./hello'), { Maj } = require('./maj'), Rel = require('./releves'), Q = require('./quittance'), K = require('../commun/calcul');
+const { Donnees, deplace, ROLES, ZONE, FICHIERS, REVIENNENT, nouvelId, remplacer } = require('./donnees'), Cmd = require('./commandes'), { Nuage, dossiersNextcloud } = require('./nuage'), { Cours } = require('./cours'), Hello = require('./hello'), { Maj } = require('./maj'), Rel = require('./releves'), Q = require('./quittance'), Loy = require('./loyers'), K = require('../commun/calcul');
 const CONFLIT = /\(conflicted copy |_conflict-|\(case clash from |\(copie en conflit|\(\d+\)\.aurum$/i;
 const OUVRABLES = /\.(pdf|png|jpe?g|gif|webp|bmp|tiff?|heic|txt|md|csv|docx?|xlsx?|pptx?|od[tsp]|rtf|eml|msg)$/i;
 
@@ -51,6 +51,12 @@ async function enPdf(html) {
   try { await f.loadURL('data:text/html;charset=utf-8;base64,' + Buffer.from(html).toString('base64')); return await f.webContents.printToPDF({ preferCSSPageSize: true, printBackground: true }); } finally { f.destroy(); }
 }
 let pdfEnCours = Promise.resolve(); const chacunSonTour = f => { const p = pdfEnCours.then(f, f); pdfEnCours = p.catch(() => {}); return p; }; // deux clics ne font jamais deux documents
+
+// L'import, plus les virements qui ressemblent à un loyer si cet accès gère l'immobilier.
+function preparerReleves(lots, choix) {
+  const r = Rel.preparer(D, lots, choix); if (moi().droits.immobilier !== 2 && !moi().admin) return r; const pris = r.apercus.map((a, i) => i).filter(i => choix[i]?.compte && !r.apercus[i].erreur && !r.apercus[i].besoin);
+  Loy.trouver(D, pris.map(i => ({ compte: choix[i].compte, x: lots[i] }))).forEach((l, n) => { if (l.length) { r.apercus[pris[n]].loyers = l.length; r.changements.push(...l); } }); return r;
+}
 
 const F = {
   debut: () => D ? { ecran: 'ouvert', etat: etat() } : debut(),
@@ -116,13 +122,16 @@ const F = {
   releveChoisir: async compte => { moi(); D.exiger(acces, 'releves'); const r = await dialog.showOpenDialog(fen, { title: 'Importer un relevé', filters: [{ name: 'Relevés', extensions: ['csv', 'ofx', 'qfx', 'qbo', 'qif', 'xlsx', 'txt', 'tsv'] }, { name: 'Tous les fichiers', extensions: ['*'] }], properties: ['openFile', 'multiSelections'] }); return r.canceled ? null : F.releveOuvrir(r.filePaths, compte); },
   releveOuvrir: (chemins, compte) => {
     moi(); D.exiger(acces, 'releves'); const lots = [], refus = []; for (const c of chemins.slice(0, 40)) try { if (fs.statSync(c).size > 3e7) throw new Error('Ce fichier est trop gros.'); lots.push(...Rel.lire(fs.readFileSync(c), c)); } catch (e) { refus.push(`${path.basename(c)} : ${e.code ? 'ce fichier ne se laisse pas lire.' : e.message}`); }
-    lus = { D, jeton: nouvelId(), lots }; const comptes = Rel.destinations(D, lots, compte); lus.vus = Rel.preparer(D, lots, comptes.map(k => ({ compte: k }))).apercus; return { jeton: lus.jeton, refus, comptes, apercus: lus.vus };
+    lus = { D, jeton: nouvelId(), lots }; const comptes = Rel.destinations(D, lots, compte); lus.vus = preparerReleves(lots, comptes.map(k => ({ compte: k }))).apercus; return { jeton: lus.jeton, refus, comptes, apercus: lus.vus };
   },
-  releveVoir: (jeton, choix) => { moi(); D.exiger(acces, 'releves'); if (lus?.jeton !== jeton || lus.D !== D) throw new Error('Ouvre le relevé à nouveau.'); return lus.vus = Rel.preparer(D, lus.lots, choix).apercus; },
+  releveVoir: (jeton, choix) => { moi(); D.exiger(acces, 'releves'); if (lus?.jeton !== jeton || lus.D !== D) throw new Error('Ouvre le relevé à nouveau.'); return lus.vus = preparerReleves(lus.lots, choix).apercus; },
   releveImporter: (jeton, choix) => {
-    const a = moi(); D.exiger(acces, 'releves'); D.exiger(acces, 'comptes'); if (lus?.jeton !== jeton || lus.D !== D) throw new Error('Ouvre le relevé à nouveau.'); D.synchroniser(); const r = Rel.preparer(D, lus.lots, choix), f = r.apercus.find((x, i) => choix[i]?.compte && (x.erreur || x.besoin || (x.confirmer && choix[i].confirme !== x.solde))); if (JSON.stringify(r.apercus) !== JSON.stringify(lus.vus)) { lus.vus = r.apercus; return { apercus: r.apercus }; } /* ce qui est écrit est toujours ce qui a été montré */ if (f) throw new Error(f.erreur || (f.besoin ? 'Il manque un solde.' : 'Confirme le solde.'));
+    const a = moi(); D.exiger(acces, 'releves'); D.exiger(acces, 'comptes'); if (lus?.jeton !== jeton || lus.D !== D) throw new Error('Ouvre le relevé à nouveau.'); D.synchroniser(); const r = preparerReleves(lus.lots, choix), f = r.apercus.find((x, i) => choix[i]?.compte && (x.erreur || x.besoin || (x.confirmer && choix[i].confirme !== x.solde))); if (JSON.stringify(r.apercus) !== JSON.stringify(lus.vus)) { lus.vus = r.apercus; return { apercus: r.apercus }; } /* ce qui est écrit est toujours ce qui a été montré */ if (f) throw new Error(f.erreur || (f.besoin ? 'Il manque un solde.' : 'Confirme le solde.'));
     if (!r.changements.length) return { rien: true, etat: etat() }; D.ecrire(r.changements, r.titre, a.nom); lus = null; cours.actualiser(D); return { etat: fait() };
   },
+
+  loyersConfirmer: l => { const a = moi(); for (const c of ['recettes', 'virements', 'baux']) D.exiger(acces, c); D.synchroniser(); const r = Loy.confirmer(D, l); D.ecrire(r.changements, r.titre, a.nom); return { titre: r.titre, etat: fait() }; },
+  loyerIgnorer: id => { const a = moi(); D.exiger(acces, 'virements'); const v = D.lire('virements', id); if (!v) throw new Error('Ce paiement n’existe plus.'); D.ecrire([{ c: 'virements', id, v: { ...v, ecarte: true } }], `Virement de ${K.format(v.montant, D.lire('biens', v.bien).devise)} mis de côté`, a.nom); return fait(); },
 
   logoImage: async () => { D.exiger(acces, 'banques'); const r = await dialog.showOpenDialog(fen, { title: 'Logo de la banque', filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp', 'ico', 'bmp'] }], properties: ['openFile'] }); if (r.canceled) return null; const i = nativeImage.createFromPath(r.filePaths[0]); if (i.isEmpty()) throw new Error('Cette image ne se laisse pas lire.'); return petit(i).toDataURL(); },
   logoSite: async site => { D.exiger(acces, 'banques'); return (await logoDuSite(site)).toDataURL(); },

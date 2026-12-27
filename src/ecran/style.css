@@ -150,3 +150,4 @@ dialog.visionneuse{width:calc(100vw - 60px);max-width:1500px;padding:14px;overfl
 .champ{min-width:0}.champ>label{overflow-wrap:anywhere}
 .mini.faite{color:var(--bleu)}
 #boite .compte+.boutons{margin:14px 0 8px}
+.attentes{list-style:none;margin:14px 0 0;padding:0}.attentes li{padding:16px 0;border-top:1px solid var(--filet);display:grid;gap:10px}.attentes p{margin:0}.attentes small{display:block;color:var(--gris)}.attentes [data-dit]:empty{display:none}

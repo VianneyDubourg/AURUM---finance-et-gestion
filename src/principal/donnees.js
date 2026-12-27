@@ -2,15 +2,15 @@
 const fs = require('node:fs'), path = require('node:path'), crypto = require('node:crypto');
 const coffre = require('./coffre'), K = require('../commun/calcul');
 
-const COLLECTIONS = ['banques', 'comptes', 'releves', 'projets', 'depenses', 'biens', 'frais', 'documents', 'epargnes', 'etapes', 'postes', 'taches', 'textes', 'recettes', 'baux', 'contacts', 'pieces', 'acces', 'reglages', 'cours', 'journal'], FICHIERS = { documents: 'bien', pieces: 'projet' };
-const ZONE = { banques: 'comptes', comptes: 'comptes', releves: 'comptes', projets: 'projets', depenses: 'projets', biens: 'immobilier', frais: 'immobilier', documents: 'immobilier', epargnes: 'projets', etapes: 'projets', postes: 'projets', taches: 'projets', textes: 'projets', pieces: 'projets', recettes: 'immobilier', baux: 'immobilier', contacts: 'immobilier' };
+const COLLECTIONS = ['banques', 'comptes', 'releves', 'projets', 'depenses', 'biens', 'frais', 'documents', 'epargnes', 'etapes', 'postes', 'taches', 'textes', 'recettes', 'baux', 'virements', 'contacts', 'pieces', 'acces', 'reglages', 'cours', 'journal'], FICHIERS = { documents: 'bien', pieces: 'projet' };
+const ZONE = { banques: 'comptes', comptes: 'comptes', releves: 'comptes', projets: 'projets', depenses: 'projets', biens: 'immobilier', frais: 'immobilier', documents: 'immobilier', epargnes: 'projets', etapes: 'projets', postes: 'projets', taches: 'projets', textes: 'projets', pieces: 'projets', recettes: 'immobilier', baux: 'immobilier', virements: 'immobilier', contacts: 'immobilier' };
 const ROLES = {
   admin: { nom: 'Administrateur', admin: true, droits: { tableau: 1, comptes: 2, projets: 2, immobilier: 2, ia: 1 } },
   comptable: { nom: 'Comptable', droits: { tableau: 1, comptes: 1, projets: 1, immobilier: 1, ia: 0 } },
   ia: { nom: 'IA', droits: { tableau: 1, comptes: 2, projets: 2, immobilier: 2, ia: 1 } },
   lecture: { nom: 'Lecture seule', droits: { tableau: 1, comptes: 1, projets: 0, immobilier: 0, ia: 0 } },
   perso: { nom: 'Sur mesure', droits: { tableau: 1, comptes: 0, projets: 0, immobilier: 0, ia: 0 } } };
-const LIENS = [['comptes', 'banque', 'banques'], ['releves', 'compte', 'comptes'], ['depenses', 'projet', 'projets'], ['frais', 'bien', 'biens'], ['documents', 'bien', 'biens'], ...['epargnes', 'etapes', 'postes', 'taches', 'textes', 'pieces'].map(c => [c, 'projet', 'projets']), ['recettes', 'bien', 'biens'], ['baux', 'bien', 'biens'], ['contacts', 'bien', 'biens']];
+const LIENS = [['comptes', 'banque', 'banques'], ['releves', 'compte', 'comptes'], ['depenses', 'projet', 'projets'], ['frais', 'bien', 'biens'], ['documents', 'bien', 'biens'], ...['epargnes', 'etapes', 'postes', 'taches', 'textes', 'pieces'].map(c => [c, 'projet', 'projets']), ['recettes', 'bien', 'biens'], ['baux', 'bien', 'biens'], ['virements', 'bien', 'biens'], ['contacts', 'bien', 'biens']];
 const nouvelId = () => crypto.randomBytes(8).toString('hex');
 const vide = () => Object.fromEntries(COLLECTIONS.map(c => [c, {}]));
 
@@ -32,7 +32,8 @@ const FORME = {
   depenses: { projet: texte(40, 1), libelle: texte(120, 1), montant: nombre(-G, G, 1), date: date(), payee: v => !!v },
   biens: { nom: texte(80, 1), type: parmi(['appartement', 'maison', 'immeuble', 'terrain', 'parking', 'sci', 'autre'], 'appartement'), adresse: texte(300), dateAchat: date(), prix: nombre(0, G), valeur: nombre(0, G), part: nombre(0, 100), dette: nombre(0, G), devise: parmi(Object.keys(K.MONNAIES), 'EUR'), note: texte(20000), banniere: texte(80), loyer: nombre(0, G), loueDepuis: date(), loueJusque: date(), sansLoyer: liste(x => /^\d{4}-\d\d$/.test(x), 1200), vente: nombre(0, G), dateVente: date(), bailleur: texte(160), adresseBailleur: texte(300) }, // loyer, loueDepuis, loueJusque et sansLoyer : versions 1.4.0 et avant, repris dans « baux »
   /* montants : le total payé chaque mois (loyer) et la part de charges comprise dedans. Sans mois : depuis le début ; avec mois : à partir de ce mois ; seul : ce mois-là uniquement */
-  baux: { bien: texte(40, 1), locataire: texte(120), mail: texte(120), debut: date(), finPrevue: date(), depart: date(), montants, jour: v => v === undefined || (Number.isInteger(v) && v >= 1 && v <= 31) ? v : erreur('jour entre 1 et 31 attendu'), depot: nombre(0, G), garantie: v => v === undefined ? undefined : parmi(Object.keys(K.GARANTIES))(v), garant: texte(200), accordMail: date() },
+  baux: { bien: texte(40, 1), locataire: texte(120), mail: texte(120), debut: date(), finPrevue: date(), depart: date(), montants, jour: v => v === undefined || (Number.isInteger(v) && v >= 1 && v <= 31) ? v : erreur('jour entre 1 et 31 attendu'), depot: nombre(0, G), garantie: v => v === undefined ? undefined : parmi(Object.keys(K.GARANTIES))(v), garant: texte(200), accordMail: date(), emetteurs: liste(x => x.trim() && x.length <= 80, 20) },
+  virements: { bien: texte(40, 1), bail: texte(80, 1), compte: texte(40, 1), date: date(1), montant: nombre(0, G, 1), emetteur: texte(80), ecarte: oui }, // vus dans un relevé, à confirmer ; confirmé : la recette « v_ » suivie du même identifiant existe
   frais: { bien: texte(40, 1), libelle: texte(120, 1), montant: nombre(-G, G, 1), date: date(), sorte: v => v === undefined ? undefined : parmi(Object.keys(K.SORTES))(v) },
   epargnes: { projet: texte(40, 1), date: date(1), montant: nombre(-G, G, 1) },
   etapes: { projet: texte(40, 1), titre: texte(120, 1), genre: parmi(Object.keys(K.ETAPES), 'ville'), date: date(1), fin: date(), lieu: texte(200), note: texte(2000) },
@@ -45,7 +46,7 @@ const FORME = {
   documents: { bien: texte(40, 1), nom: texte(200, 1), fichier: texte(400, 1), taille: nombre(0, G), date: date(1), photo: oui, frais: texte(40), empreinte: texte(16) }, // empreinte : quittance ou reçu fabriqué par Aurum
   acces: { nom: texte(40, 1), role: parmi(Object.keys(ROLES)), droits: v => { const r = {}; for (const [k, max] of [['tableau', 1], ['comptes', 2], ['projets', 2], ['immobilier', 2], ['ia', 1]]) r[k] = Number.isInteger(v?.[k]) && v[k] >= 0 && v[k] <= max ? v[k] : 0; return r; } },
   reglages: { valeur: v => ['string', 'number', 'boolean'].includes(typeof v) && String(v).length < 500 ? v : erreur('réglage invalide') } };
-const NOM = { banques: 'Banque', comptes: 'Compte', releves: 'Solde', projets: 'Projet', depenses: 'Dépense', biens: 'Bien', frais: 'Frais', documents: 'Document', epargnes: 'Épargne', etapes: 'Étape', postes: 'Budget', taches: 'Tâche', textes: 'Texte', pieces: 'Fichier', recettes: 'Recette', baux: 'Bail', contacts: 'Contact', acces: 'Accès', reglages: 'Réglage' };
+const NOM = { banques: 'Banque', comptes: 'Compte', releves: 'Solde', projets: 'Projet', depenses: 'Dépense', biens: 'Bien', frais: 'Frais', documents: 'Document', epargnes: 'Épargne', etapes: 'Étape', postes: 'Budget', taches: 'Tâche', textes: 'Texte', pieces: 'Fichier', recettes: 'Recette', baux: 'Bail', virements: 'Virement', contacts: 'Contact', acces: 'Accès', reglages: 'Réglage' };
 function valider(c, v) {
   const f = FORME[c]; if (!f) erreur('collection inconnue'); const r = {};
   for (const k of Object.keys(f)) { let x; try { x = f[k](v[k]); } catch (e) { throw new Error(`${NOM[c]}, ${k} : ${e.message}.`); } if (x !== undefined) r[k] = x; }
@@ -53,7 +54,7 @@ function valider(c, v) {
 }
 
 // Chaque élément garde la date de sa dernière modification (m), et f donne celle des champs plus anciens. Deux versions se réunissent donc champ par champ.
-const GROUPES = { comptes: [['type', 'devise'], ['investi', 'investiDevise']], acces: [['role', 'droits']] }, REVIENNENT = ['banques', 'comptes', 'releves', 'projets', 'depenses', 'biens', 'frais', 'epargnes', 'etapes', 'postes', 'taches', 'textes', 'recettes', 'baux', 'contacts'], js = v => JSON.stringify(v ?? null);
+const GROUPES = { comptes: [['type', 'devise'], ['investi', 'investiDevise']], acces: [['role', 'droits']] }, REVIENNENT = ['banques', 'comptes', 'releves', 'projets', 'depenses', 'biens', 'frais', 'epargnes', 'etapes', 'postes', 'taches', 'textes', 'recettes', 'baux', 'virements', 'contacts'], js = v => JSON.stringify(v ?? null);
 const quand = (x, k) => x.f?.[k] ?? (k in x.v ? x.m : 0);
 const recent = (x, y) => !x ? y : !y ? x : x.m !== y.m ? (x.m > y.m ? x : y) : JSON.stringify(x) >= JSON.stringify(y) ? x : y;
 function joindre(c, x, y) {

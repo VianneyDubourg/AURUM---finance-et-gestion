@@ -161,6 +161,24 @@
     const t = [r.bien, r.bail || '', r.mois || '', r.date, centimes(r.montant), simple(r.libelle)].join('|'); let a = 0xdeadbeef, b = 0x41c6ce57; for (let i = 0; i < t.length; i++) { const c = t.charCodeAt(i); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); }
     a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909); b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909); const i = 'p' + (a >>> 0).toString(16).padStart(8, '0') + (b >>> 0).toString(16).padStart(8, '0'); for (let n = 1; ; n++) { const k = n > 1 ? `${i}_${n}` : i; if (!pris[k]) return k; }
   }
+  // Qui a payé, tiré du libellé de la banque : sans numéro, ni référence, ni mois.
+  const VIDES = new Set('VIR VIREMENT VIREMENTS VRT INST INSTANTANE INSTANTANEE SEPA RECU RECUE RECUS EMIS DE DU DES EN LE LA LES POUR ET PAR FAVEUR MR MME MLLE MONSIEUR MADAME LOYER LOYERS CHARGES RENT REF REFERENCE MOTIF PERMANENT CREDIT TRANSFER FROM PAYMENT PAIEMENT NOTPROVIDED EMETTEUR DATE EUR MOIS JANVIER JANV FEVRIER FEVR FEV MARS AVRIL AVR MAI JUIN JUILLET JUIL AOUT SEPTEMBRE SEPT OCTOBRE OCT NOVEMBRE NOV DECEMBRE DEC'.split(' '));
+  const emetteurDe = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().split(/[^A-Z0-9]+/).filter(t => t.length > 1 && !/\d/.test(t) && !VIDES.has(t)).slice(0, 8).join(' ').slice(0, 80).trim();
+  const estCaf = e => /\b(CAF|MSA|ALLOCATIONS FAMILIALES)\b/.test(e || ''), memeEmetteur = (connu, e) => { const a = connu.split(' '), b = new Set((e || '').split(' ')), l = a.filter(t => b.has(t)); return l.length >= a.length * .6 && l.some(t => t.length > 2); };
+  // Les virements qui attendent une réponse, avec le bail et le mois proposés. Un paiement déjà noté à la main, au même montant et à dix jours près, n'est pas proposé une deuxième fois.
+  function attentes(virements, baux, recettes, biens, date) {
+    const V = Object.entries(virements).filter(([i, v]) => !v.ecarte && !recettes['v_' + i] && baux[v.bail] && biens[baux[v.bail].bien]).sort(([i, x], [j, y]) => x.date < y.date ? -1 : x.date > y.date ? 1 : i < j ? -1 : 1); if (!V.length) return [];
+    const notes = Object.entries(recettes).filter(([i]) => !i.startsWith('v_')).map(([, r]) => r), B = {}, reste = {}, mm = (m, n) => plusMois(m + '-01', n).slice(0, 7);
+    for (const [k, x] of Object.entries(biens)) { const l = Object.entries(baux).filter(([, b]) => b.bien === k); if (l.length) for (const y of suiviLoyers(x, l, Object.entries(recettes).filter(([, r]) => r.bien === k), date).baux) { B[y.id] = { ...y, devise: x.devise }; for (const m of y.mois) reste[y.id + '|' + m.mois] = centimes(m.reste); } }
+    const dedans = (j, m) => B[j].b.debut?.slice(0, 7) <= m && !(B[j].fin?.slice(0, 7) < m), du = (j, m) => reste[j + '|' + m] ??= dedans(j, m) ? centimes(loyerDu(B[j].b, m).loyer) : 0, l = [];
+    for (const [id, v] of V) {
+      let n = -1; notes.forEach((r, i) => { if (r.bien === v.bien && centimes(r.montant) === centimes(v.montant) && Math.abs(num(r.date) - num(v.date)) <= 10 && (n < 0 || Math.abs(num(r.date) - num(v.date)) < Math.abs(num(notes[n].date) - num(v.date)))) n = i; }); if (n >= 0) { notes.splice(n, 1); continue; }
+      const m = v.date.slice(0, 7), t = centimes(v.montant), ordre = (estCaf(v.emetteur) ? [-1, 0, -2, -3, 1] : +v.date.slice(8) >= 20 ? [0, 1, -1, -2, -3] : [0, -1, -2, -3, 1]).map(q => mm(m, q)).filter(q => dedans(v.bail, q)); /* l'aide au logement d'un mois arrive le mois suivant */
+      const mois = ordre.find(q => du(v.bail, q) === t) || ordre.find(q => du(v.bail, q) > 0) || B[v.bail].mois.find(q => du(v.bail, q.mois) > 0)?.mois || ordre[0] || (m < B[v.bail].b.debut.slice(0, 7) ? B[v.bail].b.debut.slice(0, 7) : B[v.bail].fin.slice(0, 7)), avant = du(v.bail, mois); reste[v.bail + '|' + mois] = Math.max(0, avant - t);
+      const choix = Object.values(B).filter(y => y.b.debut && y.devise === B[v.bail].devise).flatMap(y => [...new Set([...(y.id === v.bail ? [mois] : []), ...[-3, -2, -1, 0, 1].map(q => mm(m, q)).filter(q => dedans(y.id, q)), ...y.mois.filter(q => q.reste).map(q => q.mois)])].sort().reverse().map(q => ({ bail: y.id, mois: q })));
+      l.push({ id, v, bail: v.bail, mois, reste: Math.max(0, avant - t) / 100, trop: Math.max(0, t - avant) / 100, choix });
+    } return l;
+  }
   // Ce que devient un placement : une mise, un versement chaque mois, un rendement par an.
   const placement = (mise, mensuel, taux, annees) => { const q = (1 + taux / 100) ** (1 / 12); let v = mise; const l = [v]; for (let i = 1; i <= Math.round(annees * 12); i++) { v = v * q + mensuel; if (!(i % 12) || i === Math.round(annees * 12)) l.push(v); } return { annees: l, valeur: v, verse: mise + mensuel * Math.round(annees * 12) }; };
 
@@ -197,5 +215,5 @@
   const pct = (v, k = 1) => new Intl.NumberFormat('fr-FR', { maximumFractionDigits: k, minimumFractionDigits: 0 }).format(v).replace('-', '−') + '\u00a0%';
   const simple = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim().replace(/\s+/g, ' ');
 
-  return { COULEURS, MONNAIES, CRYPTOS, TYPES, num, iso, plus, plusMois, jourLocal, estDate, lireNombre, ambigu, precise, ecrit, Cours, historique, soldeA, total, netBien, patrimoine, vendu, present, moisEntre, ajouterMois, objectif, deCote, bilan, rangerMontants, loyerDu, moisLoyers, suiviLoyers, partLouee, changerMontant, montantSeul, idPaiement, GARANTIES, placement, idPoste, CATEGORIES, SECTIONS, ETAPES, SORTES, sectionsDe, butDe, pointA, tendance, prevoir, format, signe, dateLongue, pct, simple };
+  return { COULEURS, MONNAIES, CRYPTOS, TYPES, num, iso, plus, plusMois, jourLocal, estDate, lireNombre, ambigu, precise, ecrit, Cours, historique, soldeA, total, netBien, patrimoine, vendu, present, moisEntre, ajouterMois, objectif, deCote, bilan, rangerMontants, loyerDu, moisLoyers, suiviLoyers, partLouee, changerMontant, montantSeul, idPaiement, emetteurDe, memeEmetteur, estCaf, attentes, GARANTIES, placement, idPoste, CATEGORIES, SECTIONS, ETAPES, SORTES, sectionsDe, butDe, pointA, tendance, prevoir, format, signe, dateLongue, pct, simple };
 });
