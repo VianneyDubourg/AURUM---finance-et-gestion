@@ -29,7 +29,7 @@ Tu peux tout faire depuis cette page : lire l'état, écrire des commandes, vér
 
 ## Commandes
 banque | nom | site web
-  Banque connue (Westpac, BoursoBank…) : écris son nom courant, son logo et sa couleur viennent seuls.
+  Banque connue (BoursoBank, Revolut…) : écris son nom courant, son logo et sa couleur viennent seuls.
 compte | banque | nom | type | devise | taux par an | argent mis | origine
   type : courant, epargne, placement, crypto, autre. Devise : EUR, AUD, USD… ou BTC, ETH… pour une crypto.
   Origine : « virement » si l'argent vient d'un autre compte déjà noté ici dont le solde va baisser d'autant. S'il est déjà à jour, laisse vide.
@@ -102,17 +102,17 @@ Pour un PDF, une capture ou une page de banque :
 6. « Attention » dans une réponse : relis le relevé, puis demande à l'utilisateur avant d'appliquer.
 7. Beaucoup d'opérations ? Fais un bloc par mois, du plus ancien au plus récent.
 Si tu ne lis pas un montant avec certitude, demande-le.
-Pour un placement sans relevé (Bricks par exemple) : « solde » pour la valeur totale du jour, « argent mis » pour le total versé.
+Pour un placement sans relevé (une assurance vie par exemple) : « solde » pour la valeur totale du jour, « argent mis » pour le total versé.
 
 ## Exemples
 releve | BoursoBank | Courant | 2026-12-01 | 1250,40 | 2026-12-24 | 1100,40
 op | 2026-12-03 | -200 | Loyer
 op | 2026-12-10 | 50 | Remboursement
 fin
-solde | Westpac | Life | 11 740,55 | 2026-12-24
-compte | Bitstack | Bitcoin | crypto | BTC
-achat | Bitstack | Bitcoin | 0,00031 | 25 | 24/12/2026
-depense | Australie | Billet d'avion | 890 | 2026-09-01 | payé`;
+solde | BoursoBank | Livret A | 2 540,55 | 2026-12-24
+compte | Binance | Bitcoin | crypto | BTC
+achat | Binance | Bitcoin | 0,00031 | 25 | 24/12/2026
+depense | Japon | Billet d'avion | 890 | 2026-09-01 | payé`;
 
 const pareils = (a, b) => { const k = Object.keys(a); return k.length === Object.keys(b).length && k.every(x => a[x] === b[x] || (typeof a[x] === 'object' && JSON.stringify(a[x]) === JSON.stringify(b[x]))); };
 const n2 = v => v === undefined || v === null ? '' : K.ecrit(v);
@@ -248,7 +248,7 @@ function analyser(D, acces, script) {
     } };
   let bloc = null; // relevé en cours de lecture : ses lignes sont vérifiées ensemble
   const finir = () => {
-    const { x: [b, n, d0, s0, d1, s1], ops } = bloc, tot = d => { if (d > K.plus(auj, 1)) throw new Error(`Le ${d} est dans le futur.`); return d; } /* demain est permis : en Australie, on y est déjà */, { id, c, nom } = compte(b, n), de = tot(dt(d0, '')), a = tot(dt(d1, '')); if (!de || !a) throw new Error('Il manque la date de début ou de fin.'); if (a < de) throw new Error('La date de fin est avant la date de début.');
+    const { x: [b, n, d0, s0, d1, s1], ops } = bloc, tot = d => { if (d > K.plus(auj, 1)) throw new Error(`Le ${d} est dans le futur.`); return d; } /* demain est permis : ailleurs dans le monde, on y est parfois déjà */, { id, c, nom } = compte(b, n), de = tot(dt(d0, '')), a = tot(dt(d1, '')); if (!de || !a) throw new Error('Il manque la date de début ou de fin.'); if (a < de) throw new Error('La date de fin est avant la date de début.');
     const av = nb(s0, 'solde de début', true, c.devise), ap = nb(s1, 'solde de fin', true, c.devise), fautes = [], l = ops.map(o => { try { if (!o.x[0] || !o.x[1]) throw new Error('Une opération s’écrit : op | date | montant | libellé.'); const d = tot(dt(o.x[0])); if (d < de || d > a) throw new Error(`L’opération du ${d} est en dehors du relevé (${de} à ${a}).`); return { d, m: nb(o.x[1], 'montant', true, c.devise) }; } catch (e) { fautes.push({ n: o.n, texte: o.t, ok: false, message: e.message }); return { d: '', m: 0 }; } }).sort((p, q) => p.d < q.d ? -1 : p.d > q.d ? 1 : 0), t = av + l.reduce((s, o) => s + o.m, 0), k = K.CRYPTOS[c.devise] ? 1e-8 : .005;
     if (fautes.length) { lignes.push(...fautes); throw new Error(`${fautes.length} opération${fautes.length > 1 ? 's' : ''} à corriger dans ce relevé, voir la ligne ${fautes.map(f => f.n).slice(0, 10).join(', ')}.`); }
     if (Math.abs(t - ap) >= k) throw new Error(`Le compte n’y est pas : ${K.format(av, c.devise)} + les ${l.length} opérations = ${K.format(t, c.devise)}, le relevé dit ${K.format(ap, c.devise)}. Écart : ${K.format(ap - t, c.devise)}. Il manque une opération, ou un montant ou un signe est faux.`);

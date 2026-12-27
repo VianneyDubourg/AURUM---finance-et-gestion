@@ -22,7 +22,7 @@ function tableauxExcel(b) { // un .xlsx est un zip de fichiers XML
   return Object.keys(F).filter(n => /^xl\/worksheets\/[^/]+\.xml$/.test(n)).sort().map(n => [...F[n]().matchAll(/<row\b[^>]*>([\s\S]*?)<\/row>/g)].map(r => { const l = []; for (const c of r[1].matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) { const ref = /\br="([A-Z]+)/.exec(c[1])?.[1], i = ref ? [...ref].reduce((a, x) => a * 26 + x.charCodeAt(0) - 64, 0) - 1 : l.length, t = /\bt="(\w+)"/.exec(c[1])?.[1], v = /<v\b[^>]*>([\s\S]*?)<\/v>/.exec(c[2] || '')?.[1]; if (i > 200) continue; l[i] = t === 's' ? S[Number(v)] ?? '' : t === 'inlineStr' ? clair(c[2]) : v === undefined ? '' : t === 'str' ? clair(v) : Number.isFinite(Number(v)) ? { n: Number(v) } : clair(v); } return Array.from(l, x => x ?? ''); }).filter(r => r.some(x => x !== '')));
 }
 
-// Dates : l'ordre jour/mois se décide sur toute la colonne. À égalité, le jour vient en premier (France, Australie).
+// Dates : l'ordre jour/mois se décide sur toute la colonne. À égalité, le jour vient en premier.
 const MOIS = [['jan'], ['feb', 'fev'], ['mar'], ['apr', 'avr'], ['may', 'mai'], ['jun', 'juin'], ['jul', 'juil'], ['aug', 'aou'], ['sep'], ['oct'], ['nov'], ['dec']];
 function lireDates(col) {
   const morceaux = col.map(x => { if (x?.n) return x.n > 25569 && x.n < 80000 ? { iso: K.iso(Math.floor(x.n) - 25569) } : null; const s = K.simple(x ?? ''); let m = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?!\d)/.exec(s) || /^(\d{4})(\d{2})(\d{2})(?:\d{6}.*)?$/.exec(s); if (m) return { iso: `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}` };

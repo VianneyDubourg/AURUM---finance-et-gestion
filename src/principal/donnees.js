@@ -242,7 +242,7 @@ class Donnees {
     for (const [c, z] of Object.entries(ZONE)) v[c] = a.droits[z] ? this.liste(c) : {};
     const cours = this.liste('cours'), ici = K.jourLocal(), demain = K.plus(ici, 1), auj = Object.values(this.liste('releves')).some(r => r.date === demain) ? demain : ici, T = K.total(this.liste('comptes'), this.liste('releves'), cours, v.reglages.devise1, auj);
     if (a.droits.tableau && a.droits.immobilier) v.patrimoine = K.patrimoine(this.liste('biens'), cours, v.reglages.devise1, auj);
-    v.jour = auj; // un solde noté en Australie peut être daté de demain vu de France
+    v.jour = auj; // un solde noté dans un autre fuseau horaire peut être daté de demain vu de France
     if (a.droits.tableau) v.tableau = { serie: T.serie, incomplet: T.manque.length, partiel: T.partiel, tendance: K.tendance(T.serie, Object.values(this.liste('releves')).map(r => r.date), auj) };
     v.cours = a.droits.comptes || a.droits.projets || a.droits.immobilier || a.droits.tableau ? cours : {}; v.valeurs = a.droits.comptes ? T.parCompte : {};
     if (a.admin) v.tousAcces = this.liste('acces'); if (a.admin || a.droits.ia) v.journal = Object.entries(this.liste('journal')).map(([id, j]) => ({ id, m: this.d.journal[id].m, date: j.date, titre: j.titre, par: j.par, annule: !!j.annule, fixe: !j.faits.length, zones: j.zone ? [j.zone] : [...new Set(j.faits.map(f => ZONE[f.c] || 'admin'))] })).filter(j => a.admin || (j.zones.length && j.zones.every(z => a.droits[z]))).sort((x, y) => y.m - x.m).slice(0, 40);

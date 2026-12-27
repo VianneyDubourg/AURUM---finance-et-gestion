@@ -167,7 +167,7 @@
   // Un même poste rempli sur deux ordinateurs reste une seule ligne : son identifiant vient du projet et du nom.
   const idPoste = (pid, nom) => { let a = 0xdeadbeef, b = 0x41c6ce57; for (const c of simple(nom)) { const n = c.codePointAt(0); a = Math.imul(a ^ n, 2654435761); b = Math.imul(b ^ n, 1597334677); } return `${pid}_${(a >>> 0).toString(36)}${(b >>> 0).toString(36)}`; };
   const CATEGORIES = {
-    voyage: { nom: 'Voyage', sections: ['frise', 'budget', 'photos', 'documents'], postes: ['Transport (vol, train)', 'Sur place (voiture, scooter, essence)', 'Logement', 'Nourriture', 'Activités', 'Assurance et visa'] },
+    voyage: { nom: 'Voyage', sections: ['frise', 'budget', 'photos', 'documents'], postes: ['Transport (vol, train)', 'Sur place (voiture, train, essence)', 'Logement', 'Nourriture', 'Activités', 'Assurance et visa'] },
     achat: { nom: 'Achat', sections: ['budget', 'photos', 'documents'], postes: ['Prix', 'Livraison et frais', 'Assurance', 'Accessoires', 'Entretien'] },
     investissement: { nom: 'Investissement', sections: ['placement', 'budget', 'documents', 'photos'], postes: ['Mise de départ', 'Frais', 'Matériel', 'Conseil'] },
     logement: { nom: 'Logement et travaux', sections: ['budget', 'taches', 'photos', 'documents'], postes: ['Apport', 'Notaire', 'Travaux', 'Meubles', 'Déménagement', 'Caution'] },
