@@ -1,5 +1,15 @@
 [
  {
+  "version": "1.4.1",
+  "points": [
+   {
+    "icone": "comptes",
+    "nom": "Vrais intérêts",
+    "detail": "Sur un compte avec un relevé, Aurum sépare ce que la banque t’a versé en intérêts de l’argent que tu as mis. Importe tes relevés encore une fois pour les voir : rien n’est compté deux fois."
+   }
+  ]
+ },
+ {
   "version": "1.4.0",
   "points": [
    {

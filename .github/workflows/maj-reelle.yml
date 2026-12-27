@@ -11,7 +11,7 @@ jobs:
     env: { PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: 1 }
     strategy:
       fail-fast: false
-      matrix: { depart: ['4881e73', '9b07ac5'] }
+      matrix: { depart: ['9b07ac5', '96dedd8'] }
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }

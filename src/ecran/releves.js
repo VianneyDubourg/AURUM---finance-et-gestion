@@ -18,6 +18,7 @@ const Releves = (() => {
         else {
           t.push(['g', q.solde !== undefined ? 'Écrit par toi.' : SUR[a.sur] + (a.depuis ? ` le ${D(a.depuis)}.` : '')]); if (a.importe && a.nouvelles < a.nombre) t.push(['g', a.nouvelles ? `Déjà importé jusqu’au ${D(a.importe)}. ${s(a.nouvelles, 'opération')} après cette date.` : `Déjà importé jusqu’au ${D(a.importe)}.`]);
           if (a.neufs) t.push(['ok', `${s(a.neufs, 'jour')} de plus dans la courbe.`]); else if (a.rien && !a.conflits.length) t.push(['ok', 'Tout est déjà dans Aurum.']);
+          if (a.interets) t.push(['ok', `${fmt(a.interets)} d’intérêts reçus dans ce relevé.`]);
           if (a.garde) t.push(['g', `Le ${D(a.garde.d)}, Aurum connaît plus d’opérations que ce fichier et garde ${fmt(a.garde.note)}.`]);
           if (a.complete) t.push(['ok', `Le ${D(a.complete.d)} n’était pas fini au dernier import : ${fmt(a.complete.avant)} devient ${fmt(a.complete.releve)}.`]);
           if (a.suite) t.push(['alerte', `Ce relevé finit à ${fmt(a.suite.releve)}, mais le suivant, déjà importé, part de ${fmt(a.suite.apres)} le ${D(a.suite.d)}. Vérifie que c’est le bon compte.`]);
