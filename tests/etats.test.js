@@ -46,3 +46,19 @@ test('valeurs refusées, et zone Immobilier respectée', async () => {
   const { D, acces: a } = await neuf(); cmd(D, a, TEXTE); const [i, l] = Object.entries(D.liste('lieux'))[0]; for (const elements of [[{ nom: 'Sol', etat: 'parfait' }], [{ etat: 'bon' }], 'x']) assert.throws(() => D.ecrire([{ c: 'lieux', id: i, v: { ...l, elements } }], 'x', 'Alex'));
   const { ZONE } = require('../src/principal/donnees'); if (ZONE) assert.deepEqual([ZONE.etats, ZONE.lieux], ['immobilier', 'immobilier']);
 });
+test('sans bail, le nom décide : jamais l’entrée d’un autre locataire', () => {
+  const e = (sorte, date, x) => ({ bien: 's', sorte, date, ...x }), T = { a: e('entree', '2020-01-01', { locataire: 'Camille' }), b: e('sortie', '2026-01-01', { locataire: 'Dominique' }), c: e('sortie', '2026-02-01', { locataire: 'camille', bail: 'x' }) };
+  assert.equal(K.memeLocataire(T.a, T.b), false); assert.equal(K.memeLocataire({}, {}), false); assert.equal(K.etatAvant(T, 'c'), 'a'); assert.equal(K.memeLocataire(T.a, T.c), true);
+});
+test('remarque sur deux lignes, barre dans un nom, deux fois le même jour : le texte de l’IA reste relisible', async () => {
+  const { D, acces: a } = await neuf(); cmd(D, a, TEXTE); const so = E(D, 'sortie', '2026-12-20'), x = D.lire('etats', so); D.ecrire([{ c: 'etats', id: so, v: { ...x, note: 'un\ndeux | trois', locataire: 'Ancien Nom', fini: '2026-12-20' } }, { c: 'etats', id: 'zz', v: { ...x, note: undefined } }, { c: 'lieux', id: 'l9', v: { etat: so, nom: 'Coin | nuit', rang: 9, elements: [{ nom: 'Lit | bas', etat: 'bon', note: 'a\nb' }] } }], 'x', 'Alex');
+  const r = Cmd.analyser(D, a, Cmd.etat(D, a)); const lu = Object.keys(D.liste('etats')).sort().find(i => i === so || i === 'zz'); assert.equal(lu, so); assert.match(Cmd.etat(D, a), /deuxième état des lieux/); assert.match(r.lignes.find(l => !l.ok)?.message || 'même type', /même type/); assert.ok(!r.changements.some(c => c.c === 'lieux'));
+});
+test('terminé sur un ordinateur, modifié sur un autre : on prévient', async () => {
+  const { D, acces: a } = await neuf(); cmd(D, a, TEXTE); const f = path.join(dir(), 'B.aurum'); fs.copyFileSync(D.chemin, f); const B = await Donnees.ouvrir(f, a, '1234', {}), so = E(D, 'sortie', '2026-12-20'), [i, l] = K.suiteLieux(D.liste('lieux'), so)[0];
+  D.ecrire([{ c: 'etats', id: so, v: { ...D.lire('etats', so), fini: '2026-12-20' } }], 'x', 'Alex'); B.ecrire([{ c: 'lieux', id: i, v: { ...l, elements: [{ nom: 'Sol', etat: 'bon' }] } }], 'x', 'Alex'); D.absorber(Donnees.entete(f)); assert.match(D.avis.join(), /terminé sur un ordinateur, mais modifié sur un autre/); D.avis.length = 0; D.absorber(Donnees.entete(f)); assert.deepEqual(D.avis, []);
+});
+test('annuler la création d’une pièce qui a déjà des photos est refusé', async () => {
+  const { D, acces: a } = await neuf(); cmd(D, a, TEXTE); const so = E(D, 'sortie', '2026-12-20'); D.ecrire([{ c: 'lieux', id: 'n1', v: { etat: so, nom: 'Cave', rang: 9 } }], 'Pièce ajoutée', 'Alex'); const [j] = Object.entries(D.liste('journal')).find(([, y]) => y.titre === 'Pièce ajoutée');
+  D.ecrire([{ c: 'documents', id: 'p1', v: { bien: D.lire('etats', so).bien, nom: 'a.jpg', fichier: 'S/a.jpg', taille: 1, date: '2026-12-20', photo: true, lieu: 'n1' } }], null, 'Alex'); assert.throws(() => D.annuler(j), /photos/); assert.ok(D.lire('lieux', 'n1'));
+});

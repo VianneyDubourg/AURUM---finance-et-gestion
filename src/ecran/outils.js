@@ -64,10 +64,10 @@ function saisir({ titre, champs, ok = 'Enregistrer', surOk, supprimer, large, ap
   f.onsubmit = async e => {
     e.preventDefault(); if (encours) return; err.textContent = ''; const r = {};
     for (const c of champs) { const el = f.elements[c.n]; if (!el) continue; const v = c.type === 'case' ? el.checked : el.value.trim(); if (c.type === 'nombre') { if (v === '') r[c.n] = undefined; else { const pour = c.nom.includes('%'), n = K.lireNombre(pour ? v.replace(/\s*%$/, '') : v); if (n === null) { err.textContent = `« ${v} » n’est pas un ${pour ? 'pourcentage' : 'montant'}.`; el.focus(); return; } if (K.ambigu(v) && v !== el.defaultValue && !(typeof c.libre === 'function' ? c.libre(f) : c.libre)) { err.textContent = K.precise(v); el.focus(); return; } r[c.n] = n; } } else r[c.n] = v === '' ? undefined : c.type === 'mdp' ? el.value : v; }
-    encours = true; try { if (await surOk(r) !== false) B.close(); } catch (x) { err.textContent = x.message; } finally { encours = false; }
+    encours = true; try { if (await surOk(r) !== false && f.isConnected) B.close(); /* une autre boîte a pu s'ouvrir entre-temps */ } catch (x) { err.textContent = x.message; } finally { encours = false; }
   };
   for (const c of champs) if (c.type === 'banque') listeBanques(f.elements[c.n], $(`#l-${c.n}`, f), x => c.choisie?.(f, x));
-  if (B.open) B.close(); B.showModal(); apres?.(f, B); const p = $('[autofocus],input:not([type=color]):not([type=checkbox]),select,textarea', f); p?.focus(); if (p?.select && p.type !== 'date') p.select();
+  if (B.open) B.close(); B.showModal(); if (apres?.(f, B) === 'garde') return; /* le curseur est déjà placé */ const p = $('[autofocus],input:not([type=color]):not([type=checkbox]),select,textarea', f); p?.focus(); if (p?.select && p.type !== 'date') p.select();
 }
 
 // Liste des banques sous le champ : les tiennes d'abord, puis les banques connues. Un autre nom reste permis.

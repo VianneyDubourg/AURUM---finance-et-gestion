@@ -216,9 +216,30 @@
   const suiteLieux = (lieux, etat) => Object.entries(lieux).filter(([, l]) => l.etat === etat).sort(([i, x], [j, y]) => (x.rang ?? 0) - (y.rang ?? 0) || (i < j ? -1 : 1)), rangEtat = e => Object.keys(ETATS).indexOf(e), pire = (avant, apres) => !!avant && !!apres && rangEtat(apres) > rangEtat(avant);
   const ordreEtat = ([i, x]) => x.date + { sortie: 0, visite: 1, entree: 2 }[x.sorte] + i; // le même jour, l'ancien locataire sort avant que le nouveau entre
   const suiteEtats = (etats, bien) => Object.entries(etats).filter(([, x]) => x.bien === bien).sort((a, b) => ordreEtat(a) < ordreEtat(b) ? -1 : 1);
+  const memeLocataire = (x, y) => x.bail && y.bail ? x.bail === y.bail : !!x.locataire && simple(x.locataire) === simple(y.locataire || ''); // sans bail d'un côté, le nom décide ; sans nom non plus, on ne sait pas
   // L'état des lieux auquel comparer : l'entrée du même locataire pour une sortie, sinon le dernier fait avant.
-  function etatAvant(etats, id) { const e = etats[id], l = suiteEtats(etats, e.bien).filter(x => ordreEtat(x) < ordreEtat([id, e])).reverse(); return (e.sorte === 'sortie' && l.find(([, x]) => x.sorte === 'entree' && x.bail === e.bail) || l[0])?.[0] ?? null; }
+  function etatAvant(etats, id) { const e = etats[id], l = suiteEtats(etats, e.bien).filter(x => ordreEtat(x) < ordreEtat([id, e])).reverse(); return (e.sorte === 'sortie' && l.find(([, x]) => x.sorte === 'entree' && memeLocataire(x, e)) || l[0])?.[0] ?? null; }
   const elementAvant = (lieux, etat, piece, nom) => etat ? suiteLieux(lieux, etat).find(([, l]) => simple(l.nom) === simple(piece))?.[1].elements?.find(x => simple(x.nom) === simple(nom)) : undefined;
+
+  // Relances : ce qui est en retard, ce qu'il est temps d'écrire au locataire, et ce qui l'empêche. Rien ne part tout seul.
+  const DELAIS = { alerte: 1, rappel: 5, ferme: 15 }, SORTES_RELANCE = { rappel: 'Rappel', ferme: 'Relance ferme', visale: 'Impayé déclaré à Visale' };
+  // Le compte où arrivent les loyers d'un bail : celui de ses derniers virements, sinon tous les comptes courants ou d'épargne de la même monnaie.
+  function dernierReleve({ comptes, virements }, id, devise) {
+    const v = Object.values(virements).filter(x => x.bail === id && !x.ecarte && comptes[x.compte] && !comptes[x.compte].ferme).sort((a, b) => a.date < b.date ? 1 : -1)[0], l = v ? [comptes[v.compte]] : Object.values(comptes).filter(c => !c.ferme && c.devise === devise && ['courant', 'epargne'].includes(c.type));
+    return l.map(c => c.importe).filter(Boolean).sort().at(-1) || null;
+  }
+  function relances(D, date, delais = {}) {
+    const d = { ...DELAIS, ...delais }, r = [], att = attentes(D.virements, D.baux, D.recettes, D.biens, date), nb = v => Object.values(D.relances).filter(v);
+    for (const [bien, x] of Object.entries(D.biens)) { const l = Object.entries(D.baux).filter(([, b]) => b.bien === bien); if (!l.length) continue;
+      for (const { id, b, mois } of suiviLoyers(x, l, Object.entries(D.recettes).filter(([, y]) => y.bien === bien), date).baux) {
+        const M = mois.filter(m => m.retard).map(m => ({ mois: m.mois, du: m.du, recu: m.recu, reste: m.reste, limite: m.limite, jours: num(date) - num(m.limite) })).filter(m => m.jours >= d.alerte); if (!M.length) continue;
+        const faites = nb(y => y.bail === id).sort((p, q) => p.date < q.date ? 1 : -1), deja = (m, s) => faites.some(y => y.mois === m.mois && s.includes(y.sorte)), sorte = M.some(m => m.jours >= d.ferme && !deja(m, ['ferme'])) ? 'ferme' : M.some(m => m.jours >= d.rappel && !deja(m, ['rappel', 'ferme'])) ? 'rappel' : null;
+        const pause = !!b.pause && !(b.pauseFin && b.pauseFin < date), releve = dernierReleve(D, id, x.devise), limite = M.map(m => m.limite).sort().at(-1), bloque = att.some(a => a.bail === id || a.v.bien === bien) ? 'confirmer' : !releve || releve <= limite ? 'releve' : null;
+        const V = b.garantie === 'visale' ? M.filter(m => !deja(m, ['visale'])) : [], fin = V.length && b.visaleJours !== undefined ? plus(V[0].limite, b.visaleJours) : null;
+        r.push({ bail: id, bien, devise: x.devise, mois: M, total: M.reduce((t, m) => t + centimes(m.reste), 0) / 100, jours: Math.max(...M.map(m => m.jours)), sorte, derniere: faites.find(y => y.sorte !== 'visale') || null, pause, releve, limite, bloque, ...(V.length ? { visale: { mois: V.map(m => m.mois), fin, reste: fin ? num(fin) - num(date) : null } } : {}) });
+      } }
+    return r.sort((a, b) => b.jours - a.jours);
+  }
 
   // Ce que devient un placement : une mise, un versement chaque mois, un rendement par an.
   const placement = (mise, mensuel, taux, annees) => { const q = (1 + taux / 100) ** (1 / 12); let v = mise; const l = [v]; for (let i = 1; i <= Math.round(annees * 12); i++) { v = v * q + mensuel; if (!(i % 12) || i === Math.round(annees * 12)) l.push(v); } return { annees: l, valeur: v, verse: mise + mensuel * Math.round(annees * 12) }; };
@@ -256,5 +277,5 @@
   const pct = (v, k = 1) => new Intl.NumberFormat('fr-FR', { maximumFractionDigits: k, minimumFractionDigits: 0 }).format(v).replace('-', '−') + '\u00a0%';
   const simple = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim().replace(/\s+/g, ' ');
 
-  return { COULEURS, MONNAIES, CRYPTOS, TYPES, num, iso, plus, plusMois, jourLocal, estDate, lireNombre, ambigu, precise, ecrit, Cours, historique, soldeA, total, netBien, patrimoine, vendu, present, moisEntre, ajouterMois, objectif, deCote, bilan, rangerMontants, loyerDu, moisLoyers, suiviLoyers, partLouee, changerMontant, montantSeul, idPaiement, emetteurDe, memeEmetteur, estCaf, rangement, dejaNotes, estDepot, attentes, doublons, GARANTIES, placement, idPoste, CATEGORIES, SECTIONS, ETAPES, SORTES, sectionsDe, butDe, pointA, tendance, prevoir, interets, ETATS, SORTES_LIEUX, PIECES, suiteLieux, suiteEtats, etatAvant, elementAvant, pire, format, signe, dateLongue, pct, simple };
+  return { COULEURS, MONNAIES, CRYPTOS, TYPES, num, iso, plus, plusMois, jourLocal, estDate, lireNombre, ambigu, precise, ecrit, Cours, historique, soldeA, total, netBien, patrimoine, vendu, present, moisEntre, ajouterMois, objectif, deCote, bilan, rangerMontants, loyerDu, moisLoyers, suiviLoyers, partLouee, changerMontant, montantSeul, idPaiement, emetteurDe, memeEmetteur, estCaf, rangement, dejaNotes, estDepot, attentes, doublons, GARANTIES, placement, idPoste, CATEGORIES, SECTIONS, ETAPES, SORTES, sectionsDe, butDe, pointA, tendance, prevoir, interets, ETATS, SORTES_LIEUX, PIECES, suiteLieux, suiteEtats, memeLocataire, etatAvant, elementAvant, pire, DELAIS, SORTES_RELANCE, relances, format, signe, dateLongue, pct, simple };
 });

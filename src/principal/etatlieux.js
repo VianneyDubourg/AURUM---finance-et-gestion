@@ -3,7 +3,7 @@ const crypto = require('node:crypto'), K = require('../commun/calcul'), { h, laP
 
 function preparer(D, id) {
   const e = D.lire('etats', id), x = e && D.lire('biens', e.bien); if (!x) throw new Error('Cet état des lieux n’existe plus.');
-  const etats = D.liste('etats'), lieux = D.liste('lieux'), docs = Object.entries(D.liste('documents')), a = K.etatAvant(etats, id), avant = e.sorte !== 'entree' && a && etats[a].bail === e.bail ? a : null, b = e.bail && D.lire('baux', e.bail); // jamais l'état des lieux d'un autre locataire
+  const etats = D.liste('etats'), lieux = D.liste('lieux'), docs = Object.entries(D.liste('documents')), a = K.etatAvant(etats, id), avant = e.sorte !== 'entree' && a && K.memeLocataire(etats[a], e) ? a : null, b = e.bail && D.lire('baux', e.bail); // jamais l'état des lieux d'un autre locataire
   const ordre = ([i, p], [j, q]) => p.date < q.date ? -1 : p.date > q.date ? 1 : p.nom.localeCompare(q.nom, 'fr', { numeric: true }) || (i < j ? -1 : 1);
   const pieces = K.suiteLieux(lieux, id).map(([i, l]) => ({ nom: l.nom, photos: docs.filter(([, d]) => d.lieu === i).sort(ordre).map(([k]) => k), elements: (l.elements || []).map(y => { const v = K.elementAvant(lieux, avant, l.nom, y.nom); return { ...y, ...(v?.etat || v?.note ? { avant: { etat: v.etat, note: v.note } } : {}), ...(K.pire(v?.etat, y.etat) ? { pire: true } : {}) }; }) }));
   const releves = c => (e[c] || []).filter(y => y.valeur).map(y => ({ ...y, avant: avant ? etats[avant][c]?.find(z => K.simple(z.nom) === K.simple(y.nom))?.valeur : undefined }));
