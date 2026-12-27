@@ -48,6 +48,11 @@
   const historique = (releves, compte) => Object.values(releves).filter(r => r.compte === compte).map(r => ({ d: r.date, v: r.montant })).sort((a, b) => a.d < b.d ? -1 : 1);
   const soldeA = (h, date) => { let r = null; for (const p of h) { if (p.d > date) break; r = p; } return r; };
 
+  // Compte suivi par relevés : ce qu'il a rapporté est ce que la banque a appelé intérêts, le reste du solde est de l'argent mis. null : pas concerné. lu faux : relevé importé avant que les intérêts soient lus.
+  function interets(c, releves, compte, solde) {
+    if (!c.importe || CRYPTOS[c.devise] || !['courant', 'epargne'].includes(c.type) || c.ferme) return null; if (!c.interets) return { lu: false };
+    const recus = Object.values(releves).reduce((t, r) => r.compte === compte ? t + Math.round((r.interet || 0) * 100) : t, 0) / 100; return { lu: true, recus, mis: Math.round((solde - recus) * 100) / 100, depuis: c.interets };
+  }
   // Total jour par jour. v : total connu ce jour-là. c : variation cumulée, sans compter comme un gain l'arrivée d'un compte que l'on vient d'ajouter.
   function total(comptes, releves, cours, devise, aujourdhui) {
     const C = Cours(cours), par = {}, manque = new Set(); let partiel = null;
@@ -160,5 +165,5 @@
   const pct = (v, k = 1) => new Intl.NumberFormat('fr-FR', { maximumFractionDigits: k, minimumFractionDigits: 0 }).format(v).replace('-', '−') + '\u00a0%';
   const simple = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim().replace(/\s+/g, ' ');
 
-  return { COULEURS, MONNAIES, CRYPTOS, TYPES, num, iso, plus, plusMois, jourLocal, estDate, lireNombre, ambigu, precise, ecrit, Cours, historique, soldeA, total, netBien, patrimoine, vendu, present, moisEntre, ajouterMois, objectif, deCote, bilan, loyersManquants, placement, idPoste, CATEGORIES, SECTIONS, ETAPES, SORTES, sectionsDe, butDe, pointA, tendance, prevoir, format, signe, dateLongue, pct, simple };
+  return { COULEURS, MONNAIES, CRYPTOS, TYPES, num, iso, plus, plusMois, jourLocal, estDate, lireNombre, ambigu, precise, ecrit, Cours, historique, soldeA, total, netBien, patrimoine, vendu, present, moisEntre, ajouterMois, objectif, deCote, bilan, loyersManquants, placement, idPoste, CATEGORIES, SECTIONS, ETAPES, SORTES, sectionsDe, butDe, pointA, tendance, prevoir, interets, format, signe, dateLongue, pct, simple };
 });

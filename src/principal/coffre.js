@@ -2,7 +2,7 @@
 // Une seule clé chiffre les données ; elle est elle-même chiffrée une fois par accès (mot de passe) et une fois avec la clé de secours.
 const crypto = require('node:crypto'), zlib = require('node:zlib');
 const SCRYPT = { N: 1 << 16, r: 8, p: 1, maxmem: 128 * 1024 * 1024 };
-const FORMAT = 3; // 2 : valeur, part et crédit des biens. 3 : sections des projets, photos, loyers, vente, contacts. Un Aurum plus ancien effacerait ces champs, il doit donc refuser le fichier.
+const FORMAT = 4; // 2 : valeur, part et crédit des biens. 3 : sections des projets, photos, loyers, vente, contacts. 4 : intérêts lus dans les relevés. Un Aurum plus ancien effacerait ces champs, il doit donc refuser le fichier.
 const b = x => Buffer.from(x, 'base64');
 
 function fermer(cle, clair, lie) { const iv = crypto.randomBytes(12), c = crypto.createCipheriv('aes-256-gcm', cle, iv); if (lie) c.setAAD(Buffer.from(lie)); const t = Buffer.concat([c.update(clair), c.final()]); return { iv: iv.toString('base64'), sceau: c.getAuthTag().toString('base64'), texte: t.toString('base64') }; }
