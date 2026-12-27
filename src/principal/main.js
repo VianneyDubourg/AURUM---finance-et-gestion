@@ -68,7 +68,10 @@ async function parMail(v, { sujet, corps }) { const p = fichierDoc('documents', 
 // L'import, plus les virements qui ressemblent à un loyer si cet accès gère l'immobilier.
 function preparerReleves(lots, choix) {
   const r = Rel.preparer(D, lots, choix); if (moi().droits.immobilier !== 2 && !moi().admin) return r; const pris = r.apercus.map((a, i) => i).filter(i => choix[i]?.compte && !r.apercus[i].erreur && !r.apercus[i].besoin);
-  Loy.trouver(D, pris.map(i => ({ compte: choix[i].compte, x: lots[i] }))).forEach((l, n) => { if (l.length) { r.apercus[pris[n]].loyers = l.length; r.changements.push(...l); } }); return r;
+  Loy.trouver(D, pris.map(i => ({ compte: choix[i].compte, x: lots[i] }))).forEach((l, n) => { if (l.length) { r.apercus[pris[n]].loyers = l.length; r.changements.push(...l); } });
+  const releves = D.liste('releves'), comptes = D.liste('comptes'); for (const m of r.changements) { const o = { releves, comptes }[m.c]; if (o) { if (m.v) o[m.id] = m.v; else delete o[m.id]; } }
+  for (const i of pris.sort((a, b) => lots[a].ops.at(-1).d < lots[b].ops.at(-1).d ? -1 : 1)) { const k = choix[i].compte, v = Loy.chercheDans(D, k, comptes[k], releves, lots[i], r.apercus[i].solde); if (JSON.stringify(v.loyers) === JSON.stringify(comptes[k].loyers)) continue; comptes[k] = v; const m = r.changements.find(y => y.c === 'comptes' && y.id === k); if (m) m.v = v; else r.changements.push({ c: 'comptes', id: k, v }); }
+  return r;
 }
 
 const F = {
@@ -149,7 +152,7 @@ const F = {
     if (!r.changements.length) return { rien: true, etat: etat() }; D.ecrire(r.changements, r.titre, a.nom); lus = null; cours.actualiser(D); return { etat: fait() };
   },
 
-  relanceMail: async (bail, sujet, corps) => { moi(); D.exiger(acces, 'relances'); D.synchroniser(); const r = D.vue(acces).enRetard.find(x => x.bail === bail), b = D.lire('baux', bail); if (!r) throw new Error('Il n’y a plus de retard sur ce bail.'); if (r.pause) throw new Error('Les relances de ce bail sont en pause.'); if (r.bloque) throw new Error(r.bloque === 'releve' ? 'Importe d’abord un relevé plus récent.' : 'Confirme d’abord les paiements trouvés.'); if (!b.mail) throw new Error('Note d’abord le mail du locataire dans son bail.'); const u = `mailto:${encodeURIComponent(b.mail).replace(/%40/g, '@')}?subject=${encodeURIComponent(String(sujet))}&body=${encodeURIComponent(String(corps).replace(/\r?\n/g, '\r\n'))}`; if (u.length > 2000) throw new Error('Ce texte est trop long pour s’ouvrir dans ton logiciel de mail. Utilise « Copier le texte ».'); await shell.openExternal(u); },
+  relanceMail: async (bail, sujet, corps) => { moi(); D.exiger(acces, 'relances'); D.synchroniser(); const r = D.vue(acces).enRetard.find(x => x.bail === bail), b = D.lire('baux', bail); if (!r) throw new Error('Il n’y a plus de retard sur ce bail.'); if (r.pause) throw new Error('Les relances de ce bail sont en pause.'); if (r.bloque) throw new Error(r.bloque === 'releve' ? 'Il manque un relevé pour être sûr que ce loyer n’est pas payé.' : 'Confirme d’abord les paiements trouvés.'); if (!b.mail) throw new Error('Note d’abord le mail du locataire dans son bail.'); const u = `mailto:${encodeURIComponent(b.mail).replace(/%40/g, '@')}?subject=${encodeURIComponent(String(sujet))}&body=${encodeURIComponent(String(corps).replace(/\r?\n/g, '\r\n'))}`; if (u.length > 2000) throw new Error('Ce texte est trop long pour s’ouvrir dans ton logiciel de mail. Utilise « Copier le texte ».'); await shell.openExternal(u); },
   loyersConfirmer: l => { const a = moi(); for (const c of ['recettes', 'virements', 'baux']) D.exiger(acces, c); D.synchroniser(); const r = Loy.confirmer(D, l); D.ecrire(r.changements, r.titre, a.nom); return { titre: r.titre, etat: fait() }; },
   loyerIgnorer: id => { const a = moi(); D.exiger(acces, 'virements'); const v = D.lire('virements', id); if (!v) throw new Error('Ce paiement n’existe plus.'); D.ecrire([{ c: 'virements', id, v: { ...v, ecarte: true } }], `Virement de ${K.format(v.montant, D.lire('biens', v.bien).devise)} mis de côté`, a.nom); return fait(); },
 

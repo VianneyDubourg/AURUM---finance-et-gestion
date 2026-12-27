@@ -217,26 +217,36 @@
   const ordreEtat = ([i, x]) => x.date + { sortie: 0, visite: 1, entree: 2 }[x.sorte] + i; // le même jour, l'ancien locataire sort avant que le nouveau entre
   const suiteEtats = (etats, bien) => Object.entries(etats).filter(([, x]) => x.bien === bien).sort((a, b) => ordreEtat(a) < ordreEtat(b) ? -1 : 1);
   const memeLocataire = (x, y) => x.bail && y.bail ? x.bail === y.bail : !!x.locataire && simple(x.locataire) === simple(y.locataire || ''); // sans bail d'un côté, le nom décide ; sans nom non plus, on ne sait pas
-  // L'état des lieux auquel comparer : l'entrée du même locataire pour une sortie, sinon le dernier fait avant.
-  function etatAvant(etats, id) { const e = etats[id], l = suiteEtats(etats, e.bien).filter(x => ordreEtat(x) < ordreEtat([id, e])).reverse(); return (e.sorte === 'sortie' && l.find(([, x]) => x.sorte === 'entree' && memeLocataire(x, e)) || l[0])?.[0] ?? null; }
+  const autreLocataire = (x, y) => !memeLocataire(x, y) && !!((x.bail && y.bail) || (x.locataire && y.locataire));
+  // L'état des lieux auquel comparer : pour une sortie, l'entrée du même locataire, ou une entrée sans nom que personne n'a encore quittée ; sinon le dernier fait avant.
+  function etatAvant(etats, id) { const e = etats[id], l = suiteEtats(etats, e.bien).filter(x => ordreEtat(x) < ordreEtat([id, e])).reverse(); if (e.sorte === 'sortie') { const n = l.findIndex(([, x]) => x.sorte === 'entree'), sien = l.find(([, x]) => x.sorte === 'entree' && memeLocataire(x, e)) || (n >= 0 && !autreLocataire(l[n][1], e) && !l.slice(0, n).some(([, x]) => x.sorte === 'sortie') && l[n]); if (sien) return sien[0]; } return l[0]?.[0] ?? null; }
+  // Ce document peut-il montrer l'état d'avant ? Jamais celui laissé par un autre locataire.
+  const montrable = (x, e) => memeLocataire(x, e) || (x.sorte !== 'sortie' && !autreLocataire(x, e));
   const elementAvant = (lieux, etat, piece, nom) => etat ? suiteLieux(lieux, etat).find(([, l]) => simple(l.nom) === simple(piece))?.[1].elements?.find(x => simple(x.nom) === simple(nom)) : undefined;
 
   // Relances : ce qui est en retard, ce qu'il est temps d'écrire au locataire, et ce qui l'empêche. Rien ne part tout seul.
   const DELAIS = { alerte: 1, rappel: 5, ferme: 15 }, SORTES_RELANCE = { rappel: 'Rappel', ferme: 'Relance ferme', visale: 'Impayé déclaré à Visale' };
-  // Le compte où arrivent les loyers d'un bail : celui de ses derniers virements, sinon tous les comptes courants ou d'épargne de la même monnaie.
-  function dernierReleve({ comptes, virements }, id, devise) {
-    const v = Object.values(virements).filter(x => x.bail === id && !x.ecarte && comptes[x.compte] && !comptes[x.compte].ferme).sort((a, b) => a.date < b.date ? 1 : -1)[0], l = v ? [comptes[v.compte]] : Object.values(comptes).filter(c => !c.ferme && c.devise === devise && ['courant', 'epargne'].includes(c.type));
-    return l.map(c => c.importe).filter(Boolean).sort().at(-1) || null;
+  // Les comptes où ce locataire peut avoir payé : celui noté dans le bail et ceux de ses virements récents ; sinon tous les comptes courants de la même monnaie. Mieux vaut demander un relevé de trop que réclamer un loyer déjà payé.
+  function comptesLoyer({ comptes, virements }, id, b, devise, date) {
+    const la = c => comptes[c] && !comptes[c].ferme, l = new Set([b.compteLoyer, ...Object.values(virements).filter(v => v.bail === id && !v.ecarte && v.date > plus(date, -120)).map(v => v.compte)].filter(c => c && la(c))); if (l.size) return [...l];
+    const de = q => Object.keys(comptes).filter(c => la(c) && comptes[c].devise === devise && comptes[c].type === q), courants = de('courant'); return courants.length ? courants : de('epargne');
+  }
+  // Ce qui manque pour être sûr qu'il n'a pas payé : les loyers de ce bail doivent avoir été cherchés sans trou, du début du premier mois en retard jusqu'après la dernière date limite.
+  function releveManquant(D, id, b, M, devise, date) {
+    const l = comptesLoyer(D, id, b, devise, date), des = plus(M[0].mois + '-01', -7) /* un loyer se paie parfois quelques jours en avance */, limite = M.map(m => m.limite).sort().at(-1); if (!l.length) return { raison: 'compte' };
+    for (const compte of l) { const e = D.comptes[compte].loyers?.find(y => y.bail === id), plusieurs = l.length > 1 && !b.compteLoyer; if (!e) return { raison: 'jamais', compte, plusieurs }; if (e.au <= limite) return { raison: 'vieux', compte, plusieurs, date: e.au }; if (e.de > des) return { raison: 'debut', compte, plusieurs, date: e.de }; }
+    return null;
   }
   function relances(D, date, delais = {}) {
-    const d = { ...DELAIS, ...delais }, r = [], att = attentes(D.virements, D.baux, D.recettes, D.biens, date), nb = v => Object.values(D.relances).filter(v);
+    const d = { ...DELAIS, ...delais }, r = [], att = attentes(D.virements, D.baux, D.recettes, D.biens, date), F = Object.values(D.relances).sort((p, q) => p.date < q.date ? 1 : -1);
     for (const [bien, x] of Object.entries(D.biens)) { const l = Object.entries(D.baux).filter(([, b]) => b.bien === bien); if (!l.length) continue;
       for (const { id, b, mois } of suiviLoyers(x, l, Object.entries(D.recettes).filter(([, y]) => y.bien === bien), date).baux) {
-        const M = mois.filter(m => m.retard).map(m => ({ mois: m.mois, du: m.du, recu: m.recu, reste: m.reste, limite: m.limite, jours: num(date) - num(m.limite) })).filter(m => m.jours >= d.alerte); if (!M.length) continue;
-        const faites = nb(y => y.bail === id).sort((p, q) => p.date < q.date ? 1 : -1), deja = (m, s) => faites.some(y => y.mois === m.mois && s.includes(y.sorte)), sorte = M.some(m => m.jours >= d.ferme && !deja(m, ['ferme'])) ? 'ferme' : M.some(m => m.jours >= d.rappel && !deja(m, ['rappel', 'ferme'])) ? 'rappel' : null;
-        const pause = !!b.pause && !(b.pauseFin && b.pauseFin < date), releve = dernierReleve(D, id, x.devise), limite = M.map(m => m.limite).sort().at(-1), bloque = att.some(a => a.bail === id || a.v.bien === bien) ? 'confirmer' : !releve || releve <= limite ? 'releve' : null;
-        const V = b.garantie === 'visale' ? M.filter(m => !deja(m, ['visale'])) : [], fin = V.length && b.visaleJours !== undefined ? plus(V[0].limite, b.visaleJours) : null;
-        r.push({ bail: id, bien, devise: x.devise, mois: M, total: M.reduce((t, m) => t + centimes(m.reste), 0) / 100, jours: Math.max(...M.map(m => m.jours)), sorte, derniere: faites.find(y => y.sorte !== 'visale') || null, pause, releve, limite, bloque, ...(V.length ? { visale: { mois: V.map(m => m.mois), fin, reste: fin ? num(fin) - num(date) : null } } : {}) });
+        let trop = mois.reduce((t, m) => t + centimes(m.trop), 0); /* payé en trop sur un mois : ça couvre d'abord les plus vieux retards */
+        const M = mois.filter(m => m.retard).map(m => { const p = Math.min(trop, centimes(m.reste)); trop -= p; return { mois: m.mois, du: m.du, recu: (centimes(m.recu) + p) / 100, reste: (centimes(m.reste) - p) / 100, limite: m.limite, jours: num(date) - num(m.limite) }; }).filter(m => m.reste > 0 && m.jours >= d.alerte); if (!M.length) continue;
+        const faites = F.filter(y => y.bail === id && M.some(m => m.mois === y.mois)), deja = (m, s) => faites.some(y => y.mois === m.mois && s.includes(y.sorte)), sorte = M.some(m => m.jours >= d.ferme && !deja(m, ['ferme'])) ? 'ferme' : M.some(m => m.jours >= d.rappel && !deja(m, ['rappel', 'ferme'])) ? 'rappel' : null;
+        const pause = !!b.pause && !(b.pauseFin && b.pauseFin < date), manque = releveManquant(D, id, b, M, x.devise, date), bloque = att.some(a => a.bail === id || a.v.bien === bien || a.choix.some(c => c.bail === id)) ? 'confirmer' : manque ? 'releve' : null;
+        const visale = b.garantie === 'visale' ? M.filter(m => !deja(m, ['visale'])).map(m => { const fin = b.visaleJours === undefined ? null : plus(m.limite, b.visaleJours); return { mois: m.mois, fin, reste: fin && num(fin) - num(date) }; }) : [];
+        r.push({ bail: id, bien, devise: x.devise, mois: M, total: M.reduce((t, m) => t + centimes(m.reste), 0) / 100, jours: Math.max(...M.map(m => m.jours)), sorte, derniere: faites.find(y => y.sorte !== 'visale') || null, pause, bloque, manque, ...(visale.length ? { visale } : {}) });
       } }
     return r.sort((a, b) => b.jours - a.jours);
   }
@@ -277,5 +287,5 @@
   const pct = (v, k = 1) => new Intl.NumberFormat('fr-FR', { maximumFractionDigits: k, minimumFractionDigits: 0 }).format(v).replace('-', '−') + '\u00a0%';
   const simple = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim().replace(/\s+/g, ' ');
 
-  return { COULEURS, MONNAIES, CRYPTOS, TYPES, num, iso, plus, plusMois, jourLocal, estDate, lireNombre, ambigu, precise, ecrit, Cours, historique, soldeA, total, netBien, patrimoine, vendu, present, moisEntre, ajouterMois, objectif, deCote, bilan, rangerMontants, loyerDu, moisLoyers, suiviLoyers, partLouee, changerMontant, montantSeul, idPaiement, emetteurDe, memeEmetteur, estCaf, rangement, dejaNotes, estDepot, attentes, doublons, GARANTIES, placement, idPoste, CATEGORIES, SECTIONS, ETAPES, SORTES, sectionsDe, butDe, pointA, tendance, prevoir, interets, ETATS, SORTES_LIEUX, PIECES, suiteLieux, suiteEtats, memeLocataire, etatAvant, elementAvant, pire, DELAIS, SORTES_RELANCE, relances, format, signe, dateLongue, pct, simple };
+  return { COULEURS, MONNAIES, CRYPTOS, TYPES, num, iso, plus, plusMois, jourLocal, estDate, lireNombre, ambigu, precise, ecrit, Cours, historique, soldeA, total, netBien, patrimoine, vendu, present, moisEntre, ajouterMois, objectif, deCote, bilan, rangerMontants, loyerDu, moisLoyers, suiviLoyers, partLouee, changerMontant, montantSeul, idPaiement, emetteurDe, memeEmetteur, estCaf, rangement, dejaNotes, estDepot, attentes, doublons, GARANTIES, placement, idPoste, CATEGORIES, SECTIONS, ETAPES, SORTES, sectionsDe, butDe, pointA, tendance, prevoir, interets, ETATS, SORTES_LIEUX, PIECES, suiteLieux, suiteEtats, memeLocataire, montrable, etatAvant, elementAvant, pire, DELAIS, SORTES_RELANCE, relances, format, signe, dateLongue, pct, simple };
 });

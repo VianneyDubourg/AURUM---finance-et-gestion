@@ -62,3 +62,7 @@ test('annuler la création d’une pièce qui a déjà des photos est refusé', 
   const { D, acces: a } = await neuf(); cmd(D, a, TEXTE); const so = E(D, 'sortie', '2026-12-20'); D.ecrire([{ c: 'lieux', id: 'n1', v: { etat: so, nom: 'Cave', rang: 9 } }], 'Pièce ajoutée', 'Alex'); const [j] = Object.entries(D.liste('journal')).find(([, y]) => y.titre === 'Pièce ajoutée');
   D.ecrire([{ c: 'documents', id: 'p1', v: { bien: D.lire('etats', so).bien, nom: 'a.jpg', fichier: 'S/a.jpg', taille: 1, date: '2026-12-20', photo: true, lieu: 'n1' } }], null, 'Alex'); assert.throws(() => D.annuler(j), /photos/); assert.ok(D.lire('lieux', 'n1'));
 });
+test('une entrée sans nom reste comparable, tant que personne n’est sorti depuis', () => {
+  const e = (sorte, date, x) => ({ bien: 's', sorte, date, ...x }), T = { en: e('entree', '2020-01-01'), vi: e('visite', '2024-01-01'), so: e('sortie', '2026-01-01', { locataire: 'Camille' }), s2: e('sortie', '2026-06-01', { locataire: 'Dominique' }) };
+  assert.equal(K.etatAvant(T, 'so'), 'en'); assert.equal(K.montrable(T.en, T.so), true); assert.equal(K.etatAvant(T, 's2'), 'so'); assert.equal(K.montrable(T.so, T.s2), false);
+});

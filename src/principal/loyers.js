@@ -37,4 +37,10 @@ function confirmer(D, l) {
   }
   for (const i of touches) ch.push({ c: 'baux', id: i, v: baux[i] }); const p = ch[0].v; return { changements: ch, titre: l.length > 1 ? `${l.length} loyers notés` : `${p.libelle} : ${K.format(p.montant, D.lire('biens', p.bien).devise)}` };
 }
-module.exports = { trouver, confirmer };
+// Retient les jours où les loyers ont été cherchés dans un compte, bail par bail. Un nouveau relevé prolonge la période s'il la touche ou si les soldes se suivent ; sinon il manque un relevé entre les deux, et seule la plus récente compte.
+function chercheDans(D, id, c, releves, x, fin) { // x : relevé lu, fin : son solde de fin
+  const debut = x.debut || x.ops[0].d, au = x.ops.at(-1).d, H = K.historique(releves, id), eg = (a, b) => a !== undefined && Math.abs(a - b) < .005, avant = fin - x.ops.reduce((t, o) => t + o.m, 0), baux = Object.entries(D.liste('baux')).filter(([, b]) => b.debut && D.lire('biens', b.bien)?.devise === c.devise);
+  const l = baux.map(([bail]) => { const e = c.loyers?.find(y => y.bail === bail); if (!e) return { bail, de: debut, au }; const touche = debut <= K.plus(e.au, 1) && au >= K.plus(e.de, -1), suit = debut > e.au ? eg(K.soldeA(H, e.au)?.v, avant) : eg(K.soldeA(H, K.plus(e.de, -1))?.v, fin); return touche || suit ? { bail, de: debut < e.de ? debut : e.de, au: au > e.au ? au : e.au } : au > e.au ? { bail, de: debut, au } : e; });
+  return l.length ? { ...c, loyers: l } : c;
+}
+module.exports = { trouver, confirmer, chercheDans };
