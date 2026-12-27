@@ -66,3 +66,14 @@ test('une entrée sans nom reste comparable, tant que personne n’est sorti dep
   const e = (sorte, date, x) => ({ bien: 's', sorte, date, ...x }), T = { en: e('entree', '2020-01-01'), vi: e('visite', '2024-01-01'), so: e('sortie', '2026-01-01', { locataire: 'Camille' }), s2: e('sortie', '2026-06-01', { locataire: 'Dominique' }) };
   assert.equal(K.etatAvant(T, 'so'), 'en'); assert.equal(K.montrable(T.en, T.so), true); assert.equal(K.etatAvant(T, 's2'), 'so'); assert.equal(K.montrable(T.so, T.s2), false);
 });
+test('fichier de la version 1.5.0 : tout est relu à l’identique, puis il passe à la version suivante', async () => {
+  const f = path.join(dir(), 'A.aurum'); fs.copyFileSync(path.join(__dirname, 'fichiers/version-1.5.0.aurum'), f); const x = Donnees.entete(f), a = Object.keys(x.serrures)[0], brut = require('../src/principal/coffre'), D = await Donnees.ouvrir(f, a, '1234', {}), avant = brut.lire(x, D.cle);
+  for (const c of ['biens', 'baux', 'comptes', 'etats', 'lieux', 'relances']) assert.deepEqual(D.liste(c), Object.fromEntries(Object.entries(avant[c]).filter(([, y]) => !y.sup).map(([i, y]) => [i, y.v])), c);
+  assert.equal(Object.keys(D.liste('lieux')).length, 1); D.ecrire([{ c: 'projets', id: 'p', v: { nom: 'P' } }], 'x', 'A'); assert.equal(Donnees.entete(f).version, 6);
+});
+test('signatures : valables pour ce qui a été signé, dessinées dans le PDF, jamais une trace inventée', async () => {
+  const { D, acces: a } = await neuf(); cmd(D, a, TEXTE); const i = E(D, 'sortie', '2026-12-20'), v = L.preparer(D, i), s = { role: 'locataire', nom: 'Camille <Essai>', trace: 'M1 1L20 30L40 5', le: '2026-12-20T14:05', sur: v.contenu }, poser = l => D.ecrire([{ c: 'etats', id: i, v: { ...D.lire('etats', i), signatures: l } }], null, 'Alex');
+  poser([s]); const w = L.preparer(D, i); assert.equal(w.contenu, v.contenu); assert.equal(w.signatures[0].bon, true); const h = L.page(w, String); assert.match(h, /<path d="M1 1L20 30L40 5"/); assert.match(h, /Signé le 20 décembre 2026 à 14 h 05/); assert.ok(!h.includes('<Essai>'));
+  const [p, l] = K.suiteLieux(D.liste('lieux'), i)[0]; D.ecrire([{ c: 'lieux', id: p, v: { ...l, elements: [...l.elements, { nom: 'Ajout', etat: 'mauvais', marche: 'non' }] } }], null, 'Alex'); const z = L.preparer(D, i); assert.equal(z.signatures[0].bon, false); assert.ok(!L.page(z, String).includes('<path')); assert.match(L.page(z, String), /Ne fonctionne pas/);
+  assert.match(Cmd.etat(D, a), /Ajout \| mauvais \| .*\| non/); assert.deepEqual(Cmd.analyser(D, a, Cmd.etat(D, a)).changements, []); for (const trace of ['', '"/><script>', 'M1 1']) assert.throws(() => poser([{ ...s, trace }])); assert.equal(K.aTester('Garde-corps'), false); assert.equal(K.aTester('Porte-manteau'), false); assert.equal(K.aTester('Éclairage'), true); assert.equal(K.aTester('Sol'), false);
+});

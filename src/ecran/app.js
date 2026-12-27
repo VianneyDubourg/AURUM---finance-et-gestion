@@ -2,24 +2,24 @@
 'use strict';
 const MENU = [['tableau', 'Tableau de bord', 'tableau', 'tableau'], ['comptes', 'Comptes', 'comptes', 'comptes'], ['projets', 'Projets', 'projets', 'projets'], ['immobilier', 'Immobilier', 'immobilier', 'immobilier'], ['reglages', 'Réglages', 'reglages', null]];
 const NUAGE = { ajour: ['À jour', 'Ton fichier est bien sur Nextcloud.'], envoi: ['Envoi en cours', 'Nextcloud envoie la dernière version.'], attente: ['Pas envoyé', 'Tes changements sont sur cet ordinateur, mais pas encore sur Nextcloud. Connecte-toi à Internet et vérifie que Nextcloud est ouvert.'], erreur: ['Erreur d’envoi', 'Nextcloud signale un problème avec ton fichier. Ouvre Nextcloud pour voir le détail.'], local: ['Enregistré', 'Ton fichier est enregistré sur cet ordinateur.'] };
-const ZONE = { compte: 'comptes', projet: 'projets', bien: 'immobilier', lieux: 'immobilier', evolution: 'immobilier' };
+const ZONE = { compte: 'comptes', projet: 'projets', bien: 'immobilier', lieux: 'immobilier', guide: 'immobilier', evolution: 'immobilier' };
 const route = () => location.hash.slice(1).split('/'), aller = r => { if (location.hash === '#' + r) afficher(); else location.hash = r; };
 const permise = p => p === 'reglages' || (Pages[p] && droit(ZONE[p] || p));
 let derniere = '';
 function afficher() {
   if (!S) return; let [p, k] = route(); if (!permise(p)) { p = MENU.find(m => m[3] && droit(m[3]))?.[0] || (droit('ia') ? 'ia' : 'reglages'); k = undefined; history.replaceState(null, '', '#' + p); }
   const actif = ZONE[p] || p, n = NUAGE[S.infos.nuage], m = S.infos.maj;
-  $('#menu').innerHTML = MENU.filter(x => !x[3] || droit(x[3])).map(([r, t, i]) => `<a href="#${r}" ${r === actif ? 'class="actif" aria-current="page"' : ''}>${I[i]}${t}${r === 'reglages' && m.etat === 'dispo' ? '<i class="point" title="Mise à jour disponible"></i>' : ''}</a>`).join('') + `<div class="bas">${droit('ia') ? `<a href="#ia" ${actif === 'ia' ? 'class="actif" aria-current="page"' : ''}>${I.ia}Accès IA</a>` : ''}<button data-verrou title="Ctrl+L">${I.verrou}Verrouiller</button><p class="nuage ${S.infos.nuage}" title="${h(n[1])}">${I[S.infos.nuage] || I.attente}<span>${n[0]}</span></p></div>`;
+  $('#menu').innerHTML = MENU.filter(x => !x[3] || droit(x[3])).map(([r, t, i]) => `<a href="#${r}" title="${t}" ${r === actif ? 'class="actif" aria-current="page"' : ''}>${I[i]}${t}${r === 'reglages' && m.etat === 'dispo' ? '<i class="point" title="Mise à jour disponible"></i>' : ''}</a>`).join('') + `<div class="bas">${droit('ia') ? `<a href="#ia" title="Accès IA" ${actif === 'ia' ? 'class="actif" aria-current="page"' : ''}>${I.ia}Accès IA</a>` : ''}<button data-verrou title="Ctrl+L">${I.verrou}Verrouiller</button><p class="nuage ${S.infos.nuage}" title="${h(n[1])}">${I[S.infos.nuage] || I.attente}<span>${n[0]}</span></p></div>`;
   $('[data-verrou]').onclick = () => appel('verrouiller'); const v = $('#vue'), cle = p + '/' + (k || ''), haut = v.scrollTop; v.className = 'p-' + p;
   if (p === 'ia' && derniere === cle && document.activeElement?.id === 'ia-texte') { const s = document.activeElement.selectionStart; Promise.resolve(Pages.ia(v)).then(() => { const t = $('#ia-texte'); t?.focus(); t?.setSelectionRange(s, s); }); }
   else if (derniere === cle && document.activeElement?.id === 'cherche') { Pages[p](v, k); const t = $('#cherche'); t.focus(); t.setSelectionRange(t.value.length, t.value.length); }
   else Pages[p](v, k);
-  v.scrollTop = derniere === cle ? haut : 0; derniere = cle;
+  if (route()[0] !== 'guide') { Camera.arreter(); delete v.dataset.guide; } v.scrollTop = derniere === cle ? haut : 0; derniere = cle;
 }
 window.onhashchange = () => { if ($('#boite').open) $('#boite').close(); etatVue.zoom = null; afficher(); };
 let averti = '';
 aurum.sur((nom, x) => {
-  if (nom === 'etat' && S) { S = x; afficher(); } else if (nom === 'verrou') Photos.oublier(), ouvrirPorte({ ...x, verrouille: true }); else if (nom === 'message') message(x);
+  if (nom === 'etat' && S) { S = x; afficher(); } else if (nom === 'verrou') Photos.oublier(), Camera.arreter(), ouvrirPorte({ ...x, verrouille: true }); else if (nom === 'message') message(x);
   else if (nom === 'nuage' && S) { S.infos.nuage = x; const n = NUAGE[x], p = $('.nuage'); if (p) { p.className = 'nuage ' + x; p.title = n[1]; p.innerHTML = `${I[x] || I.attente}<span>${n[0]}</span>`; } }
   else if (nom === 'maj' && S) { S.infos.maj = x; if (x.etat === 'dispo' && averti !== x.version) { averti = x.version; avertir(); } if (route()[0] === 'reglages') Pages.reglages($('#vue')); else if (x.etat === 'dispo') afficher(); }
 });
