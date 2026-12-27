@@ -4,7 +4,7 @@ const JOUR = d => `https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@${d}/v
 const PAIRES = { BTC: 'XBT', DOGE: 'XDG' };
 class Cours {
   constructor({ aller, donnees, change }) { Object.assign(this, { aller, donnees, change }); this.info = { date: null, direct: {}, erreur: false }; this.absents = new Set(); }
-  async json(url) { const r = await this.aller(url, { signal: AbortSignal.timeout(12000) }); if (!r.ok) throw Object.assign(new Error('HTTP ' + r.status), { statut: r.status }); return r.json(); }
+  async json(url) { const r = await this.aller(url, { signal: AbortSignal.timeout(12000), cache: 'no-store' /* la source permet de garder sa réponse sept jours : sans cela, les taux restaient figés */ }); if (!r.ok) throw Object.assign(new Error('HTTP ' + r.status), { statut: r.status }); return r.json(); }
   codes(D) { const s = new Set([D.reglage('devise1', 'EUR'), D.reglage('devise2', 'USD')]); for (const c of ['comptes', 'projets', 'biens']) for (const x of Object.values(D.liste(c))) { s.add(x.devise); if (x.investiDevise) s.add(x.investiDevise); } s.delete('EUR'); return [...s]; }
   async jour(D, date) { const j = await this.json(JOUR(date)), r = {}; if (!K.estDate(j.date) || !j.eur) throw new Error('réponse inattendue'); for (const c of this.codes(D)) if (j.eur[c.toLowerCase()] > 0) r[c] = j.eur[c.toLowerCase()]; return { date: date === 'latest' ? j.date : date, r }; }
   async crypto(code) { // prix en euros

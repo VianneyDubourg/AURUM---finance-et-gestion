@@ -1,5 +1,15 @@
 [
  {
+  "version": "1.4.2",
+  "points": [
+   {
+    "icone": "tableau",
+    "nom": "Taux de change à jour",
+    "detail": "Les taux pouvaient rester figés jusqu’à une semaine, même avec Internet. Ils sont maintenant redemandés à chaque ouverture, puis toutes les heures."
+   }
+  ]
+ },
+ {
   "version": "1.4.1",
   "points": [
    {
