@@ -122,6 +122,8 @@ class Donnees {
     for (const [k, p] of Object.entries(this.liste('projets'))) { // une section libre ajoutée d'un côté reste visible, même si l'autre ordinateur a changé la liste après, ou supprimé le projet
       const L = [ici, autre], brut = L.map(d => d.projets[k]?.v?.sections), revenu = L.some(d => d.projets[k]?.sup), w = K.sectionsDe(p, Object.values(this.liste('depenses')).some(x => x.projet === k));
       const plus = new Set([0, 1].flatMap(n => !revenu && js(brut[n]) === js(p.sections) ? [] : (brut[n] || []).filter(s => s.startsWith('texte:') && !w.includes(s) && this.lire('textes', s.slice(6)) && (revenu || !L[1 - n].textes?.[s.slice(6)])))); if (plus.size) this.poser('projets', k, { ...p, sections: [...w, ...plus] }, this.maintenant()); }
+    const ote = (i, n) => [ici, autre].some(d => Object.values(d.journal).some(({ v: j }) => j?.faits.some(f => { if (f.c !== 'baux' || f.id !== i) return false; const [p, q] = j.annule ? [f.b, f.a] : [f.a, f.b]; return p?.emetteurs?.includes(n) && !q?.emetteurs?.includes(n); })));
+    for (const [i, b] of Object.entries(this.liste('baux'))) { const plus = [...new Set([ici, autre].flatMap(d => d.baux[i]?.v?.emetteurs || []))].filter(n => !b.emetteurs?.includes(n) && !ote(i, n)); if (plus.length) this.poser('baux', i, { ...b, emetteurs: [...(b.emetteurs || []), ...plus].slice(-20) }, this.maintenant()); } // un nom appris d'un côté sert des deux
     for (const z of doutes) this.signaler(z);
     this.aRendre = !memes(this.d, autre, VRAIES) || Object.entries(this.serrures).some(([k, s]) => s.m !== x.serrures[k]?.m) || this.secours.m !== x.secours.m; return appris;
   }
@@ -134,7 +136,7 @@ class Donnees {
         for (const f of x.v.faits) { if (!FORME[f.c]) continue; /* collection d'une version future */ const [a, b] = x.v.annule ? [f.b, f.a] : [f.a, f.b], e = r[f.c + '/' + f.id] ||= { c: f.c, id: f.id, champs: new Set() }; e.b = b; e.j = k + (x.v.annule ? '-' : ''); if (!a !== !b) e.existence = true; for (const q of Object.keys(FORME[f.c])) if (js(a?.[q]) !== js(b?.[q])) e.champs.add(q); }
       } return r; };
     const A = bilan(this.d.journal, autre.journal), B = bilan(autre.journal, this.d.journal), r = [];
-    for (const k of Object.keys(A)) { const x = A[k], y = B[k]; if (!y || js(x.b) === js(y.b)) continue; const champs = x.b && y.b ? Object.keys(FORME[x.c]).filter(q => !['sans', 'teinte', 'auto', 'main', 'importe', 'releve', 'sections'].includes(q) && x.champs.has(q) && y.champs.has(q) && js(x.b[q]) !== js(y.b[q])) : []; if (champs.length || !x.b || !y.b) r.push({ x, y, champs }); }
+    for (const k of Object.keys(A)) { const x = A[k], y = B[k]; if (!y || js(x.b) === js(y.b)) continue; const champs = x.b && y.b ? Object.keys(FORME[x.c]).filter(q => !['sans', 'teinte', 'auto', 'main', 'importe', 'releve', 'sections', 'emetteurs'].includes(q) && x.champs.has(q) && y.champs.has(q) && js(x.b[q]) !== js(y.b[q])) : []; if (champs.length || !x.b || !y.b) r.push({ x, y, champs }); }
     return r;
   }
   signaler({ x, y, champs }) {

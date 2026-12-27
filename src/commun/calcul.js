@@ -167,22 +167,48 @@
     a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909); b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909); const i = 'p' + (a >>> 0).toString(16).padStart(8, '0') + (b >>> 0).toString(16).padStart(8, '0'); for (let n = 1; ; n++) { const k = n > 1 ? `${i}_${n}` : i; if (!pris[k]) return k; }
   }
   // Qui a payé, tiré du libellé de la banque : sans numéro, ni référence, ni mois.
-  const VIDES = new Set('VIR VIREMENT VIREMENTS VRT INST INSTANTANE INSTANTANEE SEPA RECU RECUE RECUS EMIS DE DU DES EN LE LA LES POUR ET PAR FAVEUR MR MME MLLE MONSIEUR MADAME LOYER LOYERS CHARGES RENT REF REFERENCE MOTIF PERMANENT CREDIT TRANSFER FROM PAYMENT PAIEMENT NOTPROVIDED EMETTEUR DATE EUR MOIS JANVIER JANV FEVRIER FEVR FEV MARS AVRIL AVR MAI JUIN JUILLET JUIL AOUT SEPTEMBRE SEPT OCTOBRE OCT NOVEMBRE NOV DECEMBRE DEC'.split(' '));
-  const emetteurDe = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().split(/[^A-Z0-9]+/).filter(t => t.length > 1 && !/\d/.test(t) && !VIDES.has(t)).slice(0, 8).join(' ').slice(0, 80).trim();
+  const VIDES = new Set('VIR VIREMENT VIREMENTS VRT INST INSTANTANE INSTANTANEE SEPA RECU RECUE RECUS EMIS DE DU DES EN LE LA LES POUR ET PAR FAVEUR MR MME MLLE MONSIEUR MADAME LOYER LOYERS CHARGES RENT REF REFERENCE MOTIF PERMANENT IBAN BIC SWIFT RIB ID CREDIT TRANSFER FROM PAYMENT PAIEMENT NOTPROVIDED EMETTEUR DATE EUR MOIS JANVIER JANV FEVRIER FEVR FEV MARS AVRIL AVR MAI JUIN JUILLET JUIL AOUT SEPTEMBRE SEPT OCTOBRE OCT NOVEMBRE NOV DECEMBRE DEC'.split(' '));
+  function emetteurDe(s) {
+    const T = String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean), l = [], num = t => /\d/.test(t || '');
+    for (let i = 0; i < T.length; i++) {
+      const t = T[i], suite = T[i + 1]; if (/^[A-Z]{2}\d{2}$/.test(t) && (num(suite) || T[i - 1] === 'IBAN' || num(T[i + 2]))) { /* un IBAN écrit par groupes de quatre, dont certains sans chiffre */ let k = i, n = t.length; for (let q = i + 1; q < T.length && (T[q].length === 4 || (num(T[q]) && T[q].length < 4)) && (n += T[q].length) <= 34; q++) if (num(T[q])) k = q; i = k; continue; }
+      if (['BIC', 'SWIFT'].includes(t) && [8, 11].includes(suite?.length)) { i++; continue; } if (['REF', 'REFERENCE', 'ID'].includes(t) && suite && !VIDES.has(suite)) { i++; continue; } if (/^[A-Z]{6}[A-Z0-9]{2}XXX$/.test(t)) continue; l.push(t);
+    }
+    return l.filter(t => t.length > 1 && !/\d/.test(t) && !VIDES.has(t)).slice(0, 8).join(' ').slice(0, 80).trim();
+  }
   const estCaf = e => /\b(CAF|MSA|ALLOCATIONS FAMILIALES)\b/.test(e || ''), memeEmetteur = (connu, e) => { const a = connu.split(' '), b = new Set((e || '').split(' ')), l = a.filter(t => b.has(t)); return l.length >= a.length * .6 && l.some(t => t.length > 2); };
-  // Les virements qui attendent une réponse, avec le bail et le mois proposés. Un paiement déjà noté à la main, au même montant et à dix jours près, n'est pas proposé une deuxième fois.
-  function attentes(virements, baux, recettes, biens, date) {
-    const V = Object.entries(virements).filter(([i, v]) => !v.ecarte && !recettes['v_' + i] && baux[v.bail] && biens[baux[v.bail].bien]).sort(([i, x], [j, y]) => x.date < y.date ? -1 : x.date > y.date ? 1 : i < j ? -1 : 1); if (!V.length) return [];
-    const notes = Object.entries(recettes).filter(([i]) => !i.startsWith('v_')).map(([, r]) => r), B = {}, reste = {}, mm = (m, n) => plusMois(m + '-01', n).slice(0, 7);
+  // Ce qui reste dû, bail par bail, pendant qu'on y range des paiements les uns après les autres.
+  function rangement(baux, recettes, biens, date) {
+    const B = {}, reste = {}, mm = (m, n) => plusMois(m + '-01', n).slice(0, 7);
     for (const [k, x] of Object.entries(biens)) { const l = Object.entries(baux).filter(([, b]) => b.bien === k); if (l.length) for (const y of suiviLoyers(x, l, Object.entries(recettes).filter(([, r]) => r.bien === k), date).baux) { B[y.id] = { ...y, devise: x.devise }; for (const m of y.mois) reste[y.id + '|' + m.mois] = centimes(m.reste); } }
-    const dedans = (j, m) => B[j].b.debut?.slice(0, 7) <= m && !(B[j].fin?.slice(0, 7) < m), du = (j, m) => reste[j + '|' + m] ??= dedans(j, m) ? centimes(loyerDu(B[j].b, m).loyer) : 0, l = [];
+    const dedans = (j, m) => B[j].b.debut?.slice(0, 7) <= m && !(B[j].fin?.slice(0, 7) < m), du = (j, m) => reste[j + '|' + m] ??= dedans(j, m) ? centimes(loyerDu(B[j].b, m).loyer) : 0;
+    const ordre = (v, j) => (estCaf(v.emetteur) ? [-1, 0, -2, -3, 1] : +v.date.slice(8) >= 20 ? [0, 1, -1, -2, -3] : [0, -1, -2, -3, 1]).map(q => mm(v.date.slice(0, 7), q)).filter(q => dedans(j, q)); /* l'aide au logement d'un mois arrive le mois suivant */
+    const mois = (v, j) => { // le mois qui tombe juste, sinon le premier qui peut prendre tout le paiement, sinon le premier où il manque quelque chose
+      const l = ordre(v, j), t = centimes(v.montant), y = B[j], m = v.date.slice(0, 7); return l.find(q => du(j, q) === t) || l.find(q => du(j, q) > t) || l.find(q => du(j, q) > 0) || y.mois.find(q => du(j, q.mois) > 0)?.mois || l[0] || (m < y.b.debut.slice(0, 7) ? y.b.debut.slice(0, 7) : y.fin.slice(0, 7)); };
+    return { B, mm, dedans, du, mois, prendre: (j, m, t) => { reste[j + '|' + m] = Math.max(0, du(j, m) - t); } };
+  }
+  // Un paiement noté à la main, ou confirmé depuis un relevé retiré ensuite : le même montant, à dix jours près, est le même paiement. Chaque note ne sert qu'une fois.
+  function dejaNotes(virements, recettes) {
+    const l = Object.entries(recettes).filter(([i, r]) => r.mois && !(i.startsWith('v_') && virements[i.slice(2)])).map(([, r]) => r);
+    return (v, bail, bien, prendre) => { let n = -1; const e = r => Math.abs(num(r.date) - num(v.date)); l.forEach((r, i) => { if ((r.bail ? r.bail === bail : r.bien === bien) && centimes(r.montant) === centimes(v.montant) && e(r) <= 10 && (n < 0 || e(r) < e(l[n]))) n = i; }); if (n >= 0 && prendre) l.splice(n, 1); return n >= 0; };
+  }
+  // Le dépôt de garantie arrive autour de l'entrée dans les lieux, seul ou avec le premier loyer. 1 : seul, 2 : avec le loyer.
+  const estDepot = (b, v) => { if (!b.depot || !b.debut || v.date < plus(b.debut, -45) || v.date > plus(b.debut, 31)) return 0; const t = centimes(v.montant), d = centimes(b.depot); return t === d ? 1 : t === d + centimes(loyerDu(b, b.debut.slice(0, 7)).loyer) ? 2 : 0; };
+  // Les virements qui attendent une réponse, avec le bail et le mois proposés.
+  function attentes(virements, baux, recettes, biens, date) {
+    const V = Object.entries(virements).filter(([i, v]) => !v.ecarte && !recettes['v_' + i] && baux[v.bail]?.debut && biens[baux[v.bail].bien]).sort(([i, x], [j, y]) => x.date < y.date ? -1 : x.date > y.date ? 1 : i < j ? -1 : 1); if (!V.length) return [];
+    const { B, mm, dedans, du, mois: leMois, prendre } = rangement(baux, recettes, biens, date), note = dejaNotes(virements, recettes), l = [];
     for (const [id, v] of V) {
-      let n = -1; notes.forEach((r, i) => { if (r.bien === v.bien && centimes(r.montant) === centimes(v.montant) && Math.abs(num(r.date) - num(v.date)) <= 10 && (n < 0 || Math.abs(num(r.date) - num(v.date)) < Math.abs(num(notes[n].date) - num(v.date)))) n = i; }); if (n >= 0) { notes.splice(n, 1); continue; }
-      const m = v.date.slice(0, 7), t = centimes(v.montant), ordre = (estCaf(v.emetteur) ? [-1, 0, -2, -3, 1] : +v.date.slice(8) >= 20 ? [0, 1, -1, -2, -3] : [0, -1, -2, -3, 1]).map(q => mm(m, q)).filter(q => dedans(v.bail, q)); /* l'aide au logement d'un mois arrive le mois suivant */
-      const mois = ordre.find(q => du(v.bail, q) === t) || ordre.find(q => du(v.bail, q) > 0) || B[v.bail].mois.find(q => du(v.bail, q.mois) > 0)?.mois || ordre[0] || (m < B[v.bail].b.debut.slice(0, 7) ? B[v.bail].b.debut.slice(0, 7) : B[v.bail].fin.slice(0, 7)), avant = du(v.bail, mois); reste[v.bail + '|' + mois] = Math.max(0, avant - t);
+      if (note(v, v.bail, v.bien, true)) continue; const b = B[v.bail].b, depot = Object.values(virements).some(x => x.ecarte && x.bail === v.bail && x.montant === v.montant && estDepot(b, x)) ? 0 : estDepot(b, v);
+      const m = v.date.slice(0, 7), t = centimes(v.montant), mois = leMois(v, v.bail), avant = du(v.bail, mois); if (!depot) prendre(v.bail, mois, t);
       const choix = Object.values(B).filter(y => y.b.debut && y.devise === B[v.bail].devise).flatMap(y => [...new Set([...(y.id === v.bail ? [mois] : []), ...[-3, -2, -1, 0, 1].map(q => mm(m, q)).filter(q => dedans(y.id, q)), ...y.mois.filter(q => q.reste).map(q => q.mois)])].sort().reverse().map(q => ({ bail: y.id, mois: q })));
-      l.push({ id, v, bail: v.bail, mois, reste: Math.max(0, avant - t) / 100, trop: Math.max(0, t - avant) / 100, choix });
+      l.push({ id, v, bail: v.bail, mois, ...(depot ? { depot } : {}), reste: Math.max(0, avant - t) / 100, trop: Math.max(0, t - avant) / 100, choix });
     } return l;
+  }
+  // Un loyer noté à la main sur un ordinateur et confirmé depuis un relevé sur un autre : à montrer, jamais à effacer tout seul. Renvoie [note à la main, paiement du relevé].
+  function doublons(recettes, mois) {
+    const trop = new Set(mois.filter(m => m.trop).map(m => m.bail + '|' + m.mois)), R = Object.entries(recettes).filter(([, r]) => r.mois && r.bail), pris = new Set();
+    return R.filter(([i]) => !i.startsWith('v_')).flatMap(([i, r]) => { const z = R.find(([k, s]) => k.startsWith('v_') && !pris.has(k) && s.bail === r.bail && centimes(s.montant) === centimes(r.montant) && Math.abs(num(s.date) - num(r.date)) <= 10 && (trop.has(s.bail + '|' + s.mois) || trop.has(r.bail + '|' + r.mois) || s.date === r.date && s.mois !== r.mois)); if (!z) return []; pris.add(z[0]); return [[i, z[0]]]; });
   }
   // Ce que devient un placement : une mise, un versement chaque mois, un rendement par an.
   const placement = (mise, mensuel, taux, annees) => { const q = (1 + taux / 100) ** (1 / 12); let v = mise; const l = [v]; for (let i = 1; i <= Math.round(annees * 12); i++) { v = v * q + mensuel; if (!(i % 12) || i === Math.round(annees * 12)) l.push(v); } return { annees: l, valeur: v, verse: mise + mensuel * Math.round(annees * 12) }; };
@@ -220,5 +246,5 @@
   const pct = (v, k = 1) => new Intl.NumberFormat('fr-FR', { maximumFractionDigits: k, minimumFractionDigits: 0 }).format(v).replace('-', '−') + '\u00a0%';
   const simple = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim().replace(/\s+/g, ' ');
 
-  return { COULEURS, MONNAIES, CRYPTOS, TYPES, num, iso, plus, plusMois, jourLocal, estDate, lireNombre, ambigu, precise, ecrit, Cours, historique, soldeA, total, netBien, patrimoine, vendu, present, moisEntre, ajouterMois, objectif, deCote, bilan, rangerMontants, loyerDu, moisLoyers, suiviLoyers, partLouee, changerMontant, montantSeul, idPaiement, emetteurDe, memeEmetteur, estCaf, attentes, GARANTIES, placement, idPoste, CATEGORIES, SECTIONS, ETAPES, SORTES, sectionsDe, butDe, pointA, tendance, prevoir, interets, format, signe, dateLongue, pct, simple };
+  return { COULEURS, MONNAIES, CRYPTOS, TYPES, num, iso, plus, plusMois, jourLocal, estDate, lireNombre, ambigu, precise, ecrit, Cours, historique, soldeA, total, netBien, patrimoine, vendu, present, moisEntre, ajouterMois, objectif, deCote, bilan, rangerMontants, loyerDu, moisLoyers, suiviLoyers, partLouee, changerMontant, montantSeul, idPaiement, emetteurDe, memeEmetteur, estCaf, rangement, dejaNotes, estDepot, attentes, doublons, GARANTIES, placement, idPoste, CATEGORIES, SECTIONS, ETAPES, SORTES, sectionsDe, butDe, pointA, tendance, prevoir, interets, format, signe, dateLongue, pct, simple };
 });
