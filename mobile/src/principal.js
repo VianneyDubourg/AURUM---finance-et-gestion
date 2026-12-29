@@ -28,29 +28,32 @@ const avertir = () => { if (D && D.droits(acces)?.biens) D.avis = []; while (D?.
 const toucher = (c, id) => D.permettre(acces, [{ c, id, v: null }]);
 const datesSauvegardes = id => { try { return fs.readdirSync(path.join(SAUVEGARDES, id)).filter(f => /^aurum-\d{4}-\d\d-\d\d\.aurum$/.test(f)).sort().reverse().map(f => f.slice(6, 16)); } catch { return []; } };
 
+const sien = x => { if (x.id !== conf.idFichier) throw new Error('Le fichier de ce téléphone n’est pas celui qui est choisi.'); return x; }, local = () => sien(Donnees.entete(FICHIER)); // l'appli a pu être coupée pendant un changement de fichier
+// Le fichier du téléphone ne se lit plus : la dernière sauvegarde, si elle contient des changements jamais envoyés.
+const oubliee = () => { if (!conf.idFichier || conf.memoire?.recu) return null; for (const j of datesSauvegardes(conf.idFichier)) try { const t = fs.readFileSync(path.join(SAUVEGARDES, conf.idFichier, `aurum-${j}.aurum`), 'utf8'); return sien(Coffre.entete(t)).rev === conf.memoire?.rev ? null : t; } catch { /* abîmée aussi : la précédente */ } return null; };
 const ici = {
-  rev: () => D ? D.rev : Donnees.entete(FICHIER).rev,
-  lire: () => { const texte = fs.readFileSync(FICHIER, 'utf8'); return { texte, rev: Coffre.entete(texte).rev }; },
+  rev: () => D ? D.rev : local().rev,
+  lire: () => { const texte = fs.readFileSync(FICHIER, 'utf8'); return { texte, rev: sien(Coffre.entete(texte)).rev }; },
   revDe: t => Coffre.entete(t).rev,
   recevoir(texte) { // rend faux si l'on ne peut pas réunir maintenant : des changements d'ici attendent, et le mot de passe n'a pas été tapé
     const x = Coffre.entete(texte); if (x.id !== conf.idFichier) throw new Error('Un autre fichier Aurum a pris la place du tien sur Nextcloud. Rien n’a été changé.');
     if (D) { if (x.rev === D.rev) return true; const appris = D.absorber(x); if (D.aRendre) D.enregistrer(); else { remplacer(FICHIER, texte); D.rev = x.rev; D.sauver(texte); } if (appris) cours.actualiser(D); pousser(); setTimeout(avertir, 50); return true; }
-    let y = null; try { y = Donnees.entete(FICHIER); } catch { /* absent ou abîmé sur le téléphone : celui de Nextcloud le remplace */ }
-    if (y && y.rev === x.rev) return true; if (y && y.rev !== conf.memoire.rev) return false; remplacer(FICHIER, texte); return true;
+    let y = null; try { y = local(); } catch (e) { if (e.recent) throw e; const t = oubliee(); if (t) { remplacer(FICHIER, t); y = local(); } } // absent ou abîmé sur le téléphone : la sauvegarde s'il manque des changements sur Nextcloud, sinon le fichier de Nextcloud
+    if (y && y.rev === x.rev) return true; if (y && y.rev !== conf.memoire.rev) return false; conf.memoire.recu = true; remplacer(FICHIER, texte); return true;
   }
 };
 const synchro = new Synchro({ nuage: () => nuage, memoire: () => conf.memoire, garder: () => garder({}), ici, change: () => dire('nuage', synchro.etat) });
 
-function entrer(E, a) { E.sauvegardes = path.join(SAUVEGARDES, E.id); D = E; acces = a; essais = 0; garder({ dernier: a, idFichier: E.id }); D.sauver(fs.readFileSync(FICHIER, 'utf8')); cours.actualiser(D); setTimeout(() => synchro.lancer(), 0); setTimeout(avertir, 300); return etat(); }
+function entrer(E, a) { E.sauvegardes = path.join(SAUVEGARDES, E.id); D = E; acces = a; essais = 0; garder({ dernier: a, idFichier: E.id }); D.sauver(fs.readFileSync(FICHIER, 'utf8')); if (conf.memoire?.recu) { conf.memoire.recu = false; garder({}); } cours.actualiser(D); setTimeout(() => synchro.lancer(), 0); setTimeout(avertir, 300); return etat(); }
 function verrouiller() { lus = null; D = null; acces = null; dire('verrou', debut()); }
 function debut() {
   const base = { infos: infos(), connecte: !!nuage, chemin: infos().chemin }; if (!conf.idFichier) return { ecran: 'premier', ...base };
-  try { const x = Donnees.entete(FICHIER); return { ecran: 'verrou', dernier: conf.dernier, hello: natif.empreinteDispo() ? Object.keys(conf.hello?.[x.id] || {}) : [], acces: Object.entries(x.serrures).filter(([, s]) => !s.sup).map(([id, s]) => ({ id, nom: s.nom })), ...base }; }
+  try { const x = local(); return { ecran: 'verrou', dernier: conf.dernier, hello: natif.empreinteDispo() ? Object.keys(conf.hello?.[x.id] || {}) : [], acces: Object.entries(x.serrures).filter(([, s]) => !s.sup).map(([id, s]) => ({ id, nom: s.nom })), ...base }; }
   catch (e) { return { ecran: 'introuvable', sauvegardes: e.recent ? [] : datesSauvegardes(conf.idFichier), raison: e.code ? 'Le fichier n’est plus sur ce téléphone.' : e.message, recent: !!e.recent, ...base }; }
 }
 const refuser = () => { if (++essais >= 5) attente = Date.now() + 1e4; return { refuse: true }; }, patienter = () => { if (Date.now() < attente) throw new Error('Trop d’essais. Attends quelques secondes.'); };
 const quatre = m => { if (typeof m !== 'string' || m.length < 4) throw new Error('Le mot de passe doit avoir au moins 4 caractères.'); };
-const enAttente = () => { try { return !!conf.idFichier && ici.rev() !== conf.memoire?.rev; } catch { return false; } };
+const enAttente = () => { try { return !!conf.idFichier && ici.rev() !== conf.memoire?.rev; } catch { return !!oubliee(); } };
 const releveOuvert = jeton => { moi(); D.exiger(acces, 'releves'); if (lus?.jeton !== jeton || lus.D !== D) throw new Error('Ouvre le relevé à nouveau.'); };
 
 const F = {
@@ -63,7 +66,7 @@ const F = {
     const f = trouves?.[i]; if (!f || !nuage) throw new Error('Cherche ton fichier à nouveau.'); const { texte, etag } = await nuage.lire(f.url), x = Coffre.entete(texte), nom = encodeURIComponent(f.chemin);
     if (conf.idFichier === x.id) { garder({ memoire: { ...conf.memoire, url: f.url, nom, etag: null } }); await synchro.lancer(); return debut(); } // le même fichier, déplacé ou après une reconnexion : ce qui n'était pas envoyé est gardé
     if (enAttente()) throw new Error('Des changements faits ici ne sont pas encore sur Nextcloud. Reprends d’abord ton fichier habituel.');
-    D = null; acces = null; remplacer(FICHIER, texte); garder({ idFichier: x.id, dernier: null, memoire: { url: f.url, nom, etag, rev: x.rev } }); synchro.quand = Date.now(); synchro.poser('ajour'); return debut();
+    D = null; acces = null; remplacer(FICHIER, texte); garder({ idFichier: x.id, dernier: null, memoire: { url: f.url, nom, etag, rev: x.rev, recu: true } }); synchro.quand = Date.now(); synchro.poser('ajour'); return debut();
   },
   synchroniser: async () => { await synchro.lancer(); return { etat: D ? etat() : null, nuage: synchro.etat, detail: synchro.detail }; },
   deconnecter: async force => {
