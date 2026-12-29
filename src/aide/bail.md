@@ -38,7 +38,7 @@ Ne devine rien. Presque tout se recopie :
 | Zone tendue, loyers encadrés | Le simulateur de Service Public, avec l’adresse |
 | Résidence principale imposée | La mairie |
 
-Les informations du logement restent pour le locataire suivant : tu ne les écris qu’une fois.
+Les informations du logement restent pour le locataire suivant : tu ne les écris qu’une fois. Dans un bien de type `immeuble`, Aurum ne les reprend pas, car chaque appartement est différent.
 
 Il te manque une information ? Le document se fait quand même. L’endroit reste en pointillés, à remplir à la main.
 
