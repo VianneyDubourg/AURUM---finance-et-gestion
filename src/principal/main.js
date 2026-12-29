@@ -37,7 +37,7 @@ function debut() {
   const c = conf.chemin; const base = { infos: infos(), nextcloud: dossiersNextcloud()[0] || null };
   if (!c) return { ecran: 'premier', ...base };
   try { const x = Donnees.entete(c); return { ecran: 'verrou', chemin: c, dernier: conf.dernier, hello: Object.keys(conf.hello?.[x.id] || {}), acces: Object.entries(x.serrures).filter(([, s]) => !s.sup).map(([id, s]) => ({ id, nom: s.nom })), ...base }; }
-  catch (e) { return { ecran: 'introuvable', chemin: c, sauvegardes: conf.idFichier && dossierIncertain(c) ? datesSauvegardes(conf.idFichier).slice(0, 30) : [], raison: e.code === 'ENOENT' ? deplace(c, conf.idFichier) ? 'Il a été déplacé depuis un autre ordinateur. Choisis son nouvel emplacement.' : 'Le fichier n’est plus à cet endroit.' : e.code ? 'Le fichier ne se laisse pas lire. Si Nextcloud ne l’a pas encore téléchargé, reconnecte-toi à Internet.' : e.message, ...base }; }
+  catch (e) { return { ecran: 'introuvable', chemin: c, sauvegardes: conf.idFichier && dossierIncertain(c) ? datesSauvegardes(conf.idFichier).slice(0, 30) : [], raison: e.code === 'ENOENT' ? deplace(c, conf.idFichier) ? 'Il a été déplacé depuis un autre ordinateur. Choisis son nouvel emplacement.' : 'Le fichier n’est plus à cet endroit.' : e.code ? 'Le fichier ne se laisse pas lire. Si Nextcloud ne l’a pas encore téléchargé, reconnecte-toi à Internet.' : e.message, recent: !!e.recent, ...base }; }
 }
 const chercherDossier = async defaut => { const r = await dialog.showOpenDialog(fen, { title: 'Où ranger tes données ?', defaultPath: defaut, properties: ['openDirectory', 'createDirectory'] }); return r.canceled ? null : r.filePaths[0]; };
 const IMAGES = /\.(png|jpe?g|webp|gif|bmp|avif)$/i, vignettes = () => path.join(app.getPath('userData'), 'vignettes');
@@ -68,7 +68,7 @@ async function parMail(v, { sujet, corps }) { const p = fichierDoc('documents', 
 // L'import, plus les virements qui ressemblent à un loyer si cet accès gère l'immobilier.
 function preparerReleves(lots, choix) {
   const r = Rel.preparer(D, lots, choix); if (moi().droits.immobilier !== 2 && !moi().admin) return r; const pris = r.apercus.map((a, i) => i).filter(i => choix[i]?.compte && !r.apercus[i].erreur && !r.apercus[i].besoin);
-  Loy.trouver(D, pris.map(i => ({ compte: choix[i].compte, x: lots[i] }))).forEach((l, n) => { if (l.length) { r.apercus[pris[n]].loyers = l.length; r.changements.push(...l); } });
+  Loy.trouver(D, pris.map(i => ({ compte: choix[i].compte, x: lots[i] }))).forEach((l, n) => { if (l.length) { r.changements.push(...l); const V = { ...D.liste('virements'), ...Object.fromEntries(l.filter(x => x.c === 'virements').map(x => [x.id, x.v])) }, a = new Set(K.attentes(V, D.liste('baux'), D.liste('recettes'), D.liste('biens'), K.jourLocal()).map(y => y.v)), q = l.filter(x => a.has(x.v)).length; if (q) r.apercus[pris[n]].loyers = q; } /* un loyer déjà noté à la main n'est plus à confirmer */ });
   const releves = D.liste('releves'), comptes = D.liste('comptes'); for (const m of r.changements) { const o = { releves, comptes }[m.c]; if (o) { if (m.v) o[m.id] = m.v; else delete o[m.id]; } }
   for (const i of pris.sort((a, b) => lots[a].ops.at(-1).d < lots[b].ops.at(-1).d ? -1 : 1)) { const k = choix[i].compte, v = Loy.chercheDans(D, k, comptes[k], releves, lots[i], r.apercus[i].solde); if (JSON.stringify(v.loyers) === JSON.stringify(comptes[k].loyers)) continue; comptes[k] = v; const m = r.changements.find(y => y.c === 'comptes' && y.id === k); if (m) m.v = v; else r.changements.push({ c: 'comptes', id: k, v }); }
   return r;
@@ -76,6 +76,7 @@ function preparerReleves(lots, choix) {
 
 // Un PDF déjà signé est une preuve : il reste dans le coffre-fort quand un autre prend sa place.
 const estSigne = d => / signé [0-9a-f]{4}\.pdf$/.test(d?.fichier || ''), mettreDeCote = (id, qui) => { const d = D.lire('documents', 'e_' + id); D.ecrire([{ c: 'documents', id: 'e_' + id, v: null }, { c: 'documents', id: nouvelId(), v: { ...d, nom: `Remplacé, ${d.nom}`.slice(0, 200), etat: undefined, empreinte: undefined } }], null, qui); };
+const SITES = ['www.service-public.fr', 'www.service-public.gouv.fr', 'www.legifrance.gouv.fr', 'www.anil.org', 'www.visale.fr', 'github.com']; // les seuls liens de la documentation
 const F = {
   debut: () => D ? { ecran: 'ouvert', etat: etat() } : debut(),
   dossier: async defaut => { const d = await chercherDossier(defaut); return d && { dossier: d, existants: aurums(d) }; },
@@ -186,6 +187,8 @@ const F = {
   restaurer: date => { admin(); if (!K.estDate(date)) throw new Error('Date invalide.'); const x = Donnees.entete(path.join(D.sauvegardes, `aurum-${date}.aurum`)), S = Donnees.avecCle(D.chemin, x, D.cle, {}), l = []; for (const c of [...REVIENNENT, 'reglages']) { const a = D.liste(c), b = S.liste(c); for (const id of new Set([...Object.keys(a), ...Object.keys(b)])) if (JSON.stringify(a[id]) !== JSON.stringify(b[id])) { if (['biens', 'projets'].includes(c) && !b[id] && Object.entries(FICHIERS).some(([q, lien]) => Object.values(D.liste(q)).some(y => y[lien] === id))) continue; l.push({ c, id, v: c === 'biens' && b[id] && D.d.biens[id] ? { ...b[id], par: D.d.biens[id].v?.par } : b[id] ?? null }); /* un accès retiré ne revient pas avec une sauvegarde */ } } if (!l.length) throw new Error('Cette sauvegarde est identique à tes données actuelles.'); D.ecrire(l, `Retour à la sauvegarde du ${K.dateLongue(date)}`, moi().nom); return fait(); },
 
   majVerifier: () => maj.verifier(), majInstaller: () => maj.installer(async () => { if (D) { D.enregistrer(); } }),
+  aide: () => { moi(); const d = path.join(__dirname, '../aide'), sommaire = JSON.parse(fs.readFileSync(path.join(d, 'sommaire.json'), 'utf8')), textes = {}; for (const p of sommaire) for (const { id } of p.chapitres) try { textes[id] = fs.readFileSync(path.join(d, `${id}.md`), 'utf8'); } catch { /* chapitre pas encore écrit */ } return { sommaire, textes }; },
+  aideLien: async u => { moi(); const x = new URL(u); if (x.protocol !== 'https:' || !SITES.includes(x.hostname) || (x.hostname === 'github.com' && !x.pathname.startsWith('/VianneyDubourg/AURUM---finance-et-gestion/'))) throw new Error('Ce lien n’est pas prévu.'); await shell.openExternal(x.href); },
   nouveautes: tout => { const l = require('../nouveautes.json'), v = app.getVersion(); if (tout) return l; if (!conf.versionVue) garder({ versionVue: v }); if (conf.versionVue === v) return []; return l.filter(x => plusRecent(x.version, conf.versionVue) && !plusRecent(x.version, v)); },
   nouveautesVues: () => garder({ versionVue: app.getVersion() }),
   copier: t => clipboard.writeText(String(t)),

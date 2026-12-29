@@ -105,7 +105,7 @@ supprimer | contact | bien | nom
 supprimer | retenue | bien | état des lieux | élément | pièce
 supprimer | etape ou tache ou texte | projet | titre
 supprimer | epargne | projet | date
-Les photos et documents se rangent à la main, dans la fiche du projet ou du bien.
+Les photos et documents se rangent à la main, dans la fiche du projet ou du bien, ou depuis la page Coffre-fort.
 
 ## Mettre à jour avec un relevé
 Pour un fichier CSV, Excel, OFX ou QIF, propose d'abord le bouton « Importer un relevé » de la page Comptes : Aurum lit le fichier tout seul.

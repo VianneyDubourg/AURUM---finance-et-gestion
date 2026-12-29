@@ -1,0 +1,16 @@
+// Un loyer qui n'arrive pas : le relevé qui manque, le rappel, le message, la pause, Visale.
+const fs = require('node:fs'), path = require('node:path');
+// Une pastille posée à côté d'un texte, pour ne cacher aucune lettre. À appeler quand la page ne bouge plus.
+const ancrer = (p, l) => p.waitForTimeout(400).then(() => p.evaluate(l => { document.querySelectorAll('[data-ancre]').forEach(e => e.remove()); l.forEach(([q, gauche], n) => { const e = [...document.querySelectorAll(q)].find(x => x.checkVisibility()), r = document.createRange(); r.selectNodeContents(e); const b = [...r.getClientRects()].filter(x => x.width).sort((x, y) => x.top - y.top || y.right - x.right)[0], a = document.createElement('i'); a.dataset.ancre = n + 1; a.style.cssText = `position:fixed;width:2px;height:2px;left:${gauche ? b.left - 21 : b.right + 21}px;top:${b.top + b.height / 2 - 1}px`; (document.querySelector('#boite[open]') || document.body).append(a); }); }, l));
+module.exports = async ({ p, aller, photo, ids, choisir, taille, m, mois, auj, K, T }) => {
+  const d = +auj.slice(8), n = d >= 9 ? 0 : -1, jour = n ? 25 : d - 7; // une semaine de retard, quel que soit le jour où la capture est faite
+  await p.evaluate(async ([q, n, jour]) => { const i = Object.keys(S.baux).find(i => S.baux[i].locataire === 'Camille Durand'); await noter([{ c: 'baux', id: i, v: { ...S.baux[i], jour } }, ...(n ? Object.entries(S.recettes).filter(([, r]) => r.bail === i && r.mois === q).map(([id]) => ({ c: 'recettes', id, v: null })) : [])], 'x'); }, [mois(n), n, jour]);
+  await aller('tableau'); await p.waitForSelector('.retards li'); const li = '.retards > li:has(a[href$="' + ids.studio + '"])';
+  await p.locator(li).scrollIntoViewIfNeeded(); await p.waitForTimeout(300); await ancrer(p, [[`${li} p`], [`${li} .g`]]); await photo('retards-releve', { cadre: li, points: ['[data-ancre="1"]', '[data-ancre="2"]', `${li} [data-importer]`] });
+  const f = path.join(T, 'releve-n26.csv'), ops = [[m(n - 2, '10'), 'CARTE SUPERMARCHE', -64], [m(n, '02'), 'PRLV ASSURANCE', -31], [K.plus(auj, -1), 'CARTE BOULANGERIE', -12]]; let s = 2540 + 107;
+  fs.writeFileSync(f, 'Date;Libellé;Montant;Solde\n' + ops.map(([j, l, v]) => `${j};${l};${v};${s += v}`).join('\n')); await choisir(f);
+  await p.click(`${li} [data-importer]`); await p.waitForSelector('#boite'); await p.selectOption('#boite [data-compte]', ids.courant); await p.waitForSelector('#boite .actions .principal:enabled'); await p.click('#boite .actions .principal'); await p.waitForFunction(() => !$('#boite').open);
+  await taille(1100, 1000); await aller('bien/' + ids.studio); await p.locator('.retards > li').scrollIntoViewIfNeeded(); await p.waitForTimeout(300); await ancrer(p, [['.retards .g']]); await photo('retards-rappel', { cadre: '.retards > li', points: ['[data-ancre="1"]', '.retards [data-relancer]', '.retards [data-pause]'] });
+  await p.click('[data-relancer]'); await photo('retards-message', { cadre: '#boite', points: ['#c-sorte', '#c-date', '#c-corps', '[data-ouvrir-mail]', '[data-copie]', '#boite .actions .principal'] });
+  await p.click('#boite [data-fermer]'); await aller('bien/' + ids.port); await p.locator('.retards > li').scrollIntoViewIfNeeded(); await p.waitForTimeout(300); await photo('retards-visale', { cadre: '.retards > li', points: ['.visale [data-delai]', '.visale [data-declare]'] });
+};

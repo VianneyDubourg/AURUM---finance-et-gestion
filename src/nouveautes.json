@@ -1,5 +1,25 @@
 [
  {
+  "version": "1.8.0",
+  "points": [
+   {
+    "icone": "coffre",
+    "nom": "Coffre-fort",
+    "detail": "Tous tes documents et toutes tes photos au même endroit, avec une recherche, des filtres et un tri par date."
+   },
+   {
+    "icone": "aide",
+    "nom": "Documentation",
+    "detail": "Des chapitres courts avec schémas et captures : Aurum et la location, expliqués depuis zéro."
+   },
+   {
+    "icone": "loupe",
+    "nom": "Aide sur cette page",
+    "detail": "En haut de la fenêtre, ou avec F1 : le chapitre qui parle de ce que tu regardes."
+   }
+  ]
+ },
+ {
   "version": "1.7.0",
   "points": [
    {
