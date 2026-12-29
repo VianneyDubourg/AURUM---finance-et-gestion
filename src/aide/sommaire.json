@@ -11,6 +11,7 @@
  { "nom": "Louer un bien", "chapitres": [
   { "id": "mots" },
   { "id": "bien", "pages": ["immobilier", "bien"] },
+  { "id": "dossier", "pages": ["dossier"] },
   { "id": "locataire" },
   { "id": "loyers" },
   { "id": "quittances" },
@@ -23,6 +24,7 @@
   { "id": "sortie", "pages": ["evolution"] },
   { "id": "caution", "pages": ["caution"] } ] },
  { "nom": "Ranger, partager, protéger", "chapitres": [
+  { "id": "contacts", "pages": ["contacts"] },
   { "id": "coffre-fort", "pages": ["coffre"] },
   { "id": "partager" },
   { "id": "securite" },

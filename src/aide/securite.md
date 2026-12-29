@@ -18,7 +18,7 @@ Tu verrouilles | Aurum oublie la clé
 ```
 
 > [!IMPORTANT]
-> Les documents et les photos ne sont pas chiffrés. Ils sont dans un dossier, à côté du fichier. Voir [le coffre-fort](coffre-fort.md).
+> Les documents et les photos ne sont pas chiffrés. Ils sont dans un dossier, à côté du fichier. Cela vaut aussi pour les papiers d’un [dossier de location](dossier.md) : pièce d’identité, bulletins de salaire. Supprime ceux dont tu n’as plus besoin. Voir [le coffre-fort](coffre-fort.md).
 
 Quand tu quittes ton bureau, clique sur `Verrouiller` ou fais `Ctrl+L`. Aurum ne se verrouille pas tout seul après un moment.
 
@@ -122,6 +122,7 @@ Tes données ne bougent pas. Avec plusieurs ordinateurs, mets-les tous à jour 
 - [ ] La clé de secours sur papier, loin de l’ordinateur
 - [ ] Le fichier dans un dossier Nextcloud, ou une copie régulière sur un disque
 - [ ] Le dossier des documents copié avec lui
+- [ ] Les dossiers des personnes non retenues supprimés, puis la corbeille vidée
 
 ## En résumé
 

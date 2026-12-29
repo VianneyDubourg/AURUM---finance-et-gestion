@@ -65,7 +65,7 @@ function poserPdf(v, pdf, vieux, nom, base, date, par, plus = {}) {
   D.ecrire([{ c: 'documents', id: v.id, v: { bien: v.bien, nom: `${nom}.pdf`, fichier, taille: pdf.length, date, empreinte: v.empreinte, ...plus } }], null, par);
 }
 async function poserBilan(bien, annee) {
-  const a = moi(); D.exiger(acces, 'documents'); toucher('biens', bien); const E = D, v = Bil.preparer(D, bien, annee, K.jourLocal()), vieux = v.fait && fichierDoc('documents', v.id); if (v.vide) throw new Error(`Rien n’est noté pour ${annee} : ni recette, ni frais daté.`); if (v.fait?.pareil && fs.existsSync(vieux)) return v.id;
+  const a = moi(); D.exiger(acces, 'documents'); toucher('biens', bien); const E = D, v = Bil.preparer(D, bien, annee, K.jourLocal()), vieux = v.fait && fichierDoc('documents', v.id); if (v.vide) throw new Error(`Rien n’est noté pour ${annee} : ni loyer, ni recette, ni frais daté.`); if (v.fait?.pareil && fs.existsSync(vieux)) return v.id;
   const date = K.jourLocal(), pdf = await enPdf(Bil.page(v, date)); if (D !== E || !D.lire('biens', bien)) throw new Error('Aurum a été verrouillé, ou ce bien vient d’être supprimé.'); if (Bil.preparer(D, bien, annee, K.jourLocal()).empreinte !== v.empreinte) throw new Error('Un montant vient de changer. Réessaie.');
   const nom = Bil.nomFichier(v); poserPdf(v, pdf, vieux, nom, `${propre(nom)} ${bien.slice(0, 6)}.pdf`, date, a.nom); return v.id;
 }

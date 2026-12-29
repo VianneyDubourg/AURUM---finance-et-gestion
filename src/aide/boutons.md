@@ -21,6 +21,9 @@ Un message que tu ne comprends pas | le chapitre « Que faire si »
 | Plus | Ajouter. Sur la courbe, voir de plus près. |
 | Feuille | Quittance ou reçu d’un mois, ou document à ouvrir. |
 | Photo | Voir les photos ou fichiers joints, ou en ajouter. |
+| Trombone | Ranger un fichier avec un papier de la liste. |
+| Rond | Cocher un papier reçu. |
+| Calendrier | Une échéance : ce n’est pas un bouton. |
 | Flèche | Revenir à la page d’avant. Dans une photo en grand, passer à une autre. |
 | Cadenas | Verrouiller. |
 | Point sur « Réglages » | Une mise à jour est prête. |
@@ -33,12 +36,13 @@ Un message que tu ne comprends pas | le chapitre « Que faire si »
 2. **Comptes** : tes banques et tes soldes.
 3. **Projets** : tes voyages, achats et envies.
 4. **Immobilier** : tes biens et tes locations.
-5. **Coffre-fort** : tous tes documents.
-6. **Documentation** : ce que tu lis.
-7. **Réglages** : mot de passe, fichier, accès, mises à jour.
-8. **Accès IA** : la saisie avec l’aide d’une IA.
-9. **Verrouiller** : cache tout et redemande le mot de passe.
-10. **L’état de ton fichier** : enregistré ici, ou envoyé sur Nextcloud. Ce n’est pas un bouton.
+5. **Contacts** : les gens de tous tes biens.
+6. **Coffre-fort** : tous tes documents.
+7. **Documentation** : ce que tu lis.
+8. **Réglages** : mot de passe, fichier, accès, mises à jour.
+9. **Accès IA** : la saisie avec l’aide d’une IA.
+10. **Verrouiller** : cache tout et redemande le mot de passe.
+11. **L’état de ton fichier** : enregistré ici, ou envoyé sur Nextcloud. Ce n’est pas un bouton.
 
 | Bouton ou touche | Ce qu’il fait |
 |---|---|
@@ -50,6 +54,19 @@ Un message que tu ne comprends pas | le chapitre « Que faire si »
 | `Annuler` dans une boîte | Ferme sans rien enregistrer. La touche `Échap` aussi. |
 | `Enregistrer` | Garde ce que tu as écrit. La touche `Entrée` aussi. |
 | `Supprimer` | Demande un deuxième clic avant d’agir. |
+
+### Le message du bilan
+
+Il s’affiche à l’ouverture, quand le bilan de l’année passée est prêt.
+
+| Bouton | Ce qu’il fait |
+|---|---|
+| Le nom d’un bien | Ouvre son PDF. |
+| `Ne plus afficher ce message` | Une fois cochée, la case arrête le message pour cette année-là. |
+| `Voir le coffre-fort` | Montre tous les bilans. |
+| `Fermer` | Ferme. Sans la case cochée, le message reviendra à la prochaine ouverture. |
+
+Voir [le bilan de l’année](annee.md#le-bilan-de-l-annee).
 
 ## L’ouverture
 
@@ -118,6 +135,29 @@ Dans la boîte du message :
 | `Fermer` | Ferme sans rien noter. |
 
 Voir [les retards](retards.md).
+
+### Les échéances
+
+Elles sont sur le tableau de bord et en haut de la fiche du bien.
+
+| Bouton | Ce qu’il fait |
+|---|---|
+| `Ouvrir le bail` | Pour une fin de bail : note une nouvelle date de fin ou un départ. |
+| `Calculer le loyer` | Ouvre la révision avec les deux indices IRL. |
+| `Copier le message` | Copie une demande d’attestation d’assurance. |
+| `Je l’ai reçue` | Note la date de la nouvelle attestation, si la personne a un dossier. |
+| `Noter le nouveau` | Note la date d’un diagnostic refait. |
+| `C’est vu` | Enlève cette ligne. L’échéance suivante reviendra. |
+| `Voir les … autres` | Montre toutes les échéances du tableau de bord. |
+
+Dans la boîte de la révision :
+
+| Bouton | Ce qu’il fait |
+|---|---|
+| `Copier le message au locataire` | Copie le calcul en clair. Visible quand les deux indices sont écrits. |
+| `Changer le loyer` | Note le nouveau loyer à partir du mois choisi. |
+
+Voir [ce qu’Aurum te rappelle](annee.md#ce-qu-aurum-te-rappelle).
 
 ## Les comptes
 
@@ -198,9 +238,11 @@ Voir [les projets](projets.md).
 |---|---|
 | `Nouveau bien` | Sur la page Immobilier, crée une fiche. |
 | `Noter la vente` ou `Modifier la vente` | Écrit la date et le prix de vente. `Annuler la vente` l’enlève. |
+| `Faire le bilan d’une année` | Dans « Rendement » : crée le PDF de l’année choisie. `Faire le bilan` valide. |
 | `Mettre en location` | Crée le premier bail. |
 | `Nouveau locataire` | Crée le bail suivant. |
 | Crayon du locataire | Modifie le bail. `Supprimer ce bail` garde l’argent reçu. |
+| `Faire son dossier` ou `Voir son dossier` | Crée ou ouvre la liste de ses papiers. |
 | Mail ou téléphone | Un clic le copie. |
 | Corbeille d’un futur loyer | Enlève un changement de loyer prévu. |
 | « Ancien locataire » | Déplie les baux terminés. |
@@ -247,13 +289,33 @@ Voir [les loyers](loyers.md) et [les quittances](quittances.md).
 | `Ajouter` dans « Frais » | Note une dépense. |
 | `Ajouter une photo ou un fichier` | Joint une facture à cette dépense. |
 | Icône photo d’un frais | Montre ses fichiers. |
-| `Ajouter` dans « Contacts » | Note un plombier, un syndic. |
+| `Ajouter` dans « Contacts » | Note un plombier, un syndic, ou reprend un contact sans bien. |
+| `Retirer de ce bien` | Dans la boîte d’un contact : il reste dans la page Contacts. |
 | `Ajouter` dans « Photos » ou « Coffre-fort » | Range des fichiers. Tu peux aussi les glisser dessus. |
 | Corbeille d’un fichier | Le met à la corbeille de Windows. |
 | `Nouveau` dans « États des lieux » | En commence un. |
 | `Voir l’évolution pièce par pièce` | Compare les états des lieux entre eux. |
 
 Dans une photo en grand : les flèches passent d’une photo à l’autre, `Mettre en bannière` la place en haut de la fiche, la corbeille la supprime et `Fermer` revient.
+
+### Un dossier de location
+
+| Bouton | Ce qu’il fait |
+|---|---|
+| `Nouveau dossier` | Sur la fiche du bien, ouvre un dossier. `Créer le dossier` valide. |
+| « Anciens locataires » | Déplie les dossiers des personnes parties. |
+| « Diagnostics du logement » | Déplie les diagnostics du bien. |
+| Rond d’un papier | Coche ou décoche. Pour un diagnostic, un papier avec un fichier ou un papier dépassé, ouvre sa boîte. |
+| Trombone | Range un fichier avec ce papier. Tu peux aussi le glisser sur la ligne. |
+| Crayon d’un papier | Change sa date, ou coche `Pas concerné`. |
+| Corbeille d’un fichier | Le met à la corbeille de l’ordinateur. |
+| `Un garant`, `Visale`, `Aucune` | Choisit la garantie, donc la liste des papiers. |
+| `Copier la liste à lui demander` | Copie un message avec les papiers qui manquent. |
+| `C’est mon locataire` | Crée le bail avec le nom, le mail et la garantie du dossier. |
+| `Voir le bail` | Remplace le bouton d’avant, une fois le bail noté. |
+| Crayon rond | Change le nom, la garantie ou la note. `Supprimer le dossier` est dedans : ses fichiers partent, le contact reste. |
+
+Voir [le dossier d’un futur locataire](dossier.md).
 
 ## Un état des lieux
 
@@ -321,12 +383,26 @@ Voir [le jour J](jour-j.md) et [les meubles](meubles.md).
 
 Voir [la caution](caution.md).
 
+## Les contacts
+
+| Bouton | Ce qu’il fait |
+|---|---|
+| La recherche | Trouve par nom, métier, bien, numéro ou note. |
+| `Nouveau contact` | Note une personne, avec ou sans bien. |
+| Le nom d’un bien | Ouvre sa fiche. |
+| `Son dossier` | Ouvre son dossier de location. |
+| Téléphone ou mail | Un clic le copie. |
+| Crayon | Corrige. `Supprimer` est dans cette boîte, et seulement ici. |
+| `Tout afficher` | Enlève la recherche. |
+
+Voir [les contacts](contacts.md).
+
 ## Le coffre-fort
 
 | Bouton | Ce qu’il fait |
 |---|---|
 | La recherche | Trouve par nom, bien, pièce, frais ou mois. |
-| `Tout`, `Photos`, `Factures`… | Montre une seule sorte. |
+| `Tout`, `Photos`, `Factures`, `Dossiers de location`, `Bilans`… | Montre une seule sorte. |
 | Les deux listes | Choisissent le bien, puis l’ordre. |
 | `Ajouter un document` | Demande où le ranger, puis `Choisir les fichiers`. |
 | `Ranger` | Valide des fichiers glissés sur la page. |

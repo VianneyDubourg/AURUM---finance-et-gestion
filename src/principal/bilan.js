@@ -6,7 +6,7 @@ const LISTES = ['biens', 'baux', 'recettes', 'frais', 'documents'], tout = D => 
 function preparer(D, bien, annee, auj) {
   if (!/^(19|20|21)\d\d$/.test(annee) || annee > auj.slice(0, 4)) throw new Error('Choisis une année passée ou en cours.');
   const T = tout(D), x = T.biens[bien]; if (!x) throw new Error('Ce bien n’existe plus.'); const B = K.bilanAnnee(T, bien, annee, auj), id = `b_${bien}_${annee}`;
-  const v = { bien, annee, nom: x.nom, adresse: x.adresse, bailleur: x.bailleur, devise: x.devise, part: x.part, ...B, autres: B.autres.map(([, y]) => ({ libelle: y.libelle, date: y.date, montant: y.montant })), frais: B.frais.map(f => ({ ...f, l: f.l.map(([i, y]) => ({ libelle: y.libelle, date: y.date, montant: y.montant, factures: Object.values(T.documents).filter(d => d.frais === i).map(d => d.nom).sort() })) })), encours: annee === auj.slice(0, 4) ? auj.slice(0, 7) : undefined };
+  const v = { bien, annee, nom: x.nom, adresse: x.adresse, bailleur: x.bailleur, devise: x.devise, part: x.part, ...B, autres: B.autres.map(([, y]) => ({ libelle: y.mois ? `${y.libelle}, ${K.dateLongue(y.mois + '-01').replace(/^1er /, '')}, hors d’un bail` : y.libelle, date: y.date, montant: y.montant })), frais: B.frais.map(f => ({ ...f, l: f.l.map(([i, y]) => ({ libelle: y.libelle, date: y.date, montant: y.montant, factures: Object.values(T.documents).filter(d => d.frais === i).map(d => d.nom).sort() })) })), encours: annee === auj.slice(0, 4) ? auj.slice(0, 7) : undefined };
   const empreinte = crypto.createHash('sha256').update(JSON.stringify(v)).digest('hex').slice(0, 16), doc = T.documents[id]; return { ...v, id, empreinte, fait: doc ? { date: doc.date, pareil: doc.empreinte === empreinte } : null };
 }
 function page(v, date) {

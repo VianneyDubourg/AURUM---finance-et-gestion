@@ -67,8 +67,12 @@ Voici ce que Sami trouve ensuite en ouvrant Aurum.
 
 ![Aurum vu par Sami](images/partager-vue.webp)
 
-1. **Le menu** n’a ni tableau de bord, ni comptes, ni projets.
+1. **Le menu** n’a ni tableau de bord, ni comptes, ni projets. Dans `Contacts`, Sami voit seulement les gens de ses biens.
 2. **Un seul bien**, celui que tu as coché.
+
+Les échéances s’affichent en haut de la fiche du bien, car Sami n’a pas de tableau de bord. Les dossiers de location et les bilans suivent la même règle : seulement ceux de ses biens. Avec `Voir et modifier`, le message du bilan s’affiche aussi chez Sami. Chaque personne coche sa propre case `Ne plus afficher ce message`.
+
+Tes [contacts](contacts.md) sans bien restent cachés. Si le numéro du plombier doit servir à Sami, relie-le à son bien.
 
 Si Sami ajoute un bien, il rejoint sa liste, et toi tu le vois aussi. En revanche, Sami ne peut pas importer de relevé bancaire : les loyers se notent à la main, comme dans [recevoir un loyer](loyers.md).
 
@@ -95,7 +99,7 @@ Vous pouvez travailler chacun de votre côté. Aurum réunit les changements, co
 
 Les droits valent **dans Aurum**. Ils évitent les erreurs et la curiosité, mais ce ne sont pas des murs.
 
-- **Les documents se lisent sans mot de passe.** Les photos, baux et quittances de tous tes biens sont dans le dossier partagé. Quelqu’un qui l’ouvre avec Windows les voit tous, même avec un accès limité.
+- **Les documents se lisent sans mot de passe.** Les photos, baux, quittances et papiers des locataires, pièces d’identité comprises, sont dans le dossier partagé. Quelqu’un qui l’ouvre avec Windows les voit tous, même avec un accès limité.
 - **Les noms des accès sont visibles** à l’écran d’ouverture.
 - **Une copie reste une copie.** Si tu supprimes un accès, la personne ne peut plus ouvrir ton fichier à jour. Une ancienne copie, avec son ancien mot de passe, s’ouvre toujours.
 - **Un même contenu chiffré.** Chaque mot de passe ouvre le même fichier, et c’est Aurum qui cache le reste. Une personne très technique et mal intentionnée pourrait contourner cet affichage.
@@ -117,7 +121,8 @@ Quelqu’un s’occupe de tes biens pendant deux mois ? Avant de partir :
 - [ ] Partager le dossier, puis vérifier avec la personne qu’elle arrive à ouvrir Aurum
 - [ ] Mettre à jour les loyers et confirmer les paiements trouvés
 - [ ] Remplir les contacts de chaque bien : plombier, syndic, voisin qui a les clés
-- [ ] Ranger dans le coffre-fort le bail, l’assurance et les diagnostics
+- [ ] Ranger dans [le dossier du locataire](dossier.md) le bail, l’assurance et les diagnostics
+- [ ] Regarder les échéances des prochains mois, et dire qui s’en occupe
 - [ ] Dire sur quel compte arrive chaque loyer, et qui le vérifie
 - [ ] Noter dans la description du bien ce qui ne s’invente pas : code de la porte, vanne d’eau
 - [ ] Lui montrer cette documentation, et [les loyers](loyers.md) en premier

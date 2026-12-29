@@ -20,13 +20,14 @@ Tu ouvres Aurum et tu vois « 13 240 € », puis « 118 240 € », pui
 3. `Mettre à jour un solde` : le raccourci pour noter un montant sans chercher le compte.
 4. `Patrimoine` : les comptes, plus l’immobilier.
 5. Les loyers en retard. Chaque ligne dit qui, combien, depuis quand, et propose la prochaine action. Voir [Les retards](retards.md).
-6. La variation, avec le choix de la période.
-7. La courbe de tes comptes. L’immobilier n’y est pas.
-8. L’estimation à trois mois.
+6. Les échéances : fin de bail, loyer à réviser, assurance à redemander, diagnostic à refaire. `C’est vu` enlève la ligne. Voir [ce qu’Aurum te rappelle](annee.md#ce-qu-aurum-te-rappelle).
+7. La variation, avec le choix de la période.
+8. La courbe de tes comptes. L’immobilier n’y est pas.
+9. L’estimation à trois mois.
 
 En dessous, tes banques et leurs comptes. Clique sur un compte pour ouvrir [sa page](comptes.md#la-page-d-un-compte).
 
-Les parties qui ne te concernent pas ne s’affichent pas. Sans logement, par exemple, il n’y a ni patrimoine ni retard.
+Les parties qui ne te concernent pas ne s’affichent pas. Sans logement, par exemple, il n’y a ni patrimoine, ni retard, ni échéance. Aurum montre les trois échéances les plus proches, et `Voir les … autres` ouvre la suite.
 
 ## Total et patrimoine : la différence
 Le **total** est l’argent de tes comptes. Le **patrimoine** y ajoute tes biens immobiliers, une fois la banque remboursée.

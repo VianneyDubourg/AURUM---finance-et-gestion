@@ -13,6 +13,7 @@ const ROLES = {
   perso: { nom: 'Sur mesure', droits: { tableau: 1, comptes: 0, projets: 0, immobilier: 0, ia: 0 } } };
 const LIENS = [['comptes', 'banque', 'banques'], ['releves', 'compte', 'comptes'], ['depenses', 'projet', 'projets'], ['frais', 'bien', 'biens'], ['documents', 'bien', 'biens'], ...['epargnes', 'etapes', 'postes', 'taches', 'textes', 'pieces'].map(c => [c, 'projet', 'projets']), ['recettes', 'bien', 'biens'], ['baux', 'bien', 'biens'], ['virements', 'bien', 'biens'], ['relances', 'bien', 'biens'], ['etats', 'bien', 'biens'], ['lieux', 'etat', 'etats'], ['retenues', 'etat', 'etats'], ['dossiers', 'bien', 'biens'], ['papiers', 'bien', 'biens'], ['papiers', 'dossier', 'dossiers', 'facultatif'], ['rappels', 'bien', 'biens']]; // un contact n'y est pas : il survit à son bien
 const sansBien = ({ bien, ...x }, b) => ({ ...x, ...(b?.nom ? { avant: b.nom } : {}) });
+const rattache = ({ avant, par, ...x }, a) => ({ ...x, bien: a.bien, ...(a.par ? { par: a.par } : {}) }); // l'inverse de sansBien
 const nouvelId = () => crypto.randomBytes(8).toString('hex');
 const seul = (c, v, acces) => c === 'contacts' && !v.bien && v.par === acces; // un contact sans bien, vu par l'accès limité qui l'a créé
 const vide = () => Object.fromEntries(COLLECTIONS.map(c => [c, {}]));
@@ -164,14 +165,14 @@ class Donnees {
     const J = () => Object.entries(this.liste('journal')).filter(([, j]) => !j.annule).sort((a, b) => this.d.journal[b[0]].m - this.d.journal[a[0]].m);
     const raviver = (c, id) => { // l'élément revient, avec ce que la suppression avait emporté
       const p = this.d[c][id]; if (p.sup) this.d[c][id] = { m: this.maintenant(), v: p.v, ...(p.f ? { f: p.f } : {}) }; const trouve = J().find(([, j]) => j.faits.some(f => f.c === c && f.id === id && !f.b)); if (!trouve) return; const [k, j] = trouve;
-      for (const f of j.faits) if (!f.b && f.a && LIENS.some(([fc, champ, vers]) => fc === f.c && vers === c && f.a[champ] === id) && this.d[f.c][f.id]?.sup && !J().some(([l, y]) => l !== k && seules.has(l) && y.faits.some(q => q.c === f.c && q.id === f.id && !q.b))) { /* sauf ce que l'autre ordinateur avait lui aussi supprimé */ this.d[f.c][f.id].v ||= f.a; raviver(f.c, f.id); }
+      for (const f of j.faits) if (!f.b && f.a && (LIENS.some(([fc, champ, vers]) => fc === f.c && vers === c && f.a[champ] === id) || (c === 'biens' && f.c === 'contacts' && f.a.bien === id)) && this.d[f.c][f.id]?.sup && !J().some(([l, y]) => l !== k && seules.has(l) && y.faits.some(q => q.c === f.c && q.id === f.id && !q.b))) { /* sauf ce que l'autre ordinateur avait lui aussi supprimé */ this.d[f.c][f.id].v ||= f.a; raviver(f.c, f.id); }
       if (c === 'biens' && this.d.baux[bailRepris(id)]?.sup && j.faits.some(f => f.c === c && f.id === id && f.a && REPRIS.some(q => q in f.a))) raviver('baux', bailRepris(id));
-      if (c === 'biens') for (const f of j.faits) if (f.c === 'contacts' && f.a?.bien === id && this.lire('contacts', f.id) && !this.lire('contacts', f.id).bien) { const { avant, par, ...y } = this.lire('contacts', f.id); this.poser('contacts', f.id, { ...y, bien: id }, this.maintenant()); } // ses contacts lui reviennent
+      if (c === 'biens') for (const f of j.faits) if (f.c === 'contacts' && f.a?.bien === id && this.lire('contacts', f.id) && !this.lire('contacts', f.id).bien) this.poser('contacts', f.id, rattache(this.lire('contacts', f.id), f.a), this.maintenant()); // ses contacts lui reviennent
       if (j.faits.every(f => js(this.lire(f.c, f.id)) !== js(f.b))) this.d.journal[k] = { m: this.maintenant(), v: { ...j, annule: true } };
     };
     for (const [k, j] of J()) if (seules.has(k)) for (const f of j.faits) if (!f.b && this.lire(f.c, f.id) && !this.lire('journal', k).annule) raviver(f.c, f.id); // modifié ailleurs après la suppression : il est revenu, son contenu aussi
     for (let n = 1; n;) { n = 0; for (const [c, k, vers, libre] of LIENS) for (const [id, x] of Object.entries(this.liste(c))) if (!(libre && !x[k]) && !this.lire(vers, x[k])) { n++; if (this.d[vers][x[k]]?.v) { raviver(vers, x[k]); this.avis.push(`« ${this.lire(vers, x[k]).nom || NOM[vers]} » avait été supprimé, mais quelque chose y a été ajouté sur un autre ordinateur : il est revenu.`); } else this.d[c][id] = { m: this.maintenant(), sup: 1 }; } }
-    for (const [id, x] of Object.entries(this.liste('contacts'))) if (x.bien && !this.lire('biens', x.bien)) this.poser('contacts', id, sansBien(x, this.d.biens[x.bien]?.v), this.maintenant()); // le bien a disparu ailleurs : le contact reste
+    for (const [id, x] of Object.entries(this.liste('contacts'))) if (x.bien && !this.lire('biens', x.bien)) { const y = sansBien(x, this.d.biens[x.bien]?.v); if (y.par && !this.suitContact(y.par, x.bien)) delete y.par; this.poser('contacts', id, y, this.maintenant()); } // le bien a disparu ailleurs : le contact reste
   }
   relire() { // le fichier a-t-il changé sur le disque (autre ordinateur) ?
     let x; try { x = Donnees.entete(this.chemin); } catch (e) { if (e.code === 'ENOENT') { if (deplace(this.chemin, this.id)) throw Object.assign(new Error('Ton fichier a été déplacé depuis un autre ordinateur. Rien n’a été enregistré ici : choisis son nouvel emplacement.'), { deplace: true }); return false; } throw e; }
@@ -214,7 +215,7 @@ class Donnees {
       const m = this.maintenant(), faits = [];
       for (const { c, id, v } of changements) {
         if (!COLLECTIONS.includes(c) || c === 'journal' || c === 'cours' || !/^[\w-]{1,80}$/.test(id)) erreur('Changement refusé.');
-        const b = v === null ? null : valider(c, v), avant = this.lire(c, id); if (b && avant && FORME[c]) for (const k of Object.keys(avant)) if (!(k in FORME[c])) b[k] = avant[k]; faits.push({ c, id, a: this.lire(c, id) ?? null, b }); this.poser(c, id, b, m);
+        const b = v === null ? null : valider(c, v), avant = this.lire(c, id); if (b && avant && FORME[c]) for (const k of Object.keys(avant)) if (!(k in FORME[c])) b[k] = avant[k]; if (c === 'contacts' && b?.par && !this.suitContact(b.par, b.bien || avant?.bien)) delete b.par; faits.push({ c, id, a: this.lire(c, id) ?? null, b }); this.poser(c, id, b, m);
       }
       reprendreBaux(this.d); Object.assign(this.serrures, serrures); this.controler(changements);
       if (titre) this.d.journal[cle] = { m, v: { date: new Date(this.horloge()).toISOString(), titre: String(titre).slice(0, 200), par: par || '', faits: faits.every(f => FICHIERS[f.c] && f.a && f.b) ? faits : faits.filter(f => f.c !== 'acces' && !FICHIERS[f.c]) } }; /* le nom d'un document corrigé s'annule ; un document ajouté ou jeté, non */
@@ -228,6 +229,7 @@ class Donnees {
     const vus = new Set(changements.map(x => x.c === 'comptes' ? x.id : x.c === 'releves' ? x.v?.compte : null));
     for (const id of vus) { const c = id && this.lire('comptes', id); if (c?.ferme && Object.values(this.liste('releves')).some(r => r.compte === id && r.date > c.ferme)) erreur(`${c.nom} est fermé depuis le ${K.dateLongue(c.ferme)} : rouvre-le, ou choisis une autre date.`); }
   }
+  suitContact(acces, bien) { return !bien || !!this.droits(acces)?.biens?.includes(bien); } // qui a créé un contact le garde, sauf s'il est passé par un bien qui n'est pas le sien
   annuler(id, peut) {
     const j = this.lire('journal', id); if (!j || j.annule) erreur('Ce changement ne peut plus être annulé.');
     if (!j.faits.length) erreur('Ce changement ne s’annule pas.'); if (peut) peut(j.faits.map(f => ({ c: f.c, id: f.id, v: f.a })));
@@ -235,9 +237,11 @@ class Donnees {
     for (const f of j.faits) if (!f.a && f.b && ['etats', 'lieux'].includes(f.c) && Object.values(this.liste('documents')).some(x => x[f.c === 'lieux' ? 'lieu' : 'etat'] === f.id || (f.c === 'etats' && x.releve === f.id))) throw Object.assign(new Error(`${f.c === 'lieux' ? `« ${f.b.nom} »` : 'Cet état des lieux'} contient des photos ou un document : supprime-le depuis sa page.`), { passer: true });
     for (const f of j.faits) if (!f.a && f.b && ['dossiers', 'papiers'].includes(f.c) && Object.values(this.liste('documents')).some(x => x.papier && (x.papier === f.id || this.lire('papiers', x.papier)?.dossier === f.id))) throw Object.assign(new Error('Ce dossier contient des fichiers : supprime-les depuis sa page.'), { passer: true });
     const net = (c, v) => c === 'biens' && v ? { ...sansRepris(v), par: undefined } : c === 'recettes' && v?.bail && v.bail === bailRepris(v.bien) ? { ...v, bail: undefined } : v, repris = f => f.c === 'biens' && this.lire('baux', bailRepris(f.id));
-    for (const f of j.faits) if (js(net(f.c, this.lire(f.c, f.id))) !== js(net(f.c, f.b))) erreur('Cet élément a été modifié depuis : annule d’abord le changement le plus récent.');
+    const detache = f => f.c === 'contacts' && f.a?.bien && f.b && !f.b.bien && j.faits.some(g => g.c === 'biens' && g.id === f.a.bien && !g.b); // parti avec son bien : ce qui a été corrigé depuis est gardé
+    for (const f of j.faits) if (!detache(f) && js(net(f.c, this.lire(f.c, f.id))) !== js(net(f.c, f.b))) erreur('Cet élément a été modifié depuis : annule d’abord le changement le plus récent.');
     if (j.faits.some(f => repris(f) && f.a && f.b && REPRIS.some(k => js(f.a[k]) !== js(f.b[k])))) erreur('Ce loyer est maintenant dans le bail du locataire : corrige-le dans la fiche du bien.');
-    this.ecrire(j.faits.flatMap(f => { const v = f.c === 'biens' && f.a ? { ...f.a, par: this.d.biens[f.id]?.v?.par } /* qui le voit ne s'annule pas ici */ : f.a, i = f.c === 'recettes' && v?.mois && !v.bail && bailRepris(v.bien); return [{ c: f.c, id: f.id, v: v && repris(f) ? sansRepris(v) : i && this.lire('baux', i) ? { ...v, bail: i } : v }, ...(!v && repris(f) ? [{ c: 'baux', id: bailRepris(f.id), v: null }] : [])]; }), null, null, { annule: id });
+    const partis = new Set(j.faits.filter(f => f.c === 'dossiers' && !f.a).map(f => f.id)), restes = Object.entries(this.liste('papiers')).filter(([i, x]) => partis.has(x.dossier) && !j.faits.some(f => f.c === 'papiers' && f.id === i)).map(([i]) => ({ c: 'papiers', id: i, v: null }));
+    this.ecrire([...restes, ...j.faits.flatMap(f => { if (detache(f)) { const x = this.lire('contacts', f.id); return !x || x.bien ? [] : [{ c: 'contacts', id: f.id, v: rattache(x, f.a) }]; } const v = f.c === 'biens' && f.a ? { ...f.a, par: this.d.biens[f.id]?.v?.par } /* qui le voit ne s'annule pas ici */ : f.a, i = f.c === 'recettes' && v?.mois && !v.bail && bailRepris(v.bien); return [{ c: f.c, id: f.id, v: v && repris(f) ? sansRepris(v) : i && this.lire('baux', i) ? { ...v, bail: i } : v }, ...(!v && repris(f) ? [{ c: 'baux', id: bailRepris(f.id), v: null }] : [])]; })], null, null, { annule: id });
   }
   // Supprimer un élément supprime aussi ce qui en dépend.
   dependants(c, id, acces) { // un contact ne part pas avec son bien : il en est seulement détaché
@@ -263,7 +267,7 @@ class Donnees {
   permettre(acces, l) {
     for (const x of l) this.exiger(acces, x.c); const { biens } = this.droits(acces); if (!biens) return l; const neufs = l.filter(x => x.c === 'biens' && x.v && !this.d.biens[x.id]).map(x => x.id), permis = new Set([...biens, ...neufs]), non = () => erreur('Ce bien ne fait pas partie de ton accès.');
     for (const { c, id, v } of l) for (const y of [this.d[c][id]?.v, v]) { if (!y) continue; const libre = c === 'contacts' && !y.bien; if (libre ? this.d[c][id]?.v === y && y.par !== acces : !permis.has(this.bienDe(c, id, y, l))) non(); const q = y.dossier && (l.find(x => x.c === 'dossiers' && x.id === y.dossier && x.v)?.v || this.d.dossiers[y.dossier]?.v); if (q && !permis.has(q.bien)) non(); const b = y.bail && (l.find(x => x.c === 'baux' && x.id === y.bail && x.v)?.v || this.d.baux[y.bail]?.v); if (b && !permis.has(b.bien)) non(); }
-    return l.map(x => x.c === 'contacts' && x.v ? { ...x, v: { ...x.v, par: x.v.bien ? undefined : acces } } : x.c === 'biens' && x.v ? { ...x, v: { ...x.v, par: this.d.biens[x.id] ? this.d.biens[x.id].v?.par : acces } } : x);
+    return l.map(x => x.c === 'contacts' && x.v ? { ...x, v: { ...x.v, par: x.v.bien && this.lire('contacts', x.id) ? this.lire('contacts', x.id).par : acces } } : x.c === 'biens' && x.v ? { ...x, v: { ...x.v, par: this.d.biens[x.id] ? this.d.biens[x.id].v?.par : acces } } : x);
   }
   // Ce que l'écran reçoit : uniquement ce que cet accès a le droit de voir.
   vue(acces) {

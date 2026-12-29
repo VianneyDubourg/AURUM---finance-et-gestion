@@ -20,7 +20,9 @@ Tu y trouves donc :
 - les photos et les documents des fiches de tes biens et de tes projets ;
 - les factures jointes à un frais ;
 - les photos prises pendant un état des lieux, et son PDF ;
-- les quittances et les reçus faits par Aurum.
+- les fichiers rangés dans un [dossier de location](dossier.md) ou avec un diagnostic ;
+- les quittances et les reçus faits par Aurum ;
+- le [bilan de chaque année](annee.md#le-bilan-de-l-annee), un PDF par bien.
 
 > [!NOTE]
 > Tes relevés bancaires n’y sont pas. Quand tu en importes un, Aurum le lit, note ce qu’il faut (les soldes et les paiements qui ressemblent à un loyer), puis l’oublie. Le fichier d’origine reste là où tu l’avais, sans copie dans le coffre-fort. Tout est expliqué dans [les relevés](releves.md).
@@ -40,13 +42,13 @@ Clique sur `Coffre-fort` dans le menu, ou [ouvre-le d’ici](aurum:coffre).
 
 Que se passe-t-il au clic ? Une photo s’ouvre en grand dans Aurum. Un PDF s’ouvre dans ton logiciel habituel. Si le type de fichier n’est pas connu, Aurum te le montre dans son dossier.
 
-Les sortes possibles sont `Tout`, `Photos`, `Factures`, `Quittances`, `États des lieux` et `Autres documents`. `Factures` réunit les fichiers joints à un frais. Une facture ajoutée sans frais est donc dans `Autres documents`.
+Les sortes possibles sont `Tout`, `Photos`, `Factures`, `Quittances`, `États des lieux`, `Dossiers de location`, `Bilans` et `Autres documents`. `Dossiers de location` réunit les papiers d’un locataire et les diagnostics. `Factures` réunit les fichiers joints à un frais. Une facture ajoutée sans frais est donc dans `Autres documents`.
 
 Aurum affiche 60 documents à la fois. S’il en reste, un bouton `Voir la suite` apparaît en bas.
 
 ## Chercher
 
-Tu peux chercher par nom, mais aussi par bien, par pièce, par frais ou par mois. Les accents et les majuscules ne comptent pas.
+Tu peux chercher par nom, mais aussi par bien, par pièce, par frais, par mois, ou par le nom de la personne pour un dossier de location. Les accents et les majuscules ne comptent pas.
 
 ![La recherche « peinture » ne laisse qu’une facture](images/coffre-fort-recherche.webp)
 
@@ -73,6 +75,8 @@ Tu peux aussi **glisser** : prends le fichier dans un dossier Windows, garde le
 Un document appartient toujours à un bien ou à un projet. Si tu n’en as pas encore, crée d’abord [ton bien](bien.md) ou [ton projet](projets.md). Un fichier peut peser jusqu’à 200 Mo, et un dossier entier est refusé.
 
 > [!NOTE]
+> Pour un papier du locataire ou un diagnostic, passe par le trombone dans [son dossier](dossier.md) : la ligne se coche en même temps.
+>
 > Pour une facture, passe plutôt par le frais : sur la fiche du bien, `Ajouter` dans « Frais », puis `Ajouter une photo ou un fichier`. Elle sera reliée à la dépense, avec son montant.
 
 ## Corriger un nom ou une date
@@ -92,7 +96,7 @@ Tu ne peux pas changer ici le bien, ni le frais auquel une facture est reliée. 
 
 ### Pourquoi certains n’ont pas de crayon
 
-Les photos d’un état des lieux, son PDF et les quittances d’Aurum n’ont pas de crayon. Ce sont des preuves : elles se gèrent là où elles ont été faites. Une quittance se refait depuis [les quittances](quittances.md). Pour une photo, ouvre l’état des lieux ; s’il est terminé, il faut d’abord le rouvrir.
+Les photos d’un état des lieux, son PDF, les quittances et les bilans d’Aurum n’ont pas de crayon : ils se gèrent là où ils ont été faits. Un bilan se refait depuis la partie `Rendement` du bien. Une quittance se refait depuis [les quittances](quittances.md). Pour une photo, ouvre l’état des lieux ; s’il est terminé, il faut d’abord le rouvrir.
 
 ## Où sont vraiment les fichiers ?
 
@@ -101,7 +105,7 @@ Aurum fait une **copie**. L’original reste où il était, et tu peux le garder
 Pour le voir : Réglages, `Fichier`, `Ouvrir le dossier`.
 
 > [!IMPORTANT]
-> Ces documents ne sont pas chiffrés. Tes comptes et tes loyers sont illisibles sans mot de passe, mais une photo ou un bail s’ouvre par n’importe qui ayant accès au dossier. Fais-y attention si tu [partages ton fichier](partager.md).
+> Ces documents ne sont pas chiffrés. Tes comptes et tes loyers sont illisibles sans mot de passe, mais une photo, un bail ou la pièce d’identité d’un locataire s’ouvre par n’importe qui ayant accès au dossier. Supprime les dossiers des personnes que tu n’as pas retenues. Fais-y attention si tu [partages ton fichier](partager.md).
 
 Ne renomme pas et ne déplace pas ces copies à la main : Aurum ne les retrouverait plus. Et les sauvegardes de chaque jour ne contiennent pas les documents. Range donc le tout dans un dossier Nextcloud, ou copie-le de temps en temps sur un disque. Voir [la sécurité](securite.md).
 
@@ -110,5 +114,5 @@ Ne renomme pas et ne déplace pas ces copies à la main : Aurum ne les retrouve
 - Le coffre-fort montre tout ce que tu as ajouté à un bien ou à un projet, sauf les relevés bancaires, qui ne sont pas gardés.
 - Cherche par nom, bien, pièce, frais ou mois.
 - Ajoute avec le bouton ou en glissant le fichier. Aurum en fait une copie.
-- Le crayon change le nom et la date. Les preuves n’ont pas de crayon.
+- Le crayon change le nom et la date. Ce qu’Aurum a fabriqué n’a pas de crayon.
 - Les documents sont à côté de ton fichier Aurum, et ils ne sont pas chiffrés.

@@ -7,9 +7,9 @@ module.exports = async ({ p, aller, photo, ids, taille, m, K }) => {
   await photo('locataire-bouton', { cadre: L, points: [`${L} [data-nouveau]`, `${L} details`] });
   await p.click('[data-nouveau]'); await p.waitForSelector('#boite[open]');
   for (const [n, v] of [['locataire', 'Lou Petit'], ['mail', 'lou@exemple.fr'], ['loyer', '720'], ['charges', '80'], ['debut', m(1)], ['finPrevue', K.plus(m(37), -1)], ['jour', '5'], ['depot', '720'], ['accordMail', m(0)]]) await p.fill(`#boite [name=${n}]`, v);
-  await p.selectOption('#boite [name=garantie]', 'visale'); await p.evaluate(() => { const s = document.querySelector('#boite [name=compteLoyer]'); s.value = [...s.options].find(o => o.textContent.includes('Compte courant')).value; });
+  await p.selectOption('#boite [name=garantie]', 'visale'); await p.selectOption('#boite [name=revision]', 'oui'); await p.fill('#boite [name=irl]', '150'); await p.fill('#boite [name=irlDe]', 'T2 2026'); await p.evaluate(() => { const s = document.querySelector('#boite [name=compteLoyer]'); s.value = [...s.options].find(o => o.textContent.includes('Compte courant')).value; });
   let points = await champs(p, ['locataire', 'mail', 'loyer', 'charges', 'debut', 'finPrevue', 'jour', 'depart']); await photo('locataire-bail', { cadre: await zone(p, 'locataire', 'depart'), marge: 0, points });
-  points = await champs(p, ['depot', 'garantie', 'visaleJours', 'compteLoyer', 'accordMail']); await photo('locataire-bail-suite', { cadre: await zone(p, 'depot', 'accordMail'), marge: 0, points });
+  points = await champs(p, ['depot', 'garantie', 'visaleJours', 'compteLoyer', 'accordMail', 'revision', 'irl', 'irlDe']); await photo('locataire-bail-suite', { cadre: await zone(p, 'depot', 'irlDe'), marge: 0, points });
   await p.click('#boite .principal'); await p.waitForFunction(() => !document.querySelector('#boite').open);
-  await photo('locataire-carte', { cadre: L, points: [`${L} .bail .nomloc .mini`, ...await reperes(p, L, [`${L} .bail [data-copier]`]), `${L} details`] });
+  await photo('locataire-carte', { cadre: L, points: [`${L} .bail .nomloc .mini`, ...await reperes(p, L, [`${L} .bail [data-copier]`, `${L} .bail [data-son]`]), `${L} details`] });
 };

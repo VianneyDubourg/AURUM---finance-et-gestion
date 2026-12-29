@@ -34,7 +34,7 @@ Dessous, « Mode d’emploi » liste toutes les commandes possibles, et « De
 ## Avant de copier : ce que tu envoies
 
 > [!WARNING]
-> Le bouton copie **tout ton état** : tes comptes et leurs soldes, tes biens et leurs adresses, le nom, le mail et le téléphone des personnes notées. En le collant dans une IA en ligne, tu l’envoies à l’entreprise qui la fait marcher.
+> Le bouton copie **tout ton état** : tes comptes et leurs soldes, tes biens et leurs adresses, le nom, le mail et le téléphone de tes contacts, et la liste des papiers de chaque dossier de location. Les fichiers, eux, ne sont pas copiés. En le collant dans une IA en ligne, tu l’envoies à l’entreprise qui la fait marcher.
 
 Tu as deux autres façons de faire :
 
@@ -99,6 +99,32 @@ Le message qui s’affiche a un bouton `Annuler`. Plus tard, passe par « Derni
 
 Si une des choses a été modifiée depuis, Aurum refuse et te demande d’annuler d’abord le changement le plus récent.
 
+## Contacts, dossiers et révision
+
+Quatre commandes concernent la location. L’IA les connaît par le guide.
+
+| Commande | Ce qu’elle note |
+|---|---|
+| `contact` | Une personne, avec ou sans bien. |
+| `dossier` | Une personne qui veut louer un bien, et sa garantie. Son contact est créé s’il n’existe pas. |
+| `papier` | Un papier reçu, sa date, ou « pas concerné ». |
+| `revision` | Si le bail prévoit une révision du loyer, avec le dernier indice et son trimestre. |
+
+Par exemple :
+
+```
+contact | | Claude Bernin | Notaire | 00 00 00 00 03
+dossier | Appartement du Port | Lou Petit | visale
+papier | Appartement du Port | Lou Petit | identite
+```
+
+Dans la première ligne, le bien est vide : ce notaire n’est relié à aucun logement. `papier` coche seulement la ligne. Le fichier, lui, se range dans [le dossier](dossier.md).
+
+> [!IMPORTANT]
+> Ne laisse pas l’IA inventer la date d’un diagnostic ou un indice IRL. Recopie-les du document. La commande `revision` ne change pas le loyer : pour cela, utilise `Calculer le loyer`, expliqué dans [l’année d’un bailleur](annee.md#le-noter-dans-aurum).
+
+`supprimer` avec `dossier` garde le contact. Un dossier qui contient des fichiers se supprime seulement depuis sa page.
+
 ## Donner un relevé en PDF
 
 Aurum lit les relevés en CSV, en OFX ou en Excel, pas en PDF. Si ta banque ne donne qu’un PDF, une IA peut le recopier en commandes. Elle écrit le compte, les dates, le solde de début, chaque opération et le solde de fin.
@@ -111,7 +137,8 @@ Aurum refait alors l’addition. S’il manque un centime, tout est refusé : �
 ## Ce que cette page ne fait pas
 
 - Ajouter une photo ou un document.
-- Fabriquer une quittance ou le PDF d’un état des lieux.
+- Fabriquer une quittance, un bilan ou le PDF d’un état des lieux.
+- Calculer un nouveau loyer avec l’IRL.
 - Envoyer un message à un locataire.
 - Confirmer un loyer trouvé dans un relevé : ce choix reste le tien.
 - Répondre à ta place : si une demande est floue, l’IA peut se tromper.

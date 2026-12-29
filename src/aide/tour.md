@@ -17,12 +17,13 @@ Tu viens d’ouvrir Aurum et tu as peur de casser quelque chose en cliquant. Bon
 2. `Comptes` : chaque banque et chaque compte. [Le chapitre](comptes.md).
 3. `Projets` : un voyage, un achat, avec un objectif. [Le chapitre](projets.md).
 4. `Immobilier` : tes logements, loyers et états des lieux. [Le chapitre](bien.md).
-5. `Coffre-fort` : tous les documents et photos, avec une recherche. [Le chapitre](coffre-fort.md).
-6. `Documentation` : ce que tu lis. Tu peux y chercher un mot, et `J’ai compris, suite` coche le chapitre.
-7. `Réglages` : expliqués plus bas. Un point bleu signale une mise à jour.
-8. `Accès IA` : faire remplir Aurum par une intelligence artificielle. [Le chapitre](ia.md).
-9. `Verrouiller` : ferme ton fichier et redemande le mot de passe. Touches : `Ctrl+L`.
-10. L’**état de ton fichier**, juste en dessous.
+5. `Contacts` : plombier, syndic, notaire, locataires. [Le chapitre](contacts.md).
+6. `Coffre-fort` : tous les documents et photos, avec une recherche. [Le chapitre](coffre-fort.md).
+7. `Documentation` : ce que tu lis. Tu peux y chercher un mot, et `J’ai compris, suite` coche le chapitre.
+8. `Réglages` : expliqués plus bas. Un point bleu signale une mise à jour.
+9. `Accès IA` : faire remplir Aurum par une intelligence artificielle. [Le chapitre](ia.md).
+10. `Verrouiller` : ferme ton fichier et redemande le mot de passe. Touches : `Ctrl+L`.
+11. L’**état de ton fichier**, juste en dessous.
 
 Si une ligne manque, c’est que ton accès n’y donne pas droit. Voir [Partager](partager.md).
 
@@ -36,6 +37,9 @@ Si une ligne manque, c’est que ton accès n’y donne pas droit. Voir [Partage
 | Enregistré | Ton fichier est sur cet ordinateur | Rien |
 
 Aurum enregistre tout seul : il n’y a pas de bouton « Sauvegarder ». Il ne sait lire que l’état de Nextcloud. Avec un autre service, il affiche `Enregistré`, même si la copie en ligne se fait bien.
+
+## Le message sur ton bilan
+À l’ouverture, Aurum peut afficher « Ton bilan 2025 est prêt ». C’est un PDF par bien, rangé dans ton coffre-fort. Le message revient à chaque ouverture, jusqu’à ce que tu coches `Ne plus afficher ce message`. Voir [le bilan de l’année](annee.md#le-bilan-de-l-annee).
 
 ## Annuler une erreur
 Après chaque changement, un message apparaît en bas pendant huit secondes.

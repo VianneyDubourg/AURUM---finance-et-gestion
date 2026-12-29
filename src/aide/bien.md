@@ -32,6 +32,9 @@ Pour corriger une information plus tard, clique sur le crayon à côté du nom, 
 > [!NOTE]
 > `Valeur aujourd’hui` et `Crédit restant` ne bougent pas tout seuls. Aurum ne connaît ni le marché ni ta banque. Mets-les à jour une ou deux fois par an.
 
+> [!NOTE]
+> Au-dessus des chiffres, Aurum affiche parfois une échéance : fin de bail, loyer à réviser, assurance à redemander, diagnostic à refaire. Chaque ligne a son bouton. Voir [les échéances](annee.md#ce-qu-aurum-te-rappelle).
+
 ## Les chiffres en haut de la fiche
 ![Les chiffres du Studio des Lilas](images/bien-chiffres.webp)
 
@@ -82,6 +85,8 @@ Pour juger si le loyer est bon par rapport au coût, regarde plutôt la ligne 5.
 
 Le [dépôt de garantie](mots.md#les-protections) ne compte pas : il est à rendre. Si tu possèdes une part du bien, le résultat n’est juste que si le prix, les frais et les loyers notés sont aussi **ta part**.
 
+En bas de cette partie, `Faire le bilan d’une année` crée un PDF avec les loyers reçus, les dépenses et leurs factures. Le lien apparaît dès qu’un frais ou une recette est noté. Voir [le bilan de l’année](annee.md#le-bilan-de-l-annee).
+
 ## Noter les frais
 Dans la partie `Frais`, clique sur `Ajouter`. Écris quoi, le montant, la date et la sorte. Le bouton `Ajouter une photo ou un fichier` garde la facture avec la ligne.
 
@@ -94,15 +99,18 @@ Dans la partie `Frais`, clique sur `Ajouter`. Écris quoi, le montant, la date e
 
 Les sortes proposées sont Notaire, Agence, Travaux, Meubles, Crédit, Copropriété, Taxe foncière, Impôts, Assurance et Autre. Elles servent à ranger : le calcul du rendement est le même pour toutes.
 
+## Les dossiers de location
+Une personne veut louer ce logement ? Clique sur `Nouveau dossier` dans la partie `Dossiers de location`. Aurum donne la liste des papiers à réunir : tu coches, et tu ranges les fichiers à côté. Les `Diagnostics du logement` se déplient au même endroit, avec leur date de fin. Tout est expliqué dans [le dossier d’un futur locataire](dossier.md).
+
 ## Photos, documents et contacts
 - `Photos` : clique sur `Ajouter` ou glisse tes images dans la partie. Ouvre une photo pour la supprimer ou cliquer sur `Mettre en bannière`.
-- `Coffre-fort` : le bail, les diagnostics, les attestations. Ces fichiers ne sont **pas chiffrés**, comme expliqué dans [Le coffre-fort](coffre-fort.md).
-- `Contacts` : plombier, syndic, notaire, assurance. Un clic sur un téléphone ou un mail le copie.
+- `Coffre-fort` : l’acte d’achat, les factures, les autres papiers. Ceux rangés avec un dossier ou un diagnostic restent dans `Dossiers de location`. Ces fichiers ne sont **pas chiffrés**, comme expliqué dans [Le coffre-fort](coffre-fort.md).
+- `Contacts` : plombier, syndic, notaire, assurance. Un clic sur un téléphone ou un mail le copie. Ici, le crayon permet de `Retirer de ce bien`, pas de supprimer : la personne reste dans la page [Contacts](contacts.md).
 
 Les photos prises pendant un état des lieux restent dans cet état des lieux. Elles ne se mélangent pas à la galerie.
 
 ## Vendre le bien
-Quand le bien est vendu, ne supprime pas la fiche : tu perdrais son histoire. Clique sur `Noter la vente` dans la partie `Rendement`.
+Quand le bien est vendu, ne supprime pas la fiche : tu perdrais son histoire. Seuls ses contacts resteraient. Clique sur `Noter la vente` dans la partie `Rendement`.
 
 1. Dans `Prix reçu`, note le prix de vente.
 2. Dans `Vendu le`, choisis la date : à partir de ce jour, le bien sort de ton patrimoine et les loyers ne sont plus attendus.

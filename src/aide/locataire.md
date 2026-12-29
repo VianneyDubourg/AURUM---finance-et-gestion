@@ -11,7 +11,7 @@ Le bail | Signé, avec les diagnostics
 Les clés | Assurance vue, état des lieux fait
 ```
 
-Aurum t’aide à garder les papiers et à suivre la location. Il n’écrit **pas** le bail et ne vérifie pas les dossiers.
+Aurum te donne la liste des papiers, les range et suit la location : c’est [le dossier d’un futur locataire](dossier.md). Il n’écrit **pas** le bail et ne vérifie pas ce que contiennent les papiers.
 
 ## Étape 1 : le dossier du locataire
 La loi fixe la liste des papiers que tu peux demander. En voici l’essentiel :
@@ -21,7 +21,7 @@ La loi fixe la liste des papiers que tu peux demander. En voici l’essentiel :
 - un justificatif de travail ou d’études, comme un contrat de travail ;
 - des justificatifs de revenus, comme les trois derniers bulletins de salaire.
 
-Tu peux recevoir une copie et demander à voir l’original.
+Tu peux recevoir une copie et demander à voir l’original. Pour cocher ces papiers au fur et à mesure, crée un dossier dans la fiche du bien, avec `Nouveau dossier`.
 
 > [!WARNING]
 > Un relevé de compte bancaire, un extrait de casier judiciaire ou un dossier médical ne se demandent pas. Réclamer un papier hors de la liste peut coûter jusqu’à 3 000 € d’amende à un particulier. Tu ne peux pas non plus faire payer une réservation. Choisis sur des critères comme les revenus, jamais sur l’origine, l’âge ou le sexe.
@@ -80,7 +80,9 @@ Joins la notice d’information officielle et les diagnostics.
 - [ ] L’état des lieux d’entrée est fait et signé : voir [Le jour de l’état des lieux](jour-j.md).
 
 ## Ranger les papiers dans Aurum
-Ouvre la fiche du bien, puis descends jusqu’à la partie `Coffre-fort`.
+Le plus simple est le [dossier de la personne](dossier.md) : chaque fichier va avec sa ligne, et la ligne se coche. Les diagnostics ont aussi leur place, dans `Dossiers de location`.
+
+Pour un papier qui n’est pas dans cette liste, ouvre la fiche du bien et descends jusqu’à la partie `Coffre-fort`.
 
 ![Les documents rangés dans la fiche du bien](images/locataire-documents.webp)
 
@@ -89,10 +91,12 @@ Ouvre la fiche du bien, puis descends jusqu’à la partie `Coffre-fort`.
 3. La corbeille le supprime, après confirmation.
 
 > [!IMPORTANT]
-> Ces fichiers ne sont pas chiffrés. Garde le bail, les diagnostics et l’assurance. Évite d’y laisser les pièces d’identité et les bulletins de salaire, surtout ceux des personnes que tu n’as pas retenues.
+> Ces fichiers ne sont pas chiffrés. Garde le bail, les diagnostics et l’assurance. Ne laisse pas traîner les pièces d’identité et les bulletins de salaire : supprime le dossier des personnes que tu n’as pas retenues.
 
 ## Noter le bail dans Aurum
 Ouvre [Immobilier](aurum:immobilier), puis le bien. Si tu n’y as jamais eu de locataire, clique sur `Mettre en location` dans la partie `Loyers`. Sinon, va dans la partie `Locataire`.
+
+Tu as déjà fait son dossier ? Pars de là : `C’est mon locataire` ouvre la même fenêtre, avec le nom, le mail et la garantie déjà remplis.
 
 ![Un logement libre, avec son ancien locataire](images/locataire-bouton.webp)
 
@@ -106,7 +110,7 @@ Ouvre [Immobilier](aurum:immobilier), puis le bien. Si tu n’y as jamais eu de 
 3. `Loyer hors charges` : le loyer seul. Obligatoire.
 4. `Charges` : le montant par mois, en plus du loyer.
 5. `Début du bail` : le premier mois suivi part de cette date. Obligatoire.
-6. `Fin prévue du bail` : pour mémoire seulement. Les loyers continuent après et rien ne te prévient.
+6. `Fin prévue du bail` : les loyers continuent après cette date. Aurum te la rappelle sept mois avant, sur le tableau de bord.
 7. `Jour limite de paiement` : de 1 à 31. Passé ce jour, un loyer non reçu est en retard. Vide, c’est le dernier jour du mois.
 8. `Locataire parti le` : laisse vide tant que la personne habite là.
 
@@ -117,6 +121,9 @@ Ouvre [Immobilier](aurum:immobilier), puis le bien. Si tu n’y as jamais eu de 
 3. `Impayé à déclarer sous` : visible avec Visale. Recopie le nombre de jours écrit dans **ton** contrat.
 4. `Compte qui reçoit le loyer` : aide Aurum à chercher les loyers dans le bon relevé. Voir [Les loyers](loyers.md).
 5. `D’accord pour les quittances par mail, le` : la date de l’accord du locataire. Vide sans accord.
+6. `Le bail prévoit une révision du loyer` : lis le bail. Avec `Non`, Aurum ne te parlera pas de réviser. Avec `Oui, chaque année`, deux champs s’ouvrent.
+7. `Dernier indice IRL` : le nombre écrit dans le bail. Laisse vide si tu ne l’as pas. Ici, 150 est inventé.
+8. `Trimestre de cet indice` : par exemple T2 2026. Il sert à prendre le même trimestre l’an prochain. Voir [réviser le loyer](annee.md#une-fois-par-an-reviser-le-loyer).
 
 > [!NOTE]
 > Si une autre personne loue encore le logement, un champ de plus apparaît en haut : la date de son départ. Laisse-le vide seulement si les deux louent en même temps.
@@ -127,7 +134,8 @@ Clique sur `Enregistrer`. La carte du locataire apparaît.
 
 1. Le crayon rouvre le bail pour le corriger.
 2. Un clic sur le mail le copie.
-3. L’ancien locataire reste consultable ici.
+3. `Faire son dossier` crée la liste de ses papiers. Si le dossier existe déjà, le lien s’appelle `Voir son dossier`.
+4. L’ancien locataire reste consultable ici.
 
 Si le bail commence en cours de mois, clique sur ce mois dans la partie `Loyers`. Le bouton `Calculer au prorata` ne compte que les jours loués.
 
@@ -139,7 +147,7 @@ Si le bail commence en cours de mois, clique sur ce mois dans la partie `Loyers`
 - Mets la garantie en place avant de signer, surtout avec Visale.
 - Diagnostics et notice vont avec le bail, sur le modèle officiel récent.
 - Pas de clés sans attestation d’assurance ni état des lieux.
-- Dans Aurum : un locataire, un bail. L’ancien garde le sien.
+- Dans Aurum : un dossier pour les papiers, puis un locataire, un bail. L’ancien garde le sien.
 
 ## Sources
 Règles pour une résidence principale en France en 2026. Elles peuvent changer : vérifie avant de signer.

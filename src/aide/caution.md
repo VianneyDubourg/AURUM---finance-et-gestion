@@ -69,6 +69,8 @@ Pour une clé ou un ajout avec `Autre chose`, Aurum demande seulement le prix :
 > [!NOTE]
 > Ces durées sont des repères, pas des règles : aucune n’est imposée par la loi. Si une **grille de vétusté** est jointe à ton bail, c’est elle qu’il faut suivre. Si elle calcule autrement qu’Aurum, fais son calcul, écris le montant final comme prix et coche `Ne pas compter l’âge`.
 
+La caution ne compte ni dans le rendement, ni dans [le bilan de l’année](annee.md#le-bilan-de-l-annee) : cet argent n’est pas à toi.
+
 ## Avec un loyer en retard
 
 Touche `Ajouter les loyers en retard` : la somme devient une ligne, comptée en entier. Dans l’exemple :
@@ -100,7 +102,7 @@ Aurum affiche deux mois dès qu’il trouve une différence, même une simple us
 **En cas de retard**, tu dois en plus 10 % du loyer sans charges pour chaque mois commencé. Avec un loyer de 700 € sans les charges, c’est 70 € par mois. Cette pénalité n’est pas due si le retard vient de ce que le locataire ne t’a pas donné sa nouvelle adresse.
 
 > [!NOTE]
-> Dans un immeuble en copropriété, tu peux garder jusqu’à 20 % de la caution en attendant les comptes de l’année, si c’est justifié. Aurum ne calcule pas cette part : note-toi un rappel pour la rendre ensuite.
+> Dans un immeuble en copropriété, tu peux garder jusqu’à 20 % de la caution en attendant les comptes de l’année, si c’est justifié. Aurum ne calcule pas cette part : note-toi un rappel pour la rendre ensuite, car les [échéances d’Aurum](annee.md#ce-qu-aurum-te-rappelle) ne la comptent pas.
 
 ## Prévenir le locataire
 

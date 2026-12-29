@@ -133,6 +133,14 @@ Changer la fin du nom ne change pas le format. Refais ou renvoie la photo.
 
 Tes réponses de l’état des lieux ne sont pas perdues : seul le PDF attend.
 
+## Mon bilan ou mes échéances n’apparaissent pas
+
+**Aurum dit :** Rien n’est encore noté pour ce bien : ni bail, ni recette, ni frais daté.
+
+Un bilan se fait avec ce que tu as noté. Ajoute les loyers reçus et la date de tes frais, puis recommence. Le message d’ouverture, lui, ne parle que de l’année passée. S’il ne vient plus, tu as peut-être coché `Ne plus afficher ce message` : tes bilans sont toujours dans le coffre-fort, sous `Bilans`.
+
+Il manque une échéance ? Vérifie que la date est notée dans le bail ou avec le diagnostic. Elle a peut-être aussi été enlevée avec `C’est vu` : « Derniers changements » permet de la faire revenir. Le détail est dans [ce qu’Aurum te rappelle](annee.md#ce-qu-aurum-te-rappelle).
+
 ## Il manque un taux de change
 
 **Aurum dit :** Un compte n’est pas compté : il manque un taux de change. Il arrivera dès que tu seras connecté à Internet.
@@ -165,7 +173,8 @@ Tu n’as pas choisi le bon compte. Change-le dans la boîte. Voir [les relevés
 |---|---|
 | Un compte, un frais, un loyer, un bail | `Ctrl+Z` tout de suite, sinon « Derniers changements » |
 | Une photo ou un document | Corbeille de Windows, `Restaurer`, puis ajoute-le de nouveau dans Aurum |
-| Un bien ou un projet | `Ctrl+Z` ramène la fiche, mais pas ses fichiers. Restaure-les de la même façon |
+| Un bien, un projet ou un dossier de location | `Ctrl+Z` ramène la fiche, mais pas ses fichiers. Restaure-les de la même façon |
+| Un contact | `Ctrl+Z`, ou « Derniers changements ». Supprimer un bien ne supprime pas ses contacts : cherche d’abord dans [Contacts](aurum:contacts) |
 | Une pièce ou un état des lieux | Le texte peut revenir, les photos non : elles sont dans la corbeille |
 | Tu ne sais plus | Reviens à une date |
 

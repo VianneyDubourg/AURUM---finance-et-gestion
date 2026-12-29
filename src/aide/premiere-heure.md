@@ -59,11 +59,11 @@ Chaque chiffre est expliqué dans [La fiche d’un bien](bien.md).
 
 ## 4. Note ton locataire
 - [ ] Dans la fiche du bien, clique sur `Mettre en location`. Si le bien a déjà eu un locataire, le bouton s’appelle `Nouveau locataire`.
-- [ ] Recopie le bail : le nom, le loyer, les charges, la date de début, le jour limite.
+- [ ] Recopie le bail : le nom, le loyer, les charges, la date de début, la date de fin, le jour limite.
 - [ ] Choisis le `Compte qui reçoit le loyer`. Aurum cherchera les virements au bon endroit.
 
 > [!NOTE]
-> Personne n’habite encore le logement ? Lis d’abord [Accueillir un locataire](locataire.md). Il y a des papiers à réunir avant de donner les clés.
+> Personne n’habite encore le logement ? Lis d’abord [Accueillir un locataire](locataire.md), puis crée [son dossier](dossier.md) : Aurum te donne la liste des papiers à réunir avant de donner les clés.
 
 ## 5. Vérifie les loyers reçus
 Aurum connaît maintenant le loyer attendu et ce qui est arrivé sur ton compte.
@@ -79,6 +79,7 @@ Un **état des lieux** décrit le logement, pièce par pièce, le jour où le lo
 
 - [ ] Le locataire arrive bientôt : lis [Préparer l’état des lieux](preparer.md), puis [Le jour J](jour-j.md).
 - [ ] Le locataire est déjà là : range le document signé dans la partie `Coffre-fort` de la fiche du bien.
+- [ ] Note la date de tes diagnostics dans `Dossiers de location`. Aurum te préviendra avant leur fin.
 
 ## 7. Mets ton travail à l’abri
 - [ ] Regarde en bas du menu : `À jour` veut dire que ton fichier est aussi sur Nextcloud. Avec `Enregistré`, il est au moins sur cet ordinateur.
@@ -93,7 +94,8 @@ Un **état des lieux** décrit le logement, pièce par pièce, le jour où le lo
 1. Le total de tes comptes.
 2. Ton patrimoine : les comptes, plus la valeur de tes biens, moins les crédits.
 3. Les loyers en retard, s’il y en a. Importer le dernier relevé suffit souvent à les faire disparaître.
-4. De combien tes comptes ont monté ou baissé, puis la courbe.
+4. Les échéances qui approchent, comme une fin de bail.
+5. De combien tes comptes ont monté ou baissé, puis la courbe.
 
 Si tu n’as noté que les soldes du jour, la courbe est encore plate ou absente. C’est normal : elle se construit avec les relevés et le temps.
 
@@ -105,7 +107,7 @@ frise
 Chaque mois | Importer les relevés | Les soldes, les intérêts et les loyers se mettent à jour
 Chaque mois | Confirmer les loyers | Puis préparer la quittance si on te la demande
 Deux fois par an | Revoir la valeur des biens | Et le crédit restant
-Chaque année | Faire le point | Régularisation, révision, impôts
+Chaque année | Faire le point | Bilan, régularisation, révision, impôts
 ```
 
 Les rendez-vous de l’année sont dans [L’année d’un bailleur](annee.md).
