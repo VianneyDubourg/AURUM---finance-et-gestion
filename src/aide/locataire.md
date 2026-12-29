@@ -11,7 +11,7 @@ Le bail | Signé, avec les diagnostics
 Les clés | Assurance vue, état des lieux fait
 ```
 
-Aurum te donne la liste des papiers, les range et suit la location : c’est [le dossier d’un futur locataire](dossier.md). Il n’écrit **pas** le bail et ne vérifie pas ce que contiennent les papiers.
+Aurum te donne la liste des papiers, les range et suit la location : c’est [le dossier d’un futur locataire](dossier.md). Il prépare aussi [le bail à imprimer](bail.md). Mais il ne vérifie pas ce que contiennent les papiers.
 
 ## Étape 1 : le dossier du locataire
 La loi fixe la liste des papiers que tu peux demander. En voici l’essentiel :
@@ -57,7 +57,7 @@ Pour un appartement dont le permis de construire date d’avant juillet 1997, il
 En France métropolitaine, un logement classé **G** au DPE ne respecte plus le minimum exigé pour les baux signés depuis le 1er janvier 2025. La règle touche aussi un bail plus ancien, le jour où il est renouvelé ou repart tout seul. Elle s’étendra à la classe F en 2028, puis E en 2034.
 
 ## Étape 4 : le bail écrit
-Pars du **contrat type** officiel. Le modèle a changé pour les baux signés depuis le 1er octobre 2026, et la notice à joindre depuis le 18 octobre 2026 : ne reprends pas d’anciens documents. Il indique notamment :
+Pars du **contrat type** officiel. Le modèle a changé pour les baux signés depuis le 1er octobre 2026, et la notice à joindre depuis le 18 octobre 2026 : ne reprends pas d’anciens documents. Aurum en suit les rubriques : [Le bail à imprimer](bail.md) explique comment faire. Le contrat indique notamment :
 
 - vos noms, l’adresse et la surface habitable ;
 - la date de début et la durée ;
@@ -134,7 +134,7 @@ Clique sur `Enregistrer`. La carte du locataire apparaît.
 
 1. Le crayon rouvre le bail pour le corriger.
 2. Un clic sur le mail le copie.
-3. `Faire son dossier` crée la liste de ses papiers. Si le dossier existe déjà, le lien s’appelle `Voir son dossier`.
+3. `Faire son dossier` crée la liste de ses papiers. Si le dossier existe déjà, le lien s’appelle `Voir son dossier`. En dessous, `Bail à imprimer` prépare [le contrat à signer](bail.md).
 4. L’ancien locataire reste consultable ici.
 
 Si le bail commence en cours de mois, clique sur ce mois dans la partie `Loyers`. Le bouton `Calculer au prorata` ne compte que les jours loués.
