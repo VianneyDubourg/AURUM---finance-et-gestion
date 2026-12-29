@@ -15,7 +15,7 @@ Avant le 1er juillet | L’occupation | Signaler un changement de locataire
 ```
 
 > [!IMPORTANT]
-> Aurum te rappelle les loyers en retard, la fin du bail, la révision du loyer, l’assurance du locataire et les diagnostics. Il ne te rappelle **pas** les charges, les impôts ni ton assurance à toi. Mets ces dates dans l’agenda de ton téléphone.
+> Aurum te rappelle les loyers en retard, la fin du bail, la révision du loyer, l’assurance du locataire et les diagnostics. Il ne te rappelle **pas** les charges, les impôts ni ton assurance à toi. Pour ces dates, crée un [rappel](rappels.md) régulier, ou mets-les dans l’agenda de ton téléphone.
 
 ## Ce qu’Aurum te rappelle
 Une **échéance** est une date qui approche. Aurum les affiche sur le tableau de bord et en haut de la fiche du bien. Il faut ouvrir Aurum pour les voir : il n’envoie ni mail ni notification.
@@ -206,7 +206,7 @@ Dans l’échéance de fin de bail, Aurum rappelle la dernière date où ta lett
 Quand le départ est certain, note la date dans `Locataire parti le`, puis prépare [L’état des lieux de sortie](sortie.md) et [Le retour de la caution](caution.md).
 
 ## En résumé
-- Aurum rappelle les loyers, la fin du bail, la révision, l’assurance et les diagnostics. Les charges et les impôts vont dans ton agenda.
+- Aurum rappelle les loyers, la fin du bail, la révision, l’assurance et les diagnostics. Les charges et les impôts : crée un [rappel](rappels.md).
 - Révision : une fois par an, avec deux indices que tu donnes à `Calculer le loyer`. À demander toi-même, sans rattrapage.
 - Provisions : compare chaque année les avances et les vraies dépenses.
 - Note chaque taxe et chaque facture dans `Frais`, avec sa date et son document : elles iront dans le bilan de l’année.

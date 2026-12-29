@@ -105,7 +105,8 @@ Une personne veut louer ce logement ? Clique sur `Nouveau dossier` dans la part
 ## Photos, documents et contacts
 - `Photos` : clique sur `Ajouter` ou glisse tes images dans la partie. Ouvre une photo pour la supprimer ou cliquer sur `Mettre en bannière`.
 - `Coffre-fort` : l’acte d’achat, les factures, les autres papiers. Ceux rangés avec un dossier ou un diagnostic restent dans `Dossiers de location`. Ces fichiers ne sont **pas chiffrés**, comme expliqué dans [Le coffre-fort](coffre-fort.md).
-- `Contacts` : plombier, syndic, notaire, assurance. Un clic sur un téléphone ou un mail le copie. Ici, le crayon permet de `Retirer de ce bien`, pas de supprimer : la personne reste dans la page [Contacts](contacts.md).
+- `Rappels` : révision de la chaudière, date à ne pas rater. Voir [les rappels](rappels.md).
+- `Contacts` : plombier, syndic, notaire, assurance. Un clic sur un téléphone ou un mail le copie. Ici, le crayon permet de `Retirer de ce bien`, pas de supprimer : la personne reste dans la page [Contacts](contacts.md).
 
 Les photos prises pendant un état des lieux restent dans cet état des lieux. Elles ne se mélangent pas à la galerie.
 

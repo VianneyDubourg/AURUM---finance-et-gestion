@@ -22,7 +22,8 @@ Tu y trouves donc :
 - les photos prises pendant un état des lieux, et son PDF ;
 - les fichiers rangés dans un [dossier de location](dossier.md) ou avec un diagnostic ;
 - les quittances et les reçus faits par Aurum ;
-- le [bilan de chaque année](annee.md#le-bilan-de-l-annee), un PDF par bien.
+- le [bilan de chaque année](annee.md#le-bilan-de-l-annee), un PDF par bien ;
+- le [bail à imprimer](bail.md), avant sa signature.
 
 > [!NOTE]
 > Tes relevés bancaires n’y sont pas. Quand tu en importes un, Aurum le lit, note ce qu’il faut (les soldes et les paiements qui ressemblent à un loyer), puis l’oublie. Le fichier d’origine reste là où tu l’avais, sans copie dans le coffre-fort. Tout est expliqué dans [les relevés](releves.md).

@@ -20,7 +20,7 @@ Tu ouvres Aurum et tu vois « 13 240 € », puis « 118 240 € », pui
 3. `Mettre à jour un solde` : le raccourci pour noter un montant sans chercher le compte.
 4. `Patrimoine` : les comptes, plus l’immobilier.
 5. Les loyers en retard. Chaque ligne dit qui, combien, depuis quand, et propose la prochaine action. Voir [Les retards](retards.md).
-6. Les échéances : fin de bail, loyer à réviser, assurance à redemander, diagnostic à refaire. `C’est vu` enlève la ligne. Voir [ce qu’Aurum te rappelle](annee.md#ce-qu-aurum-te-rappelle).
+6. Les échéances : fin de bail, loyer à réviser, assurance à redemander, diagnostic à refaire. `C’est vu` enlève la ligne. Voir [ce qu’Aurum te rappelle](annee.md#ce-qu-aurum-te-rappelle). Tes [rappels](rappels.md) s’y ajoutent.
 7. La variation, avec le choix de la période.
 8. La courbe de tes comptes. L’immobilier n’y est pas.
 9. L’estimation à trois mois.

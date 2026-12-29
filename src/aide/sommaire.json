@@ -12,6 +12,7 @@
   { "id": "mots" },
   { "id": "bien", "pages": ["immobilier", "bien"] },
   { "id": "dossier", "pages": ["dossier"] },
+  { "id": "bail", "pages": ["contrat"] },
   { "id": "locataire" },
   { "id": "loyers" },
   { "id": "quittances" },
@@ -24,6 +25,7 @@
   { "id": "sortie", "pages": ["evolution"] },
   { "id": "caution", "pages": ["caution"] } ] },
  { "nom": "Ranger, partager, protéger", "chapitres": [
+  { "id": "rappels", "pages": ["rappels"] },
   { "id": "contacts", "pages": ["contacts"] },
   { "id": "coffre-fort", "pages": ["coffre"] },
   { "id": "partager" },

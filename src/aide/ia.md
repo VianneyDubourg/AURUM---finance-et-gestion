@@ -137,7 +137,7 @@ Aurum refait alors l’addition. S’il manque un centime, tout est refusé : �
 ## Ce que cette page ne fait pas
 
 - Ajouter une photo ou un document.
-- Fabriquer une quittance, un bilan ou le PDF d’un état des lieux.
+- Fabriquer une quittance, un bilan, le PDF d’un bail ou le PDF d’un état des lieux.
 - Calculer un nouveau loyer avec l’IRL.
 - Envoyer un message à un locataire.
 - Confirmer un loyer trouvé dans un relevé : ce choix reste le tien.

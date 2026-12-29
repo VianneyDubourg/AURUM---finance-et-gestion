@@ -17,13 +17,14 @@ Tu viens d’ouvrir Aurum et tu as peur de casser quelque chose en cliquant. Bon
 2. `Comptes` : chaque banque et chaque compte. [Le chapitre](comptes.md).
 3. `Projets` : un voyage, un achat, avec un objectif. [Le chapitre](projets.md).
 4. `Immobilier` : tes logements, loyers et états des lieux. [Le chapitre](bien.md).
-5. `Contacts` : plombier, syndic, notaire, locataires. [Le chapitre](contacts.md).
-6. `Coffre-fort` : tous les documents et photos, avec une recherche. [Le chapitre](coffre-fort.md).
-7. `Documentation` : ce que tu lis. Tu peux y chercher un mot, et `J’ai compris, suite` coche le chapitre.
-8. `Réglages` : expliqués plus bas. Un point bleu signale une mise à jour.
-9. `Accès IA` : faire remplir Aurum par une intelligence artificielle. [Le chapitre](ia.md).
-10. `Verrouiller` : ferme ton fichier et redemande le mot de passe. Touches : `Ctrl+L`.
-11. L’**état de ton fichier**, juste en dessous.
+5. `Rappels` : ce que tu dois penser à faire. [Le chapitre](rappels.md).
+6. `Contacts` : plombier, syndic, notaire, locataires. [Le chapitre](contacts.md).
+7. `Coffre-fort` : tous les documents et photos, avec une recherche. [Le chapitre](coffre-fort.md).
+8. `Documentation` : ce que tu lis. Tu peux y chercher un mot, et `J’ai compris, suite` coche le chapitre.
+9. `Réglages` : expliqués plus bas. Un point bleu signale une mise à jour.
+10. `Accès IA` : faire remplir Aurum par une intelligence artificielle. [Le chapitre](ia.md).
+11. `Verrouiller` : ferme ton fichier et redemande le mot de passe. Touches : `Ctrl+L`.
+12. L’**état de ton fichier**, juste en dessous.
 
 Si une ligne manque, c’est que ton accès n’y donne pas droit. Voir [Partager](partager.md).
 

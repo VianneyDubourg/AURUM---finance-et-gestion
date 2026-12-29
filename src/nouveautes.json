@@ -1,5 +1,20 @@
 [
  {
+  "version": "1.10.0",
+  "points": [
+   {
+    "icone": "rappels",
+    "nom": "Rappels",
+    "detail": "Note ce que tu dois penser à faire, une fois ou régulièrement, pour un bien, un projet ou autre chose."
+   },
+   {
+    "icone": "document",
+    "nom": "Bail à imprimer",
+    "detail": "Le contrat de location, rempli avec ce qu’Aurum sait déjà. Tu choisis les règles de vie, puis tu l’imprimes et tu le signes."
+   }
+  ]
+ },
+ {
   "version": "1.9.0",
   "points": [
    {

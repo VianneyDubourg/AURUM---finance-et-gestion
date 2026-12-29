@@ -36,13 +36,14 @@ Un message que tu ne comprends pas | le chapitre « Que faire si »
 2. **Comptes** : tes banques et tes soldes.
 3. **Projets** : tes voyages, achats et envies.
 4. **Immobilier** : tes biens et tes locations.
-5. **Contacts** : les gens de tous tes biens.
-6. **Coffre-fort** : tous tes documents.
-7. **Documentation** : ce que tu lis.
-8. **Réglages** : mot de passe, fichier, accès, mises à jour.
-9. **Accès IA** : la saisie avec l’aide d’une IA.
-10. **Verrouiller** : cache tout et redemande le mot de passe.
-11. **L’état de ton fichier** : enregistré ici, ou envoyé sur Nextcloud. Ce n’est pas un bouton.
+5. **Rappels** : ce que tu dois penser à faire.
+6. **Contacts** : les gens de tous tes biens.
+7. **Coffre-fort** : tous tes documents.
+8. **Documentation** : ce que tu lis.
+9. **Réglages** : mot de passe, fichier, accès, mises à jour.
+10. **Accès IA** : la saisie avec l’aide d’une IA.
+11. **Verrouiller** : cache tout et redemande le mot de passe.
+12. **L’état de ton fichier** : enregistré ici, ou envoyé sur Nextcloud. Ce n’est pas un bouton.
 
 | Bouton ou touche | Ce qu’il fait |
 |---|---|
@@ -382,6 +383,28 @@ Voir [le jour J](jour-j.md) et [les meubles](meubles.md).
 | `Finir l’état des lieux` | Si des choses ne sont pas encore vérifiées. |
 
 Voir [la caution](caution.md).
+
+## Les rappels
+
+| Bouton | Ce qu’il fait |
+|---|---|
+| `Nouveau rappel` | Ouvre la fenêtre pour noter quoi, et quand. |
+| Le rond | C’est fait. Un rappel régulier passe à la date suivante. |
+| Le crayon | Modifie ou supprime. |
+| `C’est fait` | La même chose, depuis le tableau de bord. |
+
+Voir [les rappels](rappels.md).
+
+## Le bail à imprimer
+
+| Bouton | Ce qu’il fait |
+|---|---|
+| Le crayon d’une partie | Remplit ce qui manque. |
+| Une case dans `Les règles` | Garde ou enlève une phrase. C’est enregistré tout de suite. |
+| `Ouvrir le site` | Ouvre la notice officielle dans ton navigateur. |
+| `Faire le PDF` | Fabrique le bail et l’ouvre. Gris : la raison est écrite au-dessus. |
+
+Voir [le bail à imprimer](bail.md).
 
 ## Les contacts
 

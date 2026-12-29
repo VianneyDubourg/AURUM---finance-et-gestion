@@ -106,10 +106,10 @@ Quand le logement est loué, ou qu’un dossier est en cours, Aurum te prévient
 ## « C’est mon locataire »
 Tu as choisi ? Clique sur `C’est mon locataire`. La fenêtre du bail s’ouvre avec le nom, le mail et la garantie déjà remplis. Ajoute le loyer, le début du bail et le reste : chaque champ est expliqué dans [Accueillir un locataire](locataire.md).
 
-Quand tu enregistres, le dossier est relié au bail et le bouton devient `Voir le bail`. Rien n’est perdu : tu continues à cocher ce qui manque.
+Quand tu enregistres, le dossier est relié au bail et le bouton devient `Voir le bail`. À côté, `Bail à imprimer` prépare [le contrat à signer](bail.md). Rien n’est perdu : tu continues à cocher ce qui manque.
 
 > [!IMPORTANT]
-> Aurum ne t’arrête pas s’il manque un papier. Il n’écrit pas non plus le bail et n’en vérifie pas la signature. Regarde la liste avant de donner les clés.
+> Aurum ne t’arrête pas s’il manque un papier. Il ne vérifie pas non plus la signature du bail. Regarde la liste avant de donner les clés.
 
 Sur la fiche du bien, tu retrouves tout au même endroit :
 
