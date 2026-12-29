@@ -42,7 +42,7 @@ test('rythme : des soldes espacés ne gonflent pas la date, une date passée ne 
   const v = K.objectif(m([['2026-01-01', 1e4], ['2026-02-01', 2e4]]), 5e4, '2026-06-01', '2026-12-25'); assert.deepEqual([v.date, v.vieux, v.ilFaut, v.passee], [undefined, true, undefined, true]); assert.ok(Math.abs(K.objectif(m([['2026-01-01', 1e4], ['2026-02-01', 2e4]]), 5e4, '2027-06-25', '2026-12-25').ilFaut - 5000) < 1);
 });
 test('fichier d’une version plus récente refusé, élément orphelin réparé à l’ouverture', async () => {
-  const { D, acces } = await neuf(); D.ecrire([{ c: 'projets', id: 'p', v: { nom: 'P' } }, { c: 'etapes', id: 'e', v: { projet: 'p', titre: 'E', date: '2027-01-01' } }]); assert.equal(Donnees.entete(D.chemin).version, 8);
+  const { D, acces } = await neuf(); D.ecrire([{ c: 'projets', id: 'p', v: { nom: 'P' } }, { c: 'etapes', id: 'e', v: { projet: 'p', titre: 'E', date: '2027-01-01' } }]); assert.equal(Donnees.entete(D.chemin).version, 9);
   D.d.projets.p = { m: Date.now() + 5, sup: 1 }; D.d.journal = {}; D.enregistrer(); const E = await Donnees.ouvrir(D.chemin, acces, '1234', {}); E.ecrire([{ c: 'banques', id: 'b', v: { nom: 'B' } }], 'x', 'A'); assert.ok(E.lire('banques', 'b'));
   const x = JSON.parse(fs.readFileSync(D.chemin)); x.version = 99; fs.writeFileSync(D.chemin, JSON.stringify(x)); assert.throws(() => Donnees.entete(D.chemin), /Mets le logiciel à jour/);
 });
