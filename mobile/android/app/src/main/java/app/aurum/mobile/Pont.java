@@ -12,6 +12,7 @@ import android.os.Build;
 import android.os.CancellationSignal;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.PersistableBundle;
 import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyPermanentlyInvalidatedException;
 import android.security.keystore.KeyProperties;
@@ -51,7 +52,7 @@ final class Pont {
     private final SharedPreferences prefs;
     private final Handler fil = new Handler(Looper.getMainLooper());
     private final ConcurrentHashMap<String, String> reponses = new ConcurrentHashMap<>();
-    private final OkHttpClient internet = new OkHttpClient.Builder().followSslRedirects(false).connectTimeout(15, TimeUnit.SECONDS).build();
+    private final OkHttpClient internet = new OkHttpClient.Builder().followRedirects(false).followSslRedirects(false).connectTimeout(15, TimeUnit.SECONDS).build();
     private volatile boolean ferme;
 
     Pont(Ecran e, WebView v) {
@@ -100,7 +101,13 @@ final class Pont {
     // --- Petits services ---
     @JavascriptInterface public boolean essai() { return BuildConfig.DEBUG; }
     @JavascriptInterface public String version() { return BuildConfig.VERSION_NAME; }
-    @JavascriptInterface public void copier(String t) { fil.post(() -> ecran.getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("Aurum", t))); }
+    @JavascriptInterface public void copier(String t) { 
+        ClipData c = ClipData.newPlainText("Aurum", t);
+        PersistableBundle b = new PersistableBundle();
+        b.putBoolean("android.content.extra.IS_SENSITIVE", true); // Android n'affiche pas la clé de secours dans l'aperçu
+        c.getDescription().setExtras(b);
+        fil.post(() -> ecran.getSystemService(ClipboardManager.class).setPrimaryClip(c));
+    }
     @JavascriptInterface public void ouvrir(String u) {
         Uri x = Uri.parse(u);
         if (!"https".equals(x.getScheme()) && !(BuildConfig.DEBUG && "http".equals(x.getScheme()))) return;

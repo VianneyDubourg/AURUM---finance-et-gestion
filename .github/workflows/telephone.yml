@@ -26,9 +26,8 @@ jobs:
       - run: xvfb-run -a npx electron --no-sandbox construction/logos.js
       - run: npm run page --prefix mobile
       - run: gradle -p mobile/android --no-daemon assembleDebug assembleRelease
-      - run: npx playwright install --with-deps chromium
-        env: { PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '' }
       - name: Écrans, avec un faux puis un vrai Nextcloud
+        env: { CANAL: chrome }
         run: |
           mkdir captures; node mobile/tests/ecran.js captures
           for i in $(seq 60); do curl -s http://127.0.0.1:8099/status.php | grep -q '"installed":true' && break; sleep 2; done
