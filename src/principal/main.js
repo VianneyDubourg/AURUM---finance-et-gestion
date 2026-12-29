@@ -1,7 +1,7 @@
 const { app, BrowserWindow, ipcMain, dialog, shell, net, clipboard, nativeImage, Menu, session } = require('electron');
 const fs = require('node:fs'), path = require('node:path');
 if (process.env.AURUM_DOSSIER && !app.isPackaged) app.setPath('userData', process.env.AURUM_DOSSIER);
-const { Donnees, deplace, ROLES, ZONE, FICHIERS, REVIENNENT, nouvelId, remplacer } = require('./donnees'), Cmd = require('./commandes'), { Nuage, dossiersNextcloud } = require('./nuage'), { Cours } = require('./cours'), Hello = require('./hello'), { Maj } = require('./maj'), Bil = require('./bilan'), Rel = require('./releves'), Q = require('./quittance'), Loy = require('./loyers'), L = require('./etatlieux'), K = require('../commun/calcul');
+const { Donnees, deplace, ROLES, ZONE, FICHIERS, REVIENNENT, nouvelId, remplacer } = require('./donnees'), Cmd = require('./commandes'), { Nuage, dossiersNextcloud } = require('./nuage'), { Cours } = require('./cours'), Hello = require('./hello'), { Maj } = require('./maj'), Bil = require('./bilan'), Bail = require('./bail'), Rel = require('./releves'), Q = require('./quittance'), Loy = require('./loyers'), L = require('./etatlieux'), K = require('../commun/calcul');
 const CONFLIT = /\(conflicted copy |_conflict-|\(case clash from |\(copie en conflit|\(\d+\)\.aurum$/i;
 const OUVRABLES = /\.(pdf|png|jpe?g|gif|webp|bmp|tiff?|heic|txt|md|csv|docx?|xlsx?|pptx?|od[tsp]|rtf|eml|msg)$/i;
 
@@ -153,6 +153,13 @@ const F = {
     const a = moi(), E = D, qui = acces, annee = String(+K.jourLocal().slice(0, 4) - 1); if (!a.admin && a.droits.immobilier !== 2) return null; const l = []; let neuf = false;
     for (const k of Object.keys(D.vue(acces).biens)) { if (D !== E || acces !== qui) return null; const v = Bil.preparer(D, k, annee, K.jourLocal()); if (v.vide) continue; if (!v.fait?.pareil) try { await poserBilan(k, annee); neuf = true; } catch { if (!v.fait) continue; /* ouvert ailleurs ou disque occupé : ce sera pour la prochaine ouverture */ } l.push(v.id); }
     return D !== E || acces !== qui || !l.length ? null : { annee, l, masque: D.reglage('bilan_vu_' + acces) === annee, ...(neuf ? { etat: fait() } : {}) }; }),
+  // Le bail à imprimer. Refait seulement si quelque chose a changé.
+  bailPapier: bail => { moi(); D.exiger(acces, 'documents'); toucher('baux', bail); const { fait, id } = Bail.preparer(D, bail, K.jourLocal()); return { id, fait, absent: !!fait && !fs.existsSync(fichierDoc('documents', id)) }; },
+  bailPapierFaire: bail => chacunSonTour(async () => {
+    const a = moi(); D.exiger(acces, 'documents'); toucher('baux', bail); const E = D, v = Bail.preparer(D, bail, K.jourLocal()), vieux = v.fait && fichierDoc('documents', v.id); if (v.bloque.length) throw new Error(v.bloque[0].t); if (v.fait?.pareil && fs.existsSync(vieux)) return { id: v.id, etat: etat() };
+    const date = K.jourLocal(), pdf = await enPdf(Bail.page(v)); if (D !== E || !D.lire('baux', bail)) throw new Error('Aurum a été verrouillé, ou ce bail vient d’être supprimé.'); if (Bail.preparer(D, bail, K.jourLocal()).empreinte !== v.empreinte) throw new Error('Quelque chose vient de changer. Réessaie.');
+    const nom = Bail.nomFichier(v); poserPdf({ ...v, bien: v.b.bien }, pdf, vieux, nom, `${propre(nom)} ${bail.slice(0, 6)}.pdf`, date, a.nom); return { id: v.id, etat: fait() };
+  }),
   bilanVu: annee => { moi(); D.ecrire([{ c: 'reglages', id: 'bilan_vu_' + acces, v: { valeur: String(annee) } }], null); return fait(); },
   lieux: id => { moi(); D.exiger(acces, 'documents'); toucher('etats', id); const v = L.preparer(D, id); return { ...v, absent: !!v.fait && !fs.existsSync(fichierDoc('documents', v.id)) }; },
   lieuxFaire: id => chacunSonTour(async () => { // les photos et les textes d'un état des lieux signé ne changent plus : le même PDF ressort
