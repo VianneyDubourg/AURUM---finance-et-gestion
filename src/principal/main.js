@@ -1,7 +1,7 @@
 const { app, BrowserWindow, ipcMain, dialog, shell, net, clipboard, nativeImage, Menu, session } = require('electron');
 const fs = require('node:fs'), path = require('node:path');
 if (process.env.AURUM_DOSSIER && !app.isPackaged) app.setPath('userData', process.env.AURUM_DOSSIER);
-const { Donnees, deplace, ROLES, ZONE, FICHIERS, REVIENNENT, nouvelId, remplacer } = require('./donnees'), Cmd = require('./commandes'), { Nuage, dossiersNextcloud } = require('./nuage'), { Cours } = require('./cours'), Hello = require('./hello'), { Maj } = require('./maj'), Bil = require('./bilan'), Bail = require('./bail'), Rel = require('./releves'), Q = require('./quittance'), Loy = require('./loyers'), L = require('./etatlieux'), K = require('../commun/calcul');
+const { Donnees, deplace, ROLES, ZONE, FICHIERS, REVIENNENT, nouvelId, remplacer } = require('./donnees'), Cmd = require('./commandes'), { Nuage, dossiersNextcloud } = require('./nuage'), { Cours } = require('./cours'), Hello = require('./hello'), { Maj } = require('./maj'), Bil = require('./bilan'), Bail = require('./bail'), Rel = require('./releves'), { importer } = require('./import'), Q = require('./quittance'), Loy = require('./loyers'), L = require('./etatlieux'), K = require('../commun/calcul');
 const CONFLIT = /\(conflicted copy |_conflict-|\(case clash from |\(copie en conflit|\(\d+\)\.aurum$/i;
 const OUVRABLES = /\.(pdf|png|jpe?g|gif|webp|bmp|tiff?|heic|txt|md|csv|docx?|xlsx?|pptx?|od[tsp]|rtf|eml|msg)$/i;
 
@@ -72,14 +72,7 @@ async function poserBilan(bien, annee) {
 // Un brouillon s'ouvre dans le logiciel de mail et le PDF à joindre est montré. Rien ne part tout seul.
 async function parMail(v, { sujet, corps }) { const p = fichierDoc('documents', v.id); if (!fs.existsSync(p)) throw new Error('Le fichier n’est plus dans le dossier. Refais-le.'); shell.showItemInFolder(p); await shell.openExternal(`mailto:${encodeURIComponent(v.mail || '').replace(/%40/g, '@')}?subject=${encodeURIComponent(sujet)}&body=${encodeURIComponent(corps)}`); }
 
-// L'import, plus les virements qui ressemblent à un loyer si cet accès gère l'immobilier.
-function preparerReleves(lots, choix) {
-  const r = Rel.preparer(D, lots, choix); if (moi().droits.immobilier !== 2 && !moi().admin) return r; const pris = r.apercus.map((a, i) => i).filter(i => choix[i]?.compte && !r.apercus[i].erreur && !r.apercus[i].besoin);
-  Loy.trouver(D, pris.map(i => ({ compte: choix[i].compte, x: lots[i] }))).forEach((l, n) => { if (l.length) { r.changements.push(...l); const V = { ...D.liste('virements'), ...Object.fromEntries(l.filter(x => x.c === 'virements').map(x => [x.id, x.v])) }, a = new Set(K.attentes(V, D.liste('baux'), D.liste('recettes'), D.liste('biens'), K.jourLocal()).map(y => y.v)), q = l.filter(x => a.has(x.v)).length; if (q) r.apercus[pris[n]].loyers = q; } /* un loyer déjà noté à la main n'est plus à confirmer */ });
-  const releves = D.liste('releves'), comptes = D.liste('comptes'); for (const m of r.changements) { const o = { releves, comptes }[m.c]; if (o) { if (m.v) o[m.id] = m.v; else delete o[m.id]; } }
-  for (const i of pris.sort((a, b) => lots[a].ops.at(-1).d < lots[b].ops.at(-1).d ? -1 : 1)) { const k = choix[i].compte, v = Loy.chercheDans(D, k, comptes[k], releves, lots[i], r.apercus[i].solde); if (JSON.stringify(v.loyers) === JSON.stringify(comptes[k].loyers)) continue; comptes[k] = v; const m = r.changements.find(y => y.c === 'comptes' && y.id === k); if (m) m.v = v; else r.changements.push({ c: 'comptes', id: k, v }); }
-  return r;
-}
+const preparerReleves = (lots, choix) => importer(D, moi(), lots, choix);
 
 // Un PDF déjà signé est une preuve : il reste dans le coffre-fort quand un autre prend sa place.
 const estSigne = d => / signé [0-9a-f]{4}\.pdf$/.test(d?.fichier || ''), mettreDeCote = (id, qui) => { const d = D.lire('documents', 'e_' + id); D.ecrire([{ c: 'documents', id: 'e_' + id, v: null }, { c: 'documents', id: nouvelId(), v: { ...d, nom: `Remplacé, ${d.nom}`.slice(0, 200), etat: undefined, empreinte: undefined } }], null, qui); };

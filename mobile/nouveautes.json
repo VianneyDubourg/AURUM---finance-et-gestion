@@ -1,0 +1,7 @@
+[
+  { "version": "1.0.0", "points": [
+    { "icone": "tableau", "nom": "Aurum sur ton téléphone", "detail": "Le tableau de bord, les comptes et les réglages. Les autres pages arriveront une par une." },
+    { "icone": "ajour", "nom": "Relié à ton Nextcloud", "detail": "Ce que tu changes ici arrive sur ton ordinateur, et l’inverse. Ça marche aussi sans réseau : tout part au retour d’Internet." },
+    { "icone": "visage", "nom": "Empreinte", "detail": "À activer dans Réglages, pour ouvrir Aurum sans taper ton mot de passe." }
+  ] }
+]

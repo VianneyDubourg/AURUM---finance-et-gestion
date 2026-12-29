@@ -10,7 +10,8 @@ if [ "$etat" = false ]; then
   echo "v$v est déjà sortie"; exit 0
 fi
 [ "$etat" = true ] && gh release delete "v$v" --yes # envoi interrompu la dernière fois
-derniere=$(gh release list --exclude-drafts --limit 100 --json tagName --jq '.[].tagName' | sed 's/^v//' | sort -V | tail -1)
+# les versions du téléphone (android-v…) ne comptent pas
+derniere=$(gh release list --exclude-drafts --limit 100 --json tagName --jq '.[].tagName' | grep -E '^v[0-9]' | sed 's/^v//' | sort -V | tail -1 || true)
 recente=true; [ -n "$derniere" ] && [ "$(printf '%s\n%s\n' "$derniere" "$v" | sort -V | tail -1)" != "$v" ] && recente=false
 node -p "require('./src/nouveautes.json')[0].points.map(x => '- **' + x.nom + '** : ' + x.detail).join('\n')" > notes.md
 ls a/v1; test "$(ls a/v1/*.exe)" = "a/v1/Aurum-Installation-$v.exe"

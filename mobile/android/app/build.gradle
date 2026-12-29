@@ -1,0 +1,15 @@
+plugins { id 'com.android.application' }
+def v = new groovy.json.JsonSlurper().parse(file('../../package.json')).version, n = v.tokenize('.')*.toInteger()
+android {
+    namespace 'app.aurum.mobile'
+    compileSdk 35
+    defaultConfig { applicationId 'app.aurum.mobile'; minSdk 28; targetSdk 34; versionName v; versionCode n[0] * 10000 + n[1] * 100 + n[2] }
+    buildTypes {
+        debug { applicationIdSuffix '.essai'; manifestPlaceholders = [clair: 'true', nom: 'Aurum essai'] } // http permis : seulement pour les essais avec un faux Nextcloud
+        release { minifyEnabled false; manifestPlaceholders = [clair: 'false', nom: 'Aurum'] } // sort sans signature : la clé n'est jamais dans le dépôt
+    }
+    buildFeatures { buildConfig true }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    lint { checkReleaseBuilds false }
+}
+dependencies { implementation 'com.squareup.okhttp3:okhttp:4.12.0' }

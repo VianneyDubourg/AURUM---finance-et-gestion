@@ -1,0 +1,131 @@
+// Le programme côté téléphone : les mêmes demandes que src/principal/main.js, pour le tableau de bord, les comptes et les réglages.
+const fs = require('node:fs'), path = require('node:path');
+const { Donnees, ROLES, FICHIERS, REVIENNENT, nouvelId, remplacer } = require('../../src/principal/donnees'), Coffre = require('../../src/principal/coffre'), { Cours } = require('../../src/principal/cours'), Rel = require('../../src/principal/releves'), Loy = require('../../src/principal/loyers'), { importer } = require('../../src/principal/import'), K = require('../../src/commun/calcul');
+const { Nextcloud, Synchro } = require('./nextcloud'), LOGOS = require('./logos.json'), NOUVEAUTES = require('../nouveautes.json');
+const FICHIER = '/fichiers/Aurum.aurum', CONF = '/reglages.json', SAUVEGARDES = '/sauvegardes', IMPORT = '/import', DEPOT = 'VianneyDubourg/AURUM---finance-et-gestion', VEILLE = 5 * 6e4;
+const natif = globalThis.natif;
+
+// --- Le pont avec Android ---
+const attendus = new Map(); let numero = 0;
+globalThis.natifFini = n => { const f = attendus.get(n), r = JSON.parse(natif.prendre(n)); attendus.delete(n); f?.(r); };
+const demander = (action, x = {}) => new Promise(ok => { const n = String(++numero); attendus.set(n, ok); natif.demander(n, action, JSON.stringify(x)); });
+async function aller(url, { methode = 'GET', entetes = {}, corps, delai = 30 } = {}) { const r = await demander('http', { url, methode, entetes, corps, delai }); if (r.erreur) throw Object.assign(new Error('Pas de connexion à Internet.'), { reseau: true }); return r; }
+const commeFetch = async (url, o) => { const r = await aller(url, { delai: 12, entetes: o?.cache === 'no-store' ? { 'Cache-Control': 'no-cache' } : {} }); return { ok: r.statut >= 200 && r.statut < 300, status: r.statut, json: async () => JSON.parse(r.corps) }; };
+
+// --- L'état du programme ---
+let D = null, acces = null, conf = {}, essais = 0, attente = 0, lus = null, nuage = null, connexion = 0, trouves = null, maj = { etat: 'inconnu', auto: false }; const ecouteurs = [];
+const cloner = x => x === undefined ? undefined : structuredClone(x), dire = (nom, x) => { for (const f of ecouteurs) f(nom, cloner(x)); };
+const garder = x => { Object.assign(conf, x); remplacer(CONF, JSON.stringify(conf)); };
+try { conf = JSON.parse(fs.readFileSync(CONF, 'utf8')); } catch { conf = {}; }
+function brancher() { const c = conf.compte, m = c && natif.secretLire('nextcloud'); nuage = c && m ? new Nextcloud(aller, { ...c, motdepasse: m }) : null; } brancher();
+const moi = () => { const a = D && D.droits(acces); if (!a) throw new Error('Aurum est verrouillé.'); return a; }, admin = () => { if (!moi().admin) throw new Error('Réservé à l’administrateur.'); };
+const cours = new Cours({ aller: commeFetch, donnees: () => D, change: () => { pousser(); synchro.lancer(); } });
+const infos = () => ({ version: natif.version(), chemin: conf.compte && conf.memoire ? decodeURIComponent(conf.memoire.nom || '') : '', serveur: conf.compte?.serveur, nuage: synchro.etat, detail: synchro.detail, quand: synchro.quand, maj, cours: cours.info, roles: ROLES, logos: LOGOS });
+const etat = () => ({ ...D.vue(acces), infos: infos() });
+const pousser = () => { if (D) { if (!D.droits(acces)) return verrouiller(); dire('etat', etat()); } };
+const fait = () => { setTimeout(avertir, 50); synchro.lancer(); return etat(); };
+const avertir = () => { if (D && D.droits(acces)?.biens) D.avis = []; while (D?.avis.length) dire('message', D.avis.shift()); };
+const toucher = (c, id) => D.permettre(acces, [{ c, id, v: null }]);
+const datesSauvegardes = id => { try { return fs.readdirSync(path.join(SAUVEGARDES, id)).filter(f => /^aurum-\d{4}-\d\d-\d\d\.aurum$/.test(f)).sort().reverse().map(f => f.slice(6, 16)); } catch { return []; } };
+
+const ici = {
+  rev: () => D ? D.rev : Donnees.entete(FICHIER).rev,
+  lire: () => { const texte = fs.readFileSync(FICHIER, 'utf8'); return { texte, rev: Coffre.entete(texte).rev }; },
+  revDe: t => Coffre.entete(t).rev,
+  recevoir(texte) { // rend faux si l'on ne peut pas réunir maintenant : des changements d'ici attendent, et le mot de passe n'a pas été tapé
+    const x = Coffre.entete(texte); if (x.id !== conf.idFichier) throw new Error('Un autre fichier Aurum a pris la place du tien sur Nextcloud. Rien n’a été changé.');
+    if (D) { if (x.rev === D.rev) return true; const appris = D.absorber(x); if (D.aRendre) D.enregistrer(); else { remplacer(FICHIER, texte); D.rev = x.rev; D.sauver(texte); } if (appris) cours.actualiser(D); pousser(); setTimeout(avertir, 50); return true; }
+    let y = null; try { y = Donnees.entete(FICHIER); } catch { /* absent ou abîmé sur le téléphone : celui de Nextcloud le remplace */ }
+    if (y && y.rev === x.rev) return true; if (y && y.rev !== conf.memoire.rev) return false; remplacer(FICHIER, texte); return true;
+  }
+};
+const synchro = new Synchro({ nuage: () => nuage, memoire: () => conf.memoire, garder: () => garder({}), ici, change: () => dire('nuage', synchro.etat) });
+
+function entrer(E, a) { E.sauvegardes = path.join(SAUVEGARDES, E.id); D = E; acces = a; essais = 0; garder({ dernier: a, idFichier: E.id }); D.sauver(fs.readFileSync(FICHIER, 'utf8')); cours.actualiser(D); setTimeout(() => synchro.lancer(), 0); setTimeout(avertir, 300); return etat(); }
+function verrouiller() { lus = null; D = null; acces = null; dire('verrou', debut()); }
+function debut() {
+  const base = { infos: infos(), connecte: !!nuage, chemin: infos().chemin }; if (!conf.idFichier) return { ecran: 'premier', ...base };
+  try { const x = Donnees.entete(FICHIER); return { ecran: 'verrou', dernier: conf.dernier, hello: natif.empreinteDispo() ? Object.keys(conf.hello?.[x.id] || {}) : [], acces: Object.entries(x.serrures).filter(([, s]) => !s.sup).map(([id, s]) => ({ id, nom: s.nom })), ...base }; }
+  catch (e) { return { ecran: 'introuvable', sauvegardes: e.recent ? [] : datesSauvegardes(conf.idFichier), raison: e.code ? 'Le fichier n’est plus sur ce téléphone.' : e.message, recent: !!e.recent, ...base }; }
+}
+const refuser = () => { if (++essais >= 5) attente = Date.now() + 1e4; return { refuse: true }; }, patienter = () => { if (Date.now() < attente) throw new Error('Trop d’essais. Attends quelques secondes.'); };
+const quatre = m => { if (typeof m !== 'string' || m.length < 4) throw new Error('Le mot de passe doit avoir au moins 4 caractères.'); };
+const enAttente = () => { try { return !!conf.idFichier && ici.rev() !== conf.memoire?.rev; } catch { return false; } };
+const releveOuvert = jeton => { moi(); D.exiger(acces, 'releves'); if (lus?.jeton !== jeton || lus.D !== D) throw new Error('Ouvre le relevé à nouveau.'); };
+
+const F = {
+  debut: async () => { const d = debut(); if (d.ecran === 'introuvable' && nuage && !d.recent) { await synchro.lancer(); return debut(); } return d; },
+  // Nextcloud
+  connecter: async tape => { const n = ++connexion; const c = await Nextcloud.connecter(aller, tape, u => natif.ouvrir(u), () => new Promise(r => setTimeout(r, 2000)), () => n === connexion); if (!c) return null; const N = new Nextcloud(aller, c), qui = await N.moi(); natif.secretPoser('nextcloud', c.motdepasse); garder({ compte: { serveur: c.serveur, identifiant: c.identifiant, qui } }); brancher(); return F.fichiers(); },
+  connexionAnnuler: () => { connexion++; },
+  fichiers: async () => { if (!nuage) throw new Error('Connecte d’abord ton Nextcloud.'); trouves = await nuage.fichiers(); return trouves.map(x => x.chemin); },
+  utiliser: async i => {
+    const f = trouves?.[i]; if (!f || !nuage) throw new Error('Cherche ton fichier à nouveau.'); const { texte, etag } = await nuage.lire(f.url), x = Coffre.entete(texte), nom = encodeURIComponent(f.chemin);
+    if (conf.idFichier === x.id) { garder({ memoire: { ...conf.memoire, url: f.url, nom, etag: null } }); await synchro.lancer(); return debut(); } // le même fichier, déplacé ou après une reconnexion : ce qui n'était pas envoyé est gardé
+    if (enAttente()) throw new Error('Des changements faits ici ne sont pas encore sur Nextcloud. Reprends d’abord ton fichier habituel.');
+    D = null; acces = null; remplacer(FICHIER, texte); garder({ idFichier: x.id, dernier: null, memoire: { url: f.url, nom, etag, rev: x.rev } }); synchro.quand = Date.now(); synchro.poser('ajour'); return debut();
+  },
+  synchroniser: async () => { await synchro.lancer(); return { etat: D ? etat() : null, nuage: synchro.etat, detail: synchro.detail }; },
+  deconnecter: async force => {
+    if (enAttente() && !force) return { attente: true }; connexion++; const N = nuage; nuage = null; try { await N?.oublier(); } catch { /* hors ligne : l'accès se retire aussi depuis Nextcloud */ }
+    natif.secretPoser('nextcloud', ''); natif.empreinteOublier(); for (const p of [FICHIER, SAUVEGARDES, IMPORT]) fs.rmSync(p, { recursive: true, force: true }); conf = {}; garder({}); synchro.poser('local'); verrouiller(); return {};
+  },
+  // Ouvrir
+  ouvrir: async (a, mdp) => { patienter(); const E = await Donnees.ouvrir(FICHIER, a, mdp, {}); return E ? entrer(E, a) : refuser(); },
+  hello: async a => { const x = Donnees.entete(FICHIER), nom = `${x.id}:${a}`; if (!conf.hello?.[x.id]?.[a] || !x.serrures[a] || x.serrures[a].sup) return { refuse: true }; const r = await demander('empreinteRendre', { nom, titre: 'Ouvrir Aurum' }); if (r.perdue) { delete conf.hello[x.id][a]; garder({}); throw new Error('Tes empreintes ont changé sur ce téléphone. Tape ton mot de passe, puis réactive l’empreinte dans les réglages.'); } if (!r.valeur) return { refuse: true }; return entrer(Donnees.avecCle(FICHIER, Donnees.entete(FICHIER), Buffer.from(r.valeur, 'base64'), {}), a); },
+  secours: async (cle, mdp, qui) => { patienter(); quatre(mdp); const E = await Donnees.secourir(FICHIER, cle, {}); if (!E) return refuser(); const a = await E.reprendreAcces(qui, mdp); return { ...entrer(E, a), repris: E.lire('acces', a).nom }; },
+  verrouiller: () => { verrouiller(); },
+  helloDispo: () => ({ dispo: natif.empreinteDispo(), actif: !!conf.hello?.[D?.id]?.[acces] }),
+  helloActiver: async oui => { moi(); const h = structuredClone(conf.hello || {}), E = D, a = acces; h[E.id] ||= {}; if (oui) { const r = await demander('empreinteGarder', { nom: E.lie(a), valeur: E.cle.toString('base64'), titre: 'Activer l’empreinte pour Aurum' }); if (!r.fait) throw new Error('L’empreinte n’a pas été confirmée.'); h[E.id][a] = 1; } else delete h[E.id][a]; garder({ hello: h }); return !!oui; },
+  reprendre: date => { if (D || !conf.idFichier || !K.estDate(date)) throw new Error('Ouvre ton fichier normalement.'); const t = fs.readFileSync(path.join(SAUVEGARDES, conf.idFichier, `aurum-${date}.aurum`), 'utf8'); if (Coffre.entete(t).id !== conf.idFichier) throw new Error('Cette sauvegarde vient d’un autre fichier.'); remplacer(FICHIER, t); return debut(); },
+  // Écrire
+  ecrire: (l, titre) => { const a = moi(); for (const { c, id } of l) { D.exiger(acces, c); if (!/^[\w-]{1,80}$/.test(id) || FICHIERS[c] || c === 'acces') throw new Error('Changement refusé.'); } D.ecrire(D.permettre(acces, l), titre, a.nom); if (l.some(x => ['comptes', 'reglages', 'releves'].includes(x.c))) cours.actualiser(D); return fait(); },
+  supprimer: (c, id, titre) => { const a = moi(); toucher(c, id); const l = D.dependants(c, id, acces); if (c === 'acces' || l.some(x => FICHIERS[x.c])) throw new Error('Fais-le depuis ton ordinateur : des documents sont rangés avec.'); D.ecrire(l, titre, a.nom); return fait(); },
+  annuler: id => { const a = moi(); if (!D.vue(acces).journal && D.lire('journal', id)?.par !== a.nom) throw new Error('Ton accès ne permet pas d’annuler ce changement.'); D.annuler(id, l => D.permettre(acces, l)); return fait(); },
+  annulerDernier: () => { moi(); const k = D.miens.findLast(k => { const j = D.lire('journal', k); return j && !j.annule && j.faits.length; }); if (!k) throw new Error('Rien à annuler depuis l’ouverture. Les changements plus anciens sont dans Réglages, Fichier.'); const { titre } = D.lire('journal', k); try { D.annuler(k, l => D.permettre(acces, l)); } catch (e) { if (e.passer) D.miens = D.miens.filter(x => x !== k); throw e; } return { titre, etat: fait() }; },
+  motDePasse: async (ancien, neuf) => { moi(); quatre(neuf); if (!await Donnees.ouvrir(FICHIER, acces, ancien, {})) throw new Error('Le mot de passe actuel n’est pas le bon.'); moi(); await D.motDePasse(acces, neuf); return fait(); },
+  nouveauSecours: async () => { admin(); const s = await D.nouveauSecours(); if (D) fait(); return s; },
+  // Relevés
+  releveChoisir: async compte => { moi(); D.exiger(acces, 'releves'); fs.rmSync(IMPORT); const r = await demander('choisir', { dossier: IMPORT }); if (r.erreur) throw new Error(r.erreur); return r.fichiers.length ? F.releveOuvrir(r.fichiers, compte) : null; },
+  releveOuvrir: (chemins, compte) => {
+    moi(); D.exiger(acces, 'releves'); const lots = [], refus = []; for (const c of chemins.slice(0, 40)) try { if (fs.statSync(c).size > 3e7) throw new Error('Ce fichier est trop gros.'); lots.push(...Rel.lire(fs.readFileSync(c), c)); } catch (e) { refus.push(`${path.basename(c)} : ${e.code ? 'ce fichier ne se laisse pas lire.' : e.message}`); } fs.rmSync(IMPORT);
+    lus = { D, jeton: nouvelId(), lots }; const comptes = Rel.destinations(D, lots, compte); lus.vus = importer(D, moi(), lots, comptes.map(k => ({ compte: k }))).apercus; return { jeton: lus.jeton, refus, comptes, apercus: lus.vus };
+  },
+  releveVoir: (jeton, choix) => { releveOuvert(jeton); return lus.vus = importer(D, moi(), lus.lots, choix).apercus; },
+  releveImporter: (jeton, choix) => {
+    const a = moi(); D.exiger(acces, 'comptes'); releveOuvert(jeton); const r = importer(D, a, lus.lots, choix), f = r.apercus.find((x, i) => choix[i]?.compte && (x.erreur || x.besoin || (x.confirmer && choix[i].confirme !== x.solde))); if (JSON.stringify(r.apercus) !== JSON.stringify(lus.vus)) { lus.vus = r.apercus; return { apercus: r.apercus }; } if (f) throw new Error(f.erreur || (f.besoin ? 'Il manque un solde.' : 'Confirme le solde.'));
+    if (!r.changements.length) return { rien: true, etat: etat() }; D.ecrire(r.changements, r.titre, a.nom); lus = null; cours.actualiser(D); return { etat: fait() };
+  },
+  loyersConfirmer: l => { const a = moi(); for (const c of ['recettes', 'virements', 'baux']) D.exiger(acces, c); for (const x of l) toucher('virements', x.id); const r = Loy.confirmer(D, l); D.permettre(acces, r.changements); D.ecrire(r.changements, r.titre, a.nom); return { titre: r.titre, etat: fait() }; },
+  loyerIgnorer: id => { const a = moi(); toucher('virements', id); const v = D.lire('virements', id); if (!v) throw new Error('Ce paiement n’existe plus.'); D.ecrire([{ c: 'virements', id, v: { ...v, ecarte: true } }], `Virement de ${K.format(v.montant, D.lire('biens', v.bien).devise)} mis de côté`, a.nom); return fait(); },
+  // Sauvegardes du téléphone
+  sauvegardes: () => { admin(); return datesSauvegardes(D.id); },
+  restaurer: date => {
+    admin(); if (!K.estDate(date)) throw new Error('Date invalide.'); const S = Donnees.avecCle(FICHIER, Donnees.entete(path.join(D.sauvegardes, `aurum-${date}.aurum`)), D.cle, {}), l = [];
+    for (const c of [...REVIENNENT, 'reglages']) { const a = D.liste(c), b = S.liste(c); for (const id of new Set([...Object.keys(a), ...Object.keys(b)])) if (JSON.stringify(a[id]) !== JSON.stringify(b[id])) { if (['biens', 'projets'].includes(c) && !b[id] && Object.entries(FICHIERS).some(([q, lien]) => Object.values(D.liste(q)).some(y => y[lien] === id))) continue; l.push({ c, id, v: c === 'biens' && b[id] && D.d.biens[id] ? { ...b[id], par: D.d.biens[id].v?.par } : b[id] ?? null }); } }
+    if (!l.length) throw new Error('Cette sauvegarde est identique à tes données actuelles.'); D.ecrire(l, `Retour à la sauvegarde du ${K.dateLongue(date)}`, moi().nom); return fait();
+  },
+  // Version
+  majVerifier: async () => {
+    const poser = x => { maj = { auto: false, ...x }; dire('maj', maj); return maj; }; poser({ etat: 'recherche' });
+    try { const r = await aller(`https://api.github.com/repos/${DEPOT}/releases?per_page=60`, { delai: 15 }); if (r.statut !== 200) return poser({ etat: 'erreur', absente: r.statut === 404 }); const v = JSON.parse(r.corps).filter(x => !x.draft && !x.prerelease).map(x => ({ version: /^android-v(\d+\.\d+\.\d+)$/.exec(x.tag_name)?.[1], lien: x.assets.find(a => a.name.endsWith('.apk'))?.browser_download_url })).filter(x => x.version && x.lien?.startsWith(`https://github.com/${DEPOT}/releases/download/`)).sort((a, b) => plusRecent(a.version, b.version) ? -1 : 1)[0]; return poser(v && plusRecent(v.version, natif.version()) ? { etat: 'dispo', ...v } : { etat: 'ajour' }); }
+    catch { return poser({ etat: 'erreur' }); }
+  },
+  majInstaller: () => { if (!maj.lien) throw new Error('Cherche d’abord une mise à jour.'); natif.ouvrir(maj.lien); return maj; }, // le navigateur la télécharge, Android demande la permission de l'installer
+  nouveautes: tout => { if (tout) return NOUVEAUTES; const v = natif.version(); if (!conf.versionVue) garder({ versionVue: v }); return conf.versionVue === v ? [] : NOUVEAUTES.filter(x => plusRecent(x.version, conf.versionVue)); },
+  nouveautesVues: () => garder({ versionVue: natif.version() }),
+  copier: t => { natif.copier(String(t)); },
+  coursMaintenant: async () => { moi(); await cours.actualiser(D); return etat(); }
+};
+function plusRecent(a, b) { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i]; return false; }
+
+globalThis.aurum = {
+  appel: async (nom, ...x) => { try { if (!Object.hasOwn(F, nom)) throw new Error('Ce n’est pas encore possible sur le téléphone.'); return { ok: cloner(await F[nom](...cloner(x))) }; } catch (e) { return { erreur: e.message }; } },
+  sur: f => { ecouteurs.push(f); }, chemin: () => ''
+};
+
+// Rien ne tourne quand l'appli n'est pas à l'écran. Au retour, on se remet à jour, et on verrouille si elle est restée longtemps de côté.
+let cachee = 0; const visible = () => document.visibilityState === 'visible';
+document.addEventListener('visibilitychange', () => { if (!visible()) { cachee = Date.now(); return; } if (D && cachee && Date.now() - cachee > VEILLE) verrouiller(); synchro.lancer(); if (D) cours.direct(D); });
+setInterval(() => visible() && synchro.lancer(), 2e4); setInterval(() => visible() && D && cours.direct(D), 3e5); setInterval(() => visible() && D && cours.actualiser(D), 36e5);
+setTimeout(() => synchro.lancer(), 0); setTimeout(() => F.majVerifier(), 4000); setInterval(() => visible() && F.majVerifier(), 216e5);
