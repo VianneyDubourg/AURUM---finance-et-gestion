@@ -29,6 +29,7 @@ jobs:
       - run: node tests/ecran-bail.js sortie/captures
       - run: node tests/ecran-relances.js sortie/captures
       - run: node tests/ecran-secours.js sortie/captures
+      - run: node tests/ecran-maj.js sortie/captures
       - name: Version suivante d'essai pour vérifier la mise à jour
         shell: bash
         run: |

@@ -19,8 +19,10 @@ const ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const cleSecours = () => Array.from({ length: 5 }, () => Array.from({ length: 5 }, () => ALPHA[crypto.randomInt(ALPHA.length)]).join('')).join('-');
 const lireSecours = s => String(s).toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/(.{5})(?=.)/g, '$1-');
 
+// Le fichier prend le numéro le plus bas qui suffit : tant que rien de nouveau n'y est noté, un ordinateur resté sur la version d'avant l'ouvre encore.
+const neuf9 = d => Object.keys(d.memos || {}).length > 0 || Object.values(d.baux || {}).some(x => Object.keys({ ...x.v, ...x.f }).some(k => k.startsWith('c_')));
 function ecrire({ id, rev, serrures, secours }, cle, contenu) {
-  return JSON.stringify({ format: 'aurum', version: FORMAT, id, rev, serrures, secours, ...fermer(cle, zlib.deflateRawSync(Buffer.from(JSON.stringify(contenu))), id) });
+  return JSON.stringify({ format: 'aurum', version: neuf9(contenu) ? FORMAT : 8, id, rev, serrures, secours, ...fermer(cle, zlib.deflateRawSync(Buffer.from(JSON.stringify(contenu))), id) });
 }
 function entete(texte) {
   let x; try { x = JSON.parse(texte); } catch { throw new Error('Ce fichier est abîmé ou n’est pas un fichier Aurum.'); }

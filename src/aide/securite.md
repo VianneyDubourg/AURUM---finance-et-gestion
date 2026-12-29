@@ -107,14 +107,16 @@ Et si vous changez la même chose des deux côtés ? Le changement le plus réc
 
 ## Les mises à jour
 
-Aurum cherche lui-même une nouvelle version, au démarrage puis plusieurs fois par jour. S’il y en a une, un message le dit, et un point apparaît à côté de `Réglages`. Rien ne s’installe sans toi.
+Aurum cherche lui-même une nouvelle version, au démarrage puis plusieurs fois par jour. S’il y en a une, un message le dit, et un point apparaît à côté de `Réglages`. Rien ne s’installe sans toi, sauf si tu actives `Mises à jour automatiques` dans les [Réglages](aurum:reglages).
 
 ![Le bas des Réglages, quand une version est prête](images/securite-maj.webp)
 
 1. **Mettre à jour** : Aurum télécharge, enregistre, s’installe et se rouvre.
 2. **Nouveautés** : ce qui a changé, version par version.
 
-Tes données ne bougent pas. Avec plusieurs ordinateurs, mets-les tous à jour : une vieille version peut refuser un fichier ouvert par une plus récente. Le cas est traité dans [que faire si](pannes.md).
+**Mises à jour automatiques** : Aurum télécharge la nouvelle version pendant que tu travailles, puis l’installe quand tu le fermes. Attends une minute avant de le rouvrir. Ce réglage vaut pour un seul ordinateur : active-le sur chacun.
+
+Tes données ne bougent pas. Avec plusieurs ordinateurs, mets-les tous à jour : une vieille version peut refuser un fichier ouvert par une plus récente. Le cas est traité dans [que faire si](pannes.md).
 
 ## Ta liste, une fois pour toutes
 

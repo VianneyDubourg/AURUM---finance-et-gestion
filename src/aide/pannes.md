@@ -67,11 +67,16 @@ Tu retrouves ton fichier tel qu’il était à cette date. L’abîmé n’est p
 
 ## L’autre ordinateur refuse mon fichier
 
-**Aurum dit :** Ce fichier vient d’une version plus récente d’Aurum. Mets le logiciel à jour.
+**Aurum dit :** Aurum doit être mis à jour.
 
 Rien n’est cassé. Un de tes ordinateurs a une version d’Aurum plus récente que l’autre.
 
-Sur l’ordinateur en retard, clique sur `Mettre à jour Aurum`. Si ce bouton n’est pas là ou ne marche pas, télécharge [la dernière version](https://github.com/VianneyDubourg/AURUM---finance-et-gestion/releases/latest) et installe-la par-dessus. Tes données ne bougent pas.
+Sur l’ordinateur en retard, clique sur `Mettre à jour Aurum`. Aurum télécharge la nouvelle version, l’installe et se rouvre. Si ça ne marche pas, clique sur `La télécharger à la main` et installe-la par-dessus. Tes données ne bougent pas.
+
+Pour que ça n’arrive plus, active `Mises à jour automatiques` dans les [Réglages](aurum:reglages) de chaque ordinateur.
+
+> [!NOTE]
+> Jusqu’à la version 1.9.0, le bouton des Réglages ne marche pas dans ce cas précis. Ferme Aurum et rouvre-le : `Mettre à jour Aurum` apparaît à partir de la 1.8.0. Avant, télécharge [la dernière version](https://github.com/VianneyDubourg/AURUM---finance-et-gestion/releases/latest).
 
 ## Deux ordinateurs ont changé la même chose
 

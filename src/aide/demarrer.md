@@ -100,7 +100,7 @@ Juste après, Aurum montre une clé, une seule fois.
 Aurum regarde régulièrement si le fichier a changé. Si les deux ordinateurs l’ont modifié chacun de leur côté, il réunit les deux versions et te le dit.
 
 ## Les mises à jour
-Aurum cherche une nouvelle version à l’ouverture, puis toutes les six heures. Il te prévient, mais n’installe rien sans toi : le bouton `Mettre à jour` est en bas des [Réglages](aurum:reglages). Une mise à jour ne touche pas à ton fichier. Désinstaller Aurum non plus.
+Aurum cherche une nouvelle version à l’ouverture, puis toutes les six heures. Il te prévient : le bouton `Mettre à jour` est en bas des [Réglages](aurum:reglages). Pour ne plus y penser, active `Mises à jour automatiques` au même endroit, sur chaque ordinateur. Une mise à jour ne touche pas à ton fichier. Désinstaller Aurum non plus.
 
 ## En résumé
 - Aurum est un carnet : il ne se connecte pas à ta banque et ne déplace pas d’argent.

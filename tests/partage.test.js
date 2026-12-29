@@ -67,7 +67,7 @@ test('accès limité : sa liste changée ici pendant qu’il crée un bien aille
 });
 test('fichier de la version 1.6.0 : relu à l’identique, puis il passe à la version suivante', async () => {
   const f = path.join(dir(), 'A.aurum'); fs.copyFileSync(path.join(__dirname, 'fichiers/version-1.6.0.aurum'), f); const x = Donnees.entete(f), a = Object.keys(x.serrures)[0], brut = require('../src/principal/coffre'); assert.equal(x.version, 6); const D = await Donnees.ouvrir(f, a, '1234', {}), avant = brut.lire(x, D.cle);
-  for (const c of Object.keys(avant).filter(c => c !== 'cours')) assert.deepEqual(D.liste(c), Object.fromEntries(Object.entries(avant[c]).filter(([, y]) => !y.sup).map(([i, y]) => [i, y.v])), c); assert.equal(Object.values(D.liste('lieux'))[0].elements[0].marche, 'oui'); D.ecrire([{ c: 'projets', id: 'p', v: { nom: 'P' } }], 'x', 'A'); assert.equal(Donnees.entete(f).version, 9); assert.equal(D.vue(a).acces.biens, undefined);
+  for (const c of Object.keys(avant).filter(c => c !== 'cours')) assert.deepEqual(D.liste(c), Object.fromEntries(Object.entries(avant[c]).filter(([, y]) => !y.sup).map(([i, y]) => [i, y.v])), c); assert.equal(Object.values(D.liste('lieux'))[0].elements[0].marche, 'oui'); D.ecrire([{ c: 'projets', id: 'p', v: { nom: 'P' } }], 'x', 'A'); assert.equal(Donnees.entete(f).version, 8); assert.equal(D.vue(a).acces.biens, undefined);
 });
 test('inventaire renommé, compté à zéro, dégât corrigé, sortie pas finie', async () => {
   const { D, acces: a } = await neuf(); cmd(D, a, TEXTE); const s = sortie(D), T = tout(D), Q = f => Object.values(T.lieux).find(l => l.meubles && f(T.etats[l.etat])), en = Q(e => e.sorte === 'entree'), so = Q(e => e.sorte === 'sortie'), meuble = () => K.degats(T, s).l.find(x => x.nom === 'Table et sièges');

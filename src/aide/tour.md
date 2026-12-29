@@ -87,7 +87,7 @@ Ouvre [les Réglages](aurum:reglages).
 
 La partie des retards n’apparaît qu’après avoir noté un premier bail. Si l’ordinateur a Windows Hello (visage, empreinte ou code), une ligne permet aussi de l’`Activer` pour ouvrir Aurum sans taper le mot de passe.
 
-En bas, à côté du numéro de version, un bouton sert à chercher ou à installer une mise à jour.
+En bas, à côté du numéro de version, un bouton sert à chercher ou à installer une mise à jour. L’interrupteur `Mises à jour automatiques` s’en charge à ta place.
 
 ## Réglages : l’onglet Fichier
 Il est réservé à l’administrateur, c’est-à-dire à la personne qui a créé le fichier ou qui a reçu ce rôle.

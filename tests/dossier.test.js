@@ -52,7 +52,7 @@ test('Accès IA : contacts sans bien, dossier, papiers, révision, et l’état 
 });
 test('fichier de la version 1.8.0 : relu à l’identique, puis il passe à la version suivante', async () => {
   const f = path.join(dir(), 'A.aurum'); fs.copyFileSync(path.join(__dirname, 'fichiers/version-1.8.0.aurum'), f); const x = Donnees.entete(f), a = Object.keys(x.serrures)[0], brut = require('../src/principal/coffre'); assert.equal(x.version, 7); const D = await Donnees.ouvrir(f, a, '1234', {}), avant = brut.lire(x, D.cle);
-  for (const c of Object.keys(avant).filter(c => c !== 'cours')) assert.deepEqual(D.liste(c), Object.fromEntries(Object.entries(avant[c]).filter(([, y]) => !y.sup).map(([i, y]) => [i, y.v])), c); assert.equal(Object.keys(D.liste('contacts')).length, 2); D.ecrire([{ c: 'projets', id: 'p', v: { nom: 'P' } }], 'x', 'A'); assert.equal(Donnees.entete(f).version, 9); assert.equal(D.lire('contacts', 'c1').bien, 'studio');
+  for (const c of Object.keys(avant).filter(c => c !== 'cours')) assert.deepEqual(D.liste(c), Object.fromEntries(Object.entries(avant[c]).filter(([, y]) => !y.sup).map(([i, y]) => [i, y.v])), c); assert.equal(Object.keys(D.liste('contacts')).length, 2); D.ecrire([{ c: 'projets', id: 'p', v: { nom: 'P' } }], 'x', 'A'); assert.equal(Donnees.entete(f).version, 8); assert.equal(D.lire('contacts', 'c1').bien, 'studio');
 });
 test('contact corrigé ailleurs pendant la suppression de son bien : tout revient, avec la correction', async () => {
   const { D, a } = await neuf(), f2 = path.join(dir(), 'A.aurum'); fs.copyFileSync(D.chemin, f2); const E = await Donnees.ouvrir(f2, a, '1234', {}); D.ecrire(D.dependants('biens', 'b'), 'supprimé', 'Alex'); const k = D.miens.at(-1); await new Promise(r => setTimeout(r, 5));

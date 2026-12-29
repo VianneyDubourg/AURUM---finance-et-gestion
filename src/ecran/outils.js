@@ -16,10 +16,13 @@ const I = Object.fromEntries(Object.entries({
   crayon: '<path d="M12.8 4.2l3 3L7 16l-3.6.6L4 13z"/>', plus: '<path d="M10 4v12M4 10h12"/>', retour: '<path d="M16 10H4M9 5l-5 5 5 5"/>', loupe: '<circle cx="8.8" cy="8.8" r="5"/><path d="M12.6 12.6L17 17"/>', corbeille: '<path d="M3.5 5.5h13M8 5.5V3.5h4v2M5.2 5.5l.8 11h8l.8-11"/>', document: '<path d="M5 2.8h6.5L15.5 7v10.2H5z"/><path d="M11.3 3v4.2h4"/>', haut: '<path d="M10 16V4M5 9l5-5 5 5"/>', bas: '<path d="M10 4v12M5 11l5 5 5-5"/>', fleche: '<path d="M5 7.5l5 5 5-5"/>', maj: '<path d="M10 3v9M6.3 8.5L10 12.2l3.7-3.7M4 16.5h12"/>', visage: '<path d="M3 7V4.5A1.5 1.5 0 0 1 4.5 3H7M13 3h2.5A1.5 1.5 0 0 1 17 4.5V7M17 13v2.5a1.5 1.5 0 0 1-1.5 1.5H13M7 17H4.5A1.5 1.5 0 0 1 3 15.5V13"/><path d="M7.5 8v.8M12.5 8v.8M7.4 12.2a3.7 3.7 0 0 0 5.2 0"/>'
 }).map(([k, v]) => [k, `<svg viewBox="0 0 20 20" aria-hidden="true">${v}</svg>`]));
 
+function poserMessage(e, duree) { // il part tout seul, ou avec la croix
+  const b = document.createElement('button'); b.className = 'croix'; b.title = 'Fermer ce message'; b.setAttribute('aria-label', b.title); b.innerHTML = '<svg viewBox="0 0 20 20"><path d="M5 5l10 10M15 5L5 15"/></svg>'; b.onclick = () => e.remove(); e.append(b); $('#messages').replaceChildren(e); setTimeout(() => e.remove(), duree);
+}
 function message(t, annuler) {
   const e = document.createElement('div'); e.className = 'message'; e.textContent = t;
   if (annuler) { const b = document.createElement('button'); b.textContent = 'Annuler'; b.onclick = () => { e.remove(); defaire(); }; e.append(b); }
-  $('#messages').replaceChildren(e); setTimeout(() => e.remove(), annuler ? 8000 : 5000);
+  poserMessage(e, annuler ? 8000 : 5000);
 }
 // Appelle le programme. Une erreur remonte sous forme de phrase.
 async function appel(nom, ...x) { const r = await aurum.appel(nom, ...x); if (r.erreur) throw new Error(r.erreur); return r.ok; }

@@ -51,6 +51,7 @@ Un message que tu ne comprends pas | le chapitre « Que faire si »
 | `Ctrl+Z` | Annule le dernier changement. Ne marche pas pendant que tu écris dans un champ. |
 | `Ctrl+L` | Verrouille. |
 | `Annuler` dans un message | Défait ce que tu viens de faire, pendant quelques secondes. |
+| La croix dans un message | Le ferme tout de suite. Sinon il part tout seul. |
 | `Voir` dans un message | Ouvre les réglages, où la mise à jour t’attend. |
 | `Annuler` dans une boîte | Ferme sans rien enregistrer. La touche `Échap` aussi. |
 | `Enregistrer` | Garde ce que tu as écrit. La touche `Entrée` aussi. |
@@ -88,6 +89,7 @@ Voir [le bilan de l’année](annee.md#le-bilan-de-l-annee).
 | `Réessayer` | Cherche encore le fichier introuvable. |
 | `Choisir un autre fichier` | Permet de montrer où est le fichier. |
 | `Mettre à jour Aurum` | S’affiche quand le fichier vient d’une version plus récente. |
+| `La télécharger à la main` | Ouvre la page de téléchargement, si le bouton du dessus ne marche pas. |
 | `Reprendre` | Remplace un fichier perdu ou abîmé par une sauvegarde. |
 
 Voir [bien démarrer](demarrer.md) et [que faire si](pannes.md).
@@ -456,6 +458,7 @@ Voir [le coffre-fort](coffre-fort.md).
 | Alerte, Rappel gentil, Relance ferme | Après combien de jours de retard. Visible dès qu’il y a un bail. |
 | `Changer mon mot de passe` | Celui de ton accès. |
 | `Activer` ou `Désactiver` | Windows Hello, sur cet ordinateur. |
+| `Mises à jour automatiques` | Sur cet ordinateur : télécharge les nouvelles versions et les installe à la fermeture. |
 | `Ouvrir le dossier` | Montre ton fichier dans Windows. |
 | `Choisir un autre dossier` | Déplace ton fichier et ses documents. |
 | `Utiliser ce fichier` | S’affiche si le dossier choisi contient déjà un autre fichier Aurum : ouvre celui-là. |

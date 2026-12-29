@@ -11,6 +11,11 @@
     "icone": "document",
     "nom": "Bail à imprimer",
     "detail": "Le contrat de location, rempli avec ce qu’Aurum sait déjà. Tu choisis les règles de vie, puis tu l’imprimes et tu le signes."
+   },
+   {
+    "icone": "maj",
+    "nom": "Mises à jour automatiques",
+    "detail": "Un interrupteur dans les Réglages. Et si un ordinateur est en retard, Aurum le dit clairement et se met à jour en un clic."
    }
   ]
  },
