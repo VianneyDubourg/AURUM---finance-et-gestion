@@ -49,3 +49,22 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: apk, path: "mobile/android/app/build/outputs/apk/release/*.apk\ncaptures/*.png" }
+  # L'APK attend sa signature dans un brouillon, que seul le propriétaire du dépôt voit. Voir README, « Sortir une version ».
+  brouillon:
+    if: always() && github.event.created != true
+    needs: apk
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    env: { GH_TOKEN: '${{ github.token }}' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: apk, path: a }
+      - run: |
+          v=android-v$(node -p "require('./mobile/package.json').version")
+          etat=$(gh release view "$v" --json isDraft --jq .isDraft 2>/dev/null || true)
+          [ "$etat" = false ] && { echo "$v est déjà sortie"; exit 0; }
+          [ "$etat" = true ] && gh release delete "$v" --yes
+          find a -name '*.png' -exec zip -qj captures.zip {} +
+          l=captures.zip; [ "${{ needs.apk.result }}" = success ] && { cp $(find a -name 'app-release-unsigned.apk') sans-signature.apk; l="$l sans-signature.apk"; }
+          gh release create "$v" $l --draft --latest=false --target "$GITHUB_SHA" --title "Aurum pour Android ${v#android-v}" --notes "En attente de signature"
