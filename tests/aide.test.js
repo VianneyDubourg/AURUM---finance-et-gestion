@@ -1,6 +1,6 @@
 // La documentation : chaque chapitre, lien, capture et schéma existe. Et l'outil de recherche ne casse pas.
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), K = require('../src/commun/calcul');
-const D = path.join(__dirname, '../src/aide'), S = JSON.parse(fs.readFileSync(path.join(D, 'sommaire.json'), 'utf8')), L = S.flatMap(p => p.chapitres), md = Object.fromEntries(L.map(c => [c.id, fs.readFileSync(path.join(D, c.id + '.md'), 'utf8')]));
+const D = path.join(__dirname, '../src/aide'), S = JSON.parse(fs.readFileSync(path.join(D, 'sommaire.json'), 'utf8')), L = S.flatMap(p => p.chapitres), md = Object.fromEntries(L.map(c => [c.id, fs.readFileSync(path.join(D, c.id + '.md'), 'utf8').replace(/\r/g, '')]));
 const ancre = t => K.simple(t.replace(/[*`]/g, '')).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''), titres = Object.fromEntries(Object.entries(md).map(([i, t]) => [i, new Set([...t.matchAll(/^#{2,3} (.+)$/gm)].map(x => ancre(x[1])))]));
 const ecran = fs.readdirSync(path.join(__dirname, '../src/ecran')).filter(f => f.endsWith('.js')).map(f => fs.readFileSync(path.join(__dirname, '../src/ecran', f), 'utf8')).join('\n'), pages = new Set([...ecran.matchAll(/Pages\.(\w+) = /g)].map(x => x[1]));
 test('chaque chapitre a un titre, un résumé et des liens qui marchent', () => {

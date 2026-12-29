@@ -2,6 +2,8 @@
 'use strict';
 const AIDE = { d: null, q: '', retour: null, vu: '' }, ENCADRES = { NOTE: 'Bon à savoir', IMPORTANT: 'À retenir', WARNING: 'Attention', TIP: 'Exemple' };
 const ancre = t => K.simple(t.replace(/[*`]/g, '')).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+const VIDES = new Set('de la le les un une des du mon ma mes ton ta tes son sa ses comment que quoi qui est ai as et ou en au aux ce ca je tu il on pour dans avec quand pourquoi faire fait dois peux'.split(' '));
+const net = t => K.simple(t).replace(/œ/g, 'oe').replace(/[^a-z0-9%€]+/g, ' ').trim(), motsDe = q => { const l = net(q).split(' ').filter(m => m.length > 1), u = l.filter(m => !VIDES.has(m)); return u.length ? u : l; };
 const lusCle = () => `aide-${S.acces.id}`, lus = () => { try { return new Set(JSON.parse(localStorage.getItem(lusCle()) || '[]')); } catch { return new Set(); } }, garderLus = s => localStorage.setItem(lusCle(), JSON.stringify([...s]));
 
 // Un petit Markdown : tout est échappé d'abord, rien d'autre que ces formes ne devient une balise.
@@ -39,25 +41,25 @@ function sections(c) { // pour la recherche : le texte de chaque partie du chapi
   const r = [{ a: '', t: c.titre, x: '' }]; let code = false; for (const y of c.md.split('\n')) { if (y.startsWith('```')) code = !code; const t = !code && y.match(/^#{2,3} (.+)/); if (t) r.push({ a: ancre(t[1]), t: t[1].replace(/[*`]/g, ''), x: '' }); else if (!/^# /.test(y)) r.at(-1).x += y + '\n'; } return r.map(s => ({ ...s, x: enTexte(s.x) }));
 }
 function chercherAide(q) {
-  const mots = K.simple(q).split(' ').filter(m => m.length > 1); if (!mots.length) return []; const r = [];
-  for (const c of AIDE.d.liste) for (const s of sections(c)) { const T = K.simple(s.t), X = K.simple(s.x); if (!mots.every(m => T.includes(m) || X.includes(m) || K.simple(c.titre).includes(m)) || !mots.some(m => T.includes(m) || X.includes(m))) continue; r.push({ c, s, note: mots.reduce((n, m) => n + (T.includes(m) ? 5 : 0) + Math.min(4, X.split(m).length - 1), 0) }); }
-  return r.sort((a, b) => b.note - a.note).slice(0, 12);
+  const mots = motsDe(q); if (!mots.length) return []; const r = [];
+  for (const c of AIDE.d.liste) for (const s of c.sections ||= sections(c).map(s => ({ ...s, T: net(s.t), X: net(s.x), C: net(c.titre) }))) { if (!mots.some(m => s.T.includes(m) || s.X.includes(m))) continue; r.push({ c, s, n: mots.filter(m => s.T.includes(m) || s.X.includes(m) || s.C.includes(m)).length, note: mots.reduce((k, m) => k + (s.T.includes(m) ? 5 : 0) + Math.min(4, s.X.split(m).length - 1), 0) }); }
+  const max = Math.max(0, ...r.map(x => x.n)); return r.filter(x => x.n === max).sort((a, b) => b.note - a.note).slice(0, 12); /* tous les mots, sinon ce qui en a le plus */
 }
-const extrait = (x, q) => { const m = K.simple(q).split(' ').filter(y => y.length > 1), l = x.split(/(?<=[.!?:]) /), i = Math.max(0, l.findIndex(p => m.some(y => K.simple(p).includes(y)))), t = l.slice(i, i + 2).join(' '); return t.length > 190 ? t.slice(0, 190).replace(/\s\S*$/, '') + '…' : t; };
+const extrait = (x, q) => { const m = motsDe(q), l = x.split(/(?<=[.!?:]) /), i = Math.max(0, l.findIndex(p => m.some(y => net(p).includes(y)))), t = l.slice(i, i + 2).join(' '); return t.length > 190 ? t.slice(0, 190).replace(/\s\S*$/, '') + '…' : t; };
 
 Pages.aide = async (vue, k) => {
   const [id0, saut] = (k || '').split('.'), cle = k || ''; if (AIDE.vu === cle && $('[data-aide]', vue)) return; // un changement venu d'ailleurs ne fait pas perdre l'endroit où on lit
   try { await chargerAide(); } catch (e) { return message(e.message); } if (route()[0] !== 'aide' || (route()[1] || '') !== (k || '')) return;
-  const change = AIDE.vu !== cle; AIDE.vu = cle; const c = AIDE.d.liste.find(x => x.id === id0); if (c) pageChapitre(vue, c); else pageSommaire(vue);
+  const change = AIDE.vu !== cle || !$('[data-aide]', vue); AIDE.vu = cle; const c = AIDE.d.liste.find(x => x.id === id0); if (c) pageChapitre(vue, c); else pageSommaire(vue);
   const ret = AIDE.retour && !/^aide/.test(AIDE.retour) ? `<a class="retour" href="#${h(AIDE.retour)}">${I.retour}Revenir où j’étais</a>` : ''; if (ret) vue.insertAdjacentHTML('afterbegin', ret);
-  if (change) requestAnimationFrame(() => { const t = saut && $(`#t-${CSS.escape(saut)}`, vue); if (t) t.scrollIntoView(); });
+  if (change) requestAnimationFrame(() => { const t = saut && $(`#t-${CSS.escape(saut)}`, vue); if (t) t.scrollIntoView(); if (!$('#boite').open) vue.focus({ preventScroll: true }); /* pour que les touches de défilement marchent */ });
 };
 function pageSommaire(vue) {
   const L = AIDE.d.liste, vus = lus(), faits = L.filter(c => vus.has(c.id)).length, suivant = L.find(c => !vus.has(c.id));
   vue.innerHTML = `<div data-aide class="aide-som"><div class="tete"><div><h1 class="page">Documentation</h1><p class="g">Tout Aurum et les bases de la location, expliqués depuis zéro.</p></div><label class="cherche">${I.loupe}<input id="cherche-aide" type="search" placeholder="Une question, un mot…" value="${h(AIDE.q)}" aria-label="Rechercher dans la documentation"></label></div>
     <div id="aide-res"></div><div id="aide-parties">${suivant ? `<a class="continuer" href="#aide/${suivant.id}"><span><b>${faits ? 'Continuer' : 'Commencer'} : ${h(suivant.titre)}</b><small>${faits ? `${faits} chapitre${faits > 1 ? 's' : ''} lu${faits > 1 ? 's' : ''} sur ${L.length}` : `${L.length} chapitres courts, à lire dans l’ordre ou selon ton besoin`}</small></span>${I.retour}</a>` : ''}
     ${AIDE.d.parties.map((p, n) => `<section><h2><small>Partie ${n + 1}</small>${h(p.nom)}</h2><ol class="chapitres">${p.chapitres.map(x => `<li><a href="#aide/${x.id}"><em class="${vus.has(x.id) ? 'lu' : ''}">${vus.has(x.id) ? I.coche : x.n}</em><span><b>${h(x.titre)}</b><small>${enLigne(x.resume)}</small></span><i>${x.minutes} min</i></a></li>`).join('')}</ol></section>`).join('')}</div></div>`;
-  const t = $('#cherche-aide'), voir = () => { AIDE.q = t.value; const r = chercherAide(AIDE.q), actif = K.simple(AIDE.q).split(' ').some(m => m.length > 1); $('#aide-parties').hidden = actif; $('#aide-res').innerHTML = !actif ? '' : r.length ? `<ul class="trouves">${r.map(({ c, s }) => `<li><a href="#aide/${c.id}${s.a ? '.' + s.a : ''}"><b>${h(s.t)}</b><small>${h(c.titre === s.t ? c.partie : c.titre)}</small><span>${h(extrait(s.x, AIDE.q))}</span></a></li>`).join('')}</ul>` : '<p class="g">Rien trouvé. Essaie un mot plus simple : loyer, caution, photo.</p>'; };
+  const t = $('#cherche-aide'), voir = () => { AIDE.q = t.value; const r = chercherAide(AIDE.q), actif = motsDe(AIDE.q).length > 0; $('#aide-parties').hidden = actif; $('#aide-res').innerHTML = !actif ? '' : r.length ? `<ul class="trouves">${r.map(({ c, s }) => `<li><a href="#aide/${c.id}${s.a ? '.' + s.a : ''}"><b>${h(s.t)}</b><small>${h(c.titre === s.t ? c.partie : c.titre)}</small><span>${h(extrait(s.x, AIDE.q))}</span></a></li>`).join('')}</ul>` : '<p class="g">Rien trouvé. Essaie un mot plus simple : loyer, caution, photo.</p>'; };
   t.oninput = voir; voir();
 }
 function pageChapitre(vue, c) {
@@ -68,7 +70,8 @@ function pageChapitre(vue, c) {
   const sur = (q, f) => $$(q, vue).forEach(b => b.onclick = () => f(b));
   sur('[data-saut]', b => $(`#t-${CSS.escape(b.dataset.saut)}`, vue)?.scrollIntoView({ behavior: 'smooth' })); sur('[data-dehors]', tenter(b => appel('aideLien', b.dataset.dehors))); sur('[data-grand]', b => grandeImage(b.dataset.grand, $('img', b).alt));
   sur('[data-lu]', () => { const s = lus(); s.add(c.id); garderLus(s); AIDE.q = ''; aller(apres ? `aide/${apres.id}` : 'aide'); });
-  const cochees = `${lusCle()}-${c.id}`; let C; try { C = new Set(JSON.parse(localStorage.getItem(cochees) || '[]')); } catch { C = new Set(); } $$('[data-case]', vue).forEach(x => { x.checked = C.has(x.dataset.case); x.onchange = () => { C[x.checked ? 'add' : 'delete'](x.dataset.case); localStorage.setItem(cochees, JSON.stringify([...C])); }; });
+  const cochees = `${lusCle()}-${c.id}`; let C; try { C = new Set(JSON.parse(localStorage.getItem(cochees) || '[]')); } catch { C = new Set(); } $$('[data-case]', vue).forEach(x => { x.checked = C.has(x.dataset.case); x.onchange = () => { C[x.checked ? 'add' : 'delete'](x.dataset.case); localStorage.setItem(cochees, JSON.stringify([...C])); boutons(); }; });
+  const boutons = () => $$('.a-cocher', vue).forEach(u => { const l = $$('[data-case]', u), un = l.some(x => x.checked); let b = u.nextElementSibling; if (!b?.matches('[data-decocher]')) { b = document.createElement('button'); b.className = 'lien'; b.dataset.decocher = ''; b.textContent = 'Tout décocher'; b.onclick = () => { for (const x of l) { x.checked = false; C.delete(x.dataset.case); } localStorage.setItem(cochees, JSON.stringify([...C])); l[0].focus(); b.hidden = true; }; u.after(b); } b.hidden = !un; }); boutons();
 }
 function grandeImage(src, alt) { const B = $('#boite'); B.className = 'visionneuse'; B.innerHTML = `<figure><img src="../aide/${h(src)}" alt="${h(alt)}"><figcaption><span>${h(alt)}</span><i class="vide"></i><button class="principal" data-f>Fermer</button></figcaption></figure>`; $('[data-f]', B).onclick = () => B.close(); B.showModal(); $('[data-f]', B).focus(); }
 // « Aide » en haut de la fenêtre, ou F1 : le chapitre qui parle de la page ouverte.

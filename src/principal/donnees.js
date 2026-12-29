@@ -210,7 +210,7 @@ class Donnees {
         const b = v === null ? null : valider(c, v), avant = this.lire(c, id); if (b && avant && FORME[c]) for (const k of Object.keys(avant)) if (!(k in FORME[c])) b[k] = avant[k]; faits.push({ c, id, a: this.lire(c, id) ?? null, b }); this.poser(c, id, b, m);
       }
       reprendreBaux(this.d); Object.assign(this.serrures, serrures); this.controler(changements);
-      if (titre) this.d.journal[cle] = { m, v: { date: new Date(this.horloge()).toISOString(), titre: String(titre).slice(0, 200), par: par || '', faits: faits.filter(f => f.c !== 'acces' && !FICHIERS[f.c]) } };
+      if (titre) this.d.journal[cle] = { m, v: { date: new Date(this.horloge()).toISOString(), titre: String(titre).slice(0, 200), par: par || '', faits: faits.every(f => FICHIERS[f.c] && f.a && f.b) ? faits : faits.filter(f => f.c !== 'acces' && !FICHIERS[f.c]) } }; /* le nom d'un document corrigé s'annule ; un document ajouté ou jeté, non */
       if (annule) this.d.journal[annule] = { m: this.maintenant(), v: { ...this.lire('journal', annule), annule: true } };
     });
     if (titre) this.miens.push(cle);

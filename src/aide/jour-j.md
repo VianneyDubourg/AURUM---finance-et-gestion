@@ -121,7 +121,7 @@ Le locataire peut toutefois demander de compléter l’état des lieux d’entr�
 
 ## En cas d’interruption
 
-Rien à faire de spécial : chaque réponse est enregistrée tout de suite, et un texte moins d’une seconde après la dernière lettre. Tu peux toucher `Quitter`, ou même tomber en panne de batterie.
+Tu peux toucher `Quitter` à tout moment. En cas de panne de batterie, presque tout est gardé : chaque réponse est enregistrée tout de suite, et une remarque moins d’une seconde après la dernière lettre. Seuls les noms et adresses du début, et ce que tu écris dans « Autre… », attendent que tu passes à la suite.
 
 Pour reprendre, ouvre l’état des lieux marqué « En cours » et touche `Étape par étape`. Si Aurum a été fermé, il te ramène à la première réponse indispensable qui manque. Seule une signature dessinée mais pas validée est à refaire.
 

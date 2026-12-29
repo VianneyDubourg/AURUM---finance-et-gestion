@@ -56,7 +56,7 @@ Tout est à refaire | Réglages, onglet Fichier, Sauvegardes
 Supprimer demande toujours une confirmation. Le plus souvent, le bouton devient `Confirmer la suppression` et attend un deuxième clic.
 
 > [!NOTE]
-> Un document ajouté ou supprimé ne passe pas par `Annuler`. Un fichier supprimé part dans la corbeille de l’ordinateur.
+> Un document ajouté ou supprimé ne passe pas par `Annuler`. Son nom et sa date, corrigés dans le Coffre-fort, oui. Un fichier supprimé part dans la corbeille de l’ordinateur.
 
 ## Les touches utiles
 | Touche | Effet |
