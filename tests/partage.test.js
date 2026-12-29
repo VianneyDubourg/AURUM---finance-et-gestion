@@ -1,6 +1,6 @@
 // Inventaire des meubles, estimation de la caution, accès limité à certains biens. Tous les noms sont inventés.
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), os = require('node:os'), path = require('node:path');
-const K = require('../src/commun/calcul'), { Donnees, ROLES } = require('../src/principal/donnees'), Cmd = require('../src/principal/commandes'), L = require('../src/principal/etatlieux'), Loy = require('../src/principal/loyers');
+const K = require('../src/commun/calcul'), { Donnees, ROLES } = require('../src/principal/donnees'), Cmd = require('../src/principal/commandes'), L = require('../src/principal/etatlieux');
 const dir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'aurum-p-')), neuf = () => Donnees.creer(path.join(dir(), 'A.aurum'), { nom: 'Alex', motdepasse: '1234' }, {});
 const cmd = (D, a, t) => { const r = Cmd.analyser(D, a, t); assert.deepEqual(r.lignes.filter(l => !l.ok), []); if (r.changements.length) D.ecrire(r.changements, 'x', 'Alex'); return r.lignes.map(l => l.message); };
 const tout = D => Object.fromEntries(['biens', 'baux', 'etats', 'lieux', 'retenues'].map(c => [c, D.liste(c)])), sortie = D => Object.entries(D.liste('etats')).find(([, e]) => e.sorte === 'sortie')[0];
@@ -37,8 +37,8 @@ test('caution : la part baisse avec l’âge, une ligne incomplète ne compte pa
 
 test('caution : tout conforme, un mois ; jamais l’état d’un autre locataire', async () => {
   const { D, acces: a } = await neuf(); cmd(D, a, `bien | Studio | appartement | 1 | EUR\netat des lieux | Studio | entree | 2023-01-31\nelement | Studio | 2023-01-31 | WC | Sol | bon\netat des lieux | Studio | sortie | 2026-01-31\nelement | Studio | 2026-01-31 | WC | Sol | bon`);
-  const c = K.caution(tout(D), sortie(D)); assert.deepEqual([c.lignes, c.limite, c.depot, c.rendre, c.penalite], [[], '2026-02-28', undefined, null, 0]); assert.ok(c.entree);
-  const e = sortie(D), T = tout(D); T.etats = { [e]: { ...T.etats[e], locataire: 'Dominique' }, av: { bien: T.etats[e].bien, sorte: 'sortie', date: '2025-01-01', locataire: 'Camille' } }; assert.deepEqual(K.degats(T, e), { entree: null, l: [] });
+  const c = K.caution(tout(D), sortie(D)); assert.deepEqual([c.lignes, c.limite, c.depot, c.rendre, c.penalite, c.conforme], [[], '2026-02-28', undefined, null, 0, true]); assert.ok(c.entree);
+  const e = sortie(D), T = tout(D); T.etats = { [e]: { ...T.etats[e], locataire: 'Dominique' }, av: { bien: T.etats[e].bien, sorte: 'sortie', date: '2025-01-01', locataire: 'Camille' } }; assert.deepEqual(K.degats(T, e), { entree: null, l: [], aVoir: 0 });
 });
 
 const partage = async () => {
@@ -62,9 +62,21 @@ test('accès limité : il n’écrit que chez lui, et un bien créé rejoint sa 
 });
 test('accès limité : sa liste changée ici pendant qu’il crée un bien ailleurs', async () => {
   const { D, a, B } = await partage(), E = await Donnees.ouvrir(D.chemin, a, '1234', {}); D.ecrire(D.permettre('ami', [{ c: 'biens', id: 'nouv', v: { nom: 'Garage' } }]), 'x', 'Sacha'); E.d = structuredClone(E.d); E.ecrire([{ c: 'acces', id: 'ami', v: { ...E.lire('acces', 'ami'), biens: [B['Maison secrète']] } }], null);
-  D.synchroniser(); assert.deepEqual([...D.lire('acces', 'ami').biens].sort(), [...E.lire('acces', 'ami').biens].sort()); assert.ok(D.lire('acces', 'ami').biens.includes('nouv')); void Loy;
+  D.synchroniser(); for (const X of [D, E]) assert.deepEqual(Object.keys(X.vue('ami').biens).sort(), [B['Maison secrète'], 'nouv'].sort(), 'le bien retiré ne revient pas, le bien créé reste');
+  const F = await Donnees.ouvrir(D.chemin, a, '1234', {}), l = D.permettre('ami', [{ c: 'biens', id: 'nouv', v: { ...D.lire('biens', 'nouv'), par: undefined, note: 'n' } }]); assert.equal(l[0].v.par, 'ami'); void F;
 });
 test('fichier de la version 1.6.0 : relu à l’identique, puis il passe à la version suivante', async () => {
   const f = path.join(dir(), 'A.aurum'); fs.copyFileSync(path.join(__dirname, 'fichiers/version-1.6.0.aurum'), f); const x = Donnees.entete(f), a = Object.keys(x.serrures)[0], brut = require('../src/principal/coffre'); assert.equal(x.version, 6); const D = await Donnees.ouvrir(f, a, '1234', {}), avant = brut.lire(x, D.cle);
   for (const c of Object.keys(avant).filter(c => c !== 'cours')) assert.deepEqual(D.liste(c), Object.fromEntries(Object.entries(avant[c]).filter(([, y]) => !y.sup).map(([i, y]) => [i, y.v])), c); assert.equal(Object.values(D.liste('lieux'))[0].elements[0].marche, 'oui'); D.ecrire([{ c: 'projets', id: 'p', v: { nom: 'P' } }], 'x', 'A'); assert.equal(Donnees.entete(f).version, 7); assert.equal(D.vue(a).acces.biens, undefined);
+});
+test('inventaire renommé, compté à zéro, dégât corrigé, sortie pas finie', async () => {
+  const { D, acces: a } = await neuf(); cmd(D, a, TEXTE); const s = sortie(D), T = tout(D), Q = f => Object.values(T.lieux).find(l => l.meubles && f(T.etats[l.etat])), en = Q(e => e.sorte === 'entree'), so = Q(e => e.sorte === 'sortie'), meuble = () => K.degats(T, s).l.find(x => x.nom === 'Table et sièges');
+  en.nom = 'Meubles du séjour'; assert.equal(meuble().dit, '1 en moins'); so.elements = [{ nom: 'Table et sièges', etat: 'absent' }]; assert.match(meuble().dit, /absent/); en.elements = [{ nom: 'Table et sièges', nombre: 5 }]; assert.equal(meuble().dit, 'Absent maintenant');
+  so.elements = [{ nom: 'Table et sièges' }]; assert.equal(K.caution(T, s).aVoir, 1); en.elements = [{ nom: 'Table et sièges', etat: 'bon' }]; so.elements = []; assert.equal(K.caution(T, s).aVoir, 1); assert.equal(K.caution(T, s).conforme, false);
+  T.retenues = { r: { etat: s, piece: 'Chambre', nom: 'Sol', cout: 100, plein: true } }; const c = K.caution(T, s); assert.equal(c.total, 0); assert.ok(c.lignes.find(x => x.perime));
+  const U = tout(D); for (const l of Object.values(U.lieux)) l.elements = [{ nom: 'Sol', etat: 'bon' }]; for (const e of Object.values(U.etats)) delete e.cles; U.retenues = { r: { etat: s, nom: 'Loyers en retard', cout: 650, plein: true } }; const m = K.caution(U, s); assert.deepEqual([m.mois, m.total, m.conforme], [1, 650, true], 'un loyer dû ne change pas le délai');
+});
+test('accès limité : un loyer suivi par relevé attend le relevé ; l’avis d’un état des lieux modifié reste au journal', async () => {
+  const { D, B, a } = await partage(), [i, b] = Object.entries(D.liste('baux')).find(([, x]) => x.bien === B.Studio); D.ecrire([{ c: 'baux', id: i, v: { ...b, compteLoyer: Object.keys(D.liste('comptes'))[0] } }], null); assert.equal(D.vue('ami').enRetard[0].bloque, 'releve');
+  const E = await Donnees.ouvrir(D.chemin, a, '1234', {}), s = sortie(D), [l, x] = Object.entries(D.liste('lieux')).find(([, y]) => y.etat === s); D.ecrire([{ c: 'etats', id: s, v: { ...D.lire('etats', s), fini: '2026-07-01' } }], null); E.ecrire([{ c: 'lieux', id: l, v: { ...x, nom: 'Autre' } }], null); assert.equal(E.avis.length, 1); assert.equal(E.avisDe[E.avis[0]], B.Studio); D.synchroniser(); assert.ok(D.vue(a).journal.some(j => /terminé sur un ordinateur/.test(j.titre)));
 });
