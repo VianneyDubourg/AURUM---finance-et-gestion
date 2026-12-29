@@ -15,6 +15,16 @@ Ensuite, les mises à jour arrivent dans le logiciel, page Réglages. Le mode d'
 
 Si Windows refuse toute installation hors du Microsoft Store, la tablette est en « mode S » : il se quitte dans Paramètres, Système, Activation. C'est gratuit et définitif.
 
+## Sur un téléphone Android
+
+Tableau de bord, comptes et réglages, reliés à ton Nextcloud. Il faut Android 9 ou plus récent, et un fichier Aurum déjà rangé dans Nextcloud.
+
+1. Sur le téléphone, ouvre la page des [versions](https://github.com/VianneyDubourg/AURUM---finance-et-gestion/releases) et cherche la plus récente qui s'appelle « Aurum pour Android ».
+2. Sous « Assets », touche `Aurum-Android-….apk`, puis ouvre le fichier téléchargé. Android demande d'autoriser ton navigateur à installer des applis : accepte.
+3. Tape l'adresse de ton Nextcloud, connecte-toi dans la page qui s'ouvre et touche « Autoriser l'accès ». Reviens dans Aurum : il trouve ton fichier.
+
+Aurum ne voit jamais le mot de passe de ton Nextcloud. Pour retirer l'accès du téléphone : Nextcloud, Paramètres, Sécurité, « Aurum (Android) ».
+
 ## Pour développer
 
 ```bash
@@ -29,10 +39,14 @@ npm test
 - `src/aide/` : la documentation, un fichier par chapitre. Comment en écrire un : `construction/captures/REDIGER.md`. Refaire les captures : `xvfb-run -a node construction/captures.js`.
 - `tests/ecran.js` : parcours complet dans le vrai logiciel. `tests/maj.js` : installation et mise à jour sur Windows.
 
+- `mobile/` : l'appli Android. Le même programme et les mêmes écrans, avec `src/nextcloud.js` pour la synchronisation, `ecran/` pour l'allure sur téléphone et `android/` pour ce qui touche au téléphone. `npm run page --prefix mobile` prépare la page, `npm test --prefix mobile` et `node mobile/tests/ecran.js` l'essaient. GitHub l'essaie aussi dans un vrai Android et avec un vrai Nextcloud.
+
 ## Sortir une version
 
 1. Changer `version` dans `package.json` et ajouter une entrée en haut de `src/nouveautes.json`.
 2. Envoyer sur la branche principale : après les essais Windows, la version est publiée toute seule dans les « Releases ». Sans nouveau numéro, rien n'est publié : la tâche l'écrit en avertissement.
+
+Pour Android : changer `version` dans `mobile/package.json` et `mobile/nouveautes.json`. La tâche « Téléphone » fabrique l'APK sans signature. Il se signe avec la clé d'Aurum, toujours la même et jamais dans ce dépôt, puis sort sous l'étiquette `android-v…`, sans être marqué « dernière version » : ce nom est réservé au logiciel Windows, qui s'en sert pour ses mises à jour.
 
 Les logiciels installés lisent ces « Releases » sans compte GitHub : le dépôt doit être public pour que les mises à jour arrivent.
 
