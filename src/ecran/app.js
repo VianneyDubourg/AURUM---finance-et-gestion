@@ -2,7 +2,7 @@
 'use strict';
 const MENU = [['tableau', 'Tableau de bord', 'tableau', 'tableau'], ['comptes', 'Comptes', 'comptes', 'comptes'], ['projets', 'Projets', 'projets', 'projets'], ['immobilier', 'Immobilier', 'immobilier', 'immobilier'], ['reglages', 'Réglages', 'reglages', null]];
 const NUAGE = { ajour: ['À jour', 'Ton fichier est bien sur Nextcloud.'], envoi: ['Envoi en cours', 'Nextcloud envoie la dernière version.'], attente: ['Pas envoyé', 'Tes changements sont sur cet ordinateur, mais pas encore sur Nextcloud. Connecte-toi à Internet et vérifie que Nextcloud est ouvert.'], erreur: ['Erreur d’envoi', 'Nextcloud signale un problème avec ton fichier. Ouvre Nextcloud pour voir le détail.'], local: ['Enregistré', 'Ton fichier est enregistré sur cet ordinateur.'] };
-const ZONE = { compte: 'comptes', projet: 'projets', bien: 'immobilier', lieux: 'immobilier', guide: 'immobilier', evolution: 'immobilier' };
+const ZONE = { compte: 'comptes', projet: 'projets', bien: 'immobilier', lieux: 'immobilier', guide: 'immobilier', evolution: 'immobilier', caution: 'immobilier' };
 const route = () => location.hash.slice(1).split('/'), aller = r => { if (location.hash === '#' + r) afficher(); else location.hash = r; };
 const permise = p => p === 'reglages' || (Pages[p] && droit(ZONE[p] || p));
 let derniere = '';

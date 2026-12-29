@@ -1,5 +1,25 @@
 [
  {
+  "version": "1.7.0",
+  "points": [
+   {
+    "icone": "immobilier",
+    "nom": "Inventaire des meubles",
+    "detail": "Coche « meublé » au début de l’état des lieux : Aurum compte chaque chose avec toi et dit ce qui manque pour la loi."
+   },
+   {
+    "icone": "comptes",
+    "nom": "Caution à rendre",
+    "detail": "Après une sortie, note le devis et l’âge des peintures ou du sol. Aurum estime ce que tu peux retenir, ce que tu rends, et avant quand."
+   },
+   {
+    "icone": "reglages",
+    "nom": "Un accès pour certains biens",
+    "detail": "Donne à quelqu’un son mot de passe : dans Aurum, il ne voit que les biens que tu coches."
+   }
+  ]
+ },
+ {
   "version": "1.6.0",
   "points": [
    {
