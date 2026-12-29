@@ -197,7 +197,7 @@ class Donnees {
   }
   poser(c, id, v, m) {
     const x = this.d[c][id]; if (v === null) { this.d[c][id] = { m, sup: 1, ...(REVIENNENT.includes(c) && x?.v ? { v: x.v, f: Object.fromEntries(Object.keys(FORME[c]).map(k => [k, quand(x, k)]).filter(q => q[1])) } : {}) }; return; }
-    const f = {}; if (x && !x.sup) { const change = k => js(x.v[k]) !== js(v[k]); for (const k of Object.keys(FORME[c])) { const t = (GROUPES[c]?.find(g => g.includes(k)) || [k]).some(change) ? m : quand(x, k); if (t && (t !== m || !(k in v))) f[k] = t; } }
+    const f = {}; if (x && !x.sup) { const change = k => js(x.v[k]) !== js(v[k]); for (const k of Object.keys(FORME[c])) { const t = (GROUPES[c]?.find(g => g.includes(k)) || [k]).some(change) ? m : quand(x, k); if (t && (t !== m || !(k in v))) f[k] = t; } } else if (x?.v) for (const k of Object.keys(FORME[c])) if (!(k in v) && quand(x, k)) f[k] = quand(x, k); /* il revient : ce qui avait été enlevé avant le reste */
     this.d[c][id] = { m, v, ...(Object.keys(f).length ? { f } : {}) };
   }
   // changements : [{ c, id, v }] ; v = null supprime. serrures : mots de passe à poser en même temps. annule : changement du journal que l'on défait.
@@ -226,10 +226,10 @@ class Donnees {
     if (!j.faits.length) erreur('Ce changement ne s’annule pas.'); if (peut) peut(j.faits.map(f => ({ c: f.c, id: f.id, v: f.a })));
     for (const f of j.faits) if (!f.a && f.b) for (const [c, lien] of Object.entries(FICHIERS)) if (lien + 's' === f.c && Object.values(this.liste(c)).some(x => x[lien] === f.id)) throw Object.assign(new Error(`« ${f.b.nom} » contient des photos ou des documents : supprime-le depuis sa fiche.`), { passer: true });
     for (const f of j.faits) if (!f.a && f.b && ['etats', 'lieux'].includes(f.c) && Object.values(this.liste('documents')).some(x => x[f.c === 'lieux' ? 'lieu' : 'etat'] === f.id || (f.c === 'etats' && x.releve === f.id))) throw Object.assign(new Error(`${f.c === 'lieux' ? `« ${f.b.nom} »` : 'Cet état des lieux'} contient des photos ou un document : supprime-le depuis sa page.`), { passer: true });
-    const net = (c, v) => c === 'biens' && v ? sansRepris(v) : c === 'recettes' && v?.bail && v.bail === bailRepris(v.bien) ? { ...v, bail: undefined } : v, repris = f => f.c === 'biens' && this.lire('baux', bailRepris(f.id));
+    const net = (c, v) => c === 'biens' && v ? { ...sansRepris(v), par: undefined } : c === 'recettes' && v?.bail && v.bail === bailRepris(v.bien) ? { ...v, bail: undefined } : v, repris = f => f.c === 'biens' && this.lire('baux', bailRepris(f.id));
     for (const f of j.faits) if (js(net(f.c, this.lire(f.c, f.id))) !== js(net(f.c, f.b))) erreur('Cet élément a été modifié depuis : annule d’abord le changement le plus récent.');
     if (j.faits.some(f => repris(f) && f.a && f.b && REPRIS.some(k => js(f.a[k]) !== js(f.b[k])))) erreur('Ce loyer est maintenant dans le bail du locataire : corrige-le dans la fiche du bien.');
-    this.ecrire(j.faits.flatMap(f => { const v = f.a, i = f.c === 'recettes' && v?.mois && !v.bail && bailRepris(v.bien); return [{ c: f.c, id: f.id, v: v && repris(f) ? sansRepris(v) : i && this.lire('baux', i) ? { ...v, bail: i } : v }, ...(!v && repris(f) ? [{ c: 'baux', id: bailRepris(f.id), v: null }] : [])]; }), null, null, { annule: id });
+    this.ecrire(j.faits.flatMap(f => { const v = f.c === 'biens' && f.a ? { ...f.a, par: this.d.biens[f.id]?.v?.par } /* qui le voit ne s'annule pas ici */ : f.a, i = f.c === 'recettes' && v?.mois && !v.bail && bailRepris(v.bien); return [{ c: f.c, id: f.id, v: v && repris(f) ? sansRepris(v) : i && this.lire('baux', i) ? { ...v, bail: i } : v }, ...(!v && repris(f) ? [{ c: 'baux', id: bailRepris(f.id), v: null }] : [])]; }), null, null, { annule: id });
   }
   // Supprimer un élément supprime aussi ce qui en dépend.
   dependants(c, id) {
