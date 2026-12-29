@@ -69,7 +69,7 @@ test('une entrée sans nom reste comparable, tant que personne n’est sorti dep
 test('fichier de la version 1.5.0 : tout est relu à l’identique, puis il passe à la version suivante', async () => {
   const f = path.join(dir(), 'A.aurum'); fs.copyFileSync(path.join(__dirname, 'fichiers/version-1.5.0.aurum'), f); const x = Donnees.entete(f), a = Object.keys(x.serrures)[0], brut = require('../src/principal/coffre'), D = await Donnees.ouvrir(f, a, '1234', {}), avant = brut.lire(x, D.cle);
   for (const c of ['biens', 'baux', 'comptes', 'etats', 'lieux', 'relances']) assert.deepEqual(D.liste(c), Object.fromEntries(Object.entries(avant[c]).filter(([, y]) => !y.sup).map(([i, y]) => [i, y.v])), c);
-  assert.equal(Object.keys(D.liste('lieux')).length, 1); D.ecrire([{ c: 'projets', id: 'p', v: { nom: 'P' } }], 'x', 'A'); assert.equal(Donnees.entete(f).version, 7);
+  assert.equal(Object.keys(D.liste('lieux')).length, 1); D.ecrire([{ c: 'projets', id: 'p', v: { nom: 'P' } }], 'x', 'A'); assert.equal(Donnees.entete(f).version, 8);
 });
 test('signatures : valables pour ce qui a été signé, dessinées dans le PDF, jamais une trace inventée', async () => {
   const { D, acces: a } = await neuf(); cmd(D, a, TEXTE); const i = E(D, 'sortie', '2026-12-20'), v = L.preparer(D, i), s = { role: 'locataire', nom: 'Camille <Essai>', trace: 'M1 1L20 30L40 5', le: '2026-12-20T14:05', sur: v.contenu }, poser = l => D.ecrire([{ c: 'etats', id: i, v: { ...D.lire('etats', i), signatures: l } }], null, 'Alex');

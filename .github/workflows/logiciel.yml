@@ -24,6 +24,7 @@ jobs:
       - run: node tests/ecran-guide.js sortie/captures
       - run: node tests/ecran-partage.js sortie/captures
       - run: node tests/ecran-coffre.js sortie/captures
+      - run: node tests/ecran-dossier.js sortie/captures
       - run: node tests/ecran-relances.js sortie/captures
       - run: node tests/ecran-secours.js sortie/captures
       - name: Version suivante d'essai pour vérifier la mise à jour

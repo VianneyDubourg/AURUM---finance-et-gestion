@@ -1,13 +1,13 @@
 // Le coffre-fort : tous les documents et toutes les photos des biens et des projets, au même endroit.
 'use strict';
 const COFFRE = { q: '', sorte: '', ou: '', tri: 'recent', max: 60 };
-const SORTES_DOC = [['', 'Tout'], ['photo', 'Photos'], ['facture', 'Factures'], ['quittance', 'Quittances'], ['etat', 'États des lieux'], ['autre', 'Autres documents']];
+const SORTES_DOC = [['', 'Tout'], ['photo', 'Photos'], ['facture', 'Factures'], ['quittance', 'Quittances'], ['etat', 'États des lieux'], ['dossier', 'Dossiers de location'], ['bilan', 'Bilans'], ['autre', 'Autres documents']];
 function toutDocument() {
   const jours = {}, jour = d => jours[d] ||= K.dateLongue(d);
   const de = (c, l) => Object.entries(S[l]).map(([i, d]) => {
     const Z = SORTES[c], k = d[Z.lien], f = S.frais[d.frais], p = c === 'biens' && S.lieux[d.lieu], e = c === 'biens' && S.etats[p?.etat || d.releve || d.etat], q = c === 'biens' && /^[qr]_/.test(i) && d.empreinte;
-    const sorte = q ? 'quittance' : d.etat && e ? 'etat' : f ? 'facture' : estImage(d.fichier) ? 'photo' : 'autre';
-    return { c, i, d, k, sorte, jour: jour(d.date), chez: S[c][k]?.nom || '', detail: [f?.libelle, e ? `${nomLieux(e)} du ${jour(e.date)}` : '', p?.nom, d.element].filter(Boolean).join(', '), fige: !!(d.lieu || d.releve || d.etat || d.empreinte) };
+    const w = c === 'biens' && S.papiers[d.papier], sorte = q ? 'quittance' : c === 'biens' && /^b_/.test(i) && d.empreinte ? 'bilan' : w ? 'dossier' : d.etat && e ? 'etat' : f ? 'facture' : estImage(d.fichier) ? 'photo' : 'autre';
+    return { c, i, d, k, sorte, jour: jour(d.date), chez: S[c][k]?.nom || '', detail: [f?.libelle, w ? `${K.PAPIERS[w.sorte].nom}${S.dossiers[w.dossier] ? `, dossier de ${nomDossier(S.dossiers[w.dossier])}` : ''}` : '', e ? `${nomLieux(e)} du ${jour(e.date)}` : '', p?.nom, d.element].filter(Boolean).join(', '), fige: !!(d.lieu || d.releve || d.etat || d.empreinte) };
   });
   return [...de('biens', 'documents'), ...de('projets', 'pieces')];
 }

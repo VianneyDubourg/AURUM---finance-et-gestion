@@ -1,5 +1,30 @@
 [
  {
+  "version": "1.9.0",
+  "points": [
+   {
+    "icone": "contacts",
+    "nom": "Contacts",
+    "detail": "Tous tes contacts sur une seule page. Ils restent, même si tu supprimes un bien."
+   },
+   {
+    "icone": "trombone",
+    "nom": "Dossier du locataire",
+    "detail": "Dans la fiche d’un bien : la liste des papiers à réunir. Tu coches, tu ranges les fichiers, Aurum montre ce qui manque."
+   },
+   {
+    "icone": "evenement",
+    "nom": "Échéances",
+    "detail": "Fin de bail, assurance, diagnostics, loyer à réviser : Aurum te prévient sur le tableau de bord."
+   },
+   {
+    "icone": "document",
+    "nom": "Bilan de l’année",
+    "detail": "Un PDF par bien avec loyers, dépenses et factures, rangé dans ton coffre-fort."
+   }
+  ]
+ },
+ {
   "version": "1.8.0",
   "points": [
    {
