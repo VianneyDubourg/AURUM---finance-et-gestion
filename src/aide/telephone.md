@@ -28,7 +28,7 @@ Sans Internet, tu peux continuer à noter. Un document rangé depuis un autre ap
 > Les photos et les PDF partent quand Aurum est à l’écran. Après un état des lieux, garde l’appli ouverte jusqu’à `À jour`.
 
 ## Être prévenu
-Dans `Réglages`, active `Notifications`. Ton téléphone te prévient même quand Aurum est fermé : rappels, loyers pas encore notés, baux et diagnostics, étapes de projet, soldes pas mis à jour depuis 35 jours. Tu choisis l’heure et ce que tu veux recevoir, sur ce téléphone seulement.
+Dans `Réglages`, active `Notifications`. Ton téléphone te prévient même quand Aurum est fermé : rappels, loyers pas encore notés, baux et diagnostics, étapes de projet, soldes pas mis à jour depuis 35 jours. Tu choisis l’heure et ce que tu veux recevoir, sur ce téléphone seulement. `Tester` t’en envoie une dans la dizaine de secondes.
 
 Une notification ne montre jamais de montant. Elle peut contenir un nom ou un titre que tu as écrit : `Cacher les détails` les enlève.
 
@@ -39,6 +39,14 @@ Une notification ne montre jamais de montant. Elle peut contenir un nom ou un ti
 Le bouton `Ajouter` te laisse prendre une photo ou en choisir une. Les photos au format HEIC deviennent des JPEG, pour s’ouvrir partout. Les fichiers vont dans le même dossier que ceux de l’ordinateur.
 
 Pour un état des lieux, `Étape par étape` utilise la caméra du téléphone et fait signer sur l’écran, comme dans [Le jour J](jour-j.md).
+
+## Partager vers Aurum
+Tu reçois une facture par mail, ou ta banque t’envoie un relevé ? Dans cette appli, touche `Partager`, puis `Aurum`.
+
+- **Une facture, une photo, un PDF** : choisis le bien ou le projet, puis ce que c’est. Avec `Une facture, avec son montant`, Aurum note aussi le frais.
+- **Un relevé** en CSV, OFX, QIF ou Excel : l’écran d’import s’ouvre directement. Un relevé en PDF se range comme un document, Aurum ne lit pas ses opérations.
+
+Si Aurum est verrouillé, le fichier attend que tu tapes ton mot de passe.
 
 ## Appeler, écrire
 Touche un numéro : il s’affiche dans l’appli Téléphone, prêt à appeler. Touche un mail : un message vide s’ouvre. Pour une quittance ou un état des lieux, le PDF est déjà joint. Rien ne part sans toi.

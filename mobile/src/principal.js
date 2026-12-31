@@ -26,13 +26,13 @@ const etat = () => ({ ...D.vue(acces), infos: infos() });
 const pousser = cours => { if (!cours) alerterBientot(); if (D) { if (!D.droits(acces)) return verrouiller(); dire('etat', etat()); } };
 const fait = () => { alerterBientot(); setTimeout(avertir, 50); synchro.lancer(); return etat(); };
 // Les notifications : Aurum fermé ne peut pas lire le fichier, donc tout est prévu maintenant et confié à Android.
-const choixAlertes = () => ({ actif: false, heure: '09:00', sans: {}, discret: false, ...conf.alertes }); let minuterie = null, calcul = null; // calcul : un plan est en train de se faire
+const choixAlertes = () => ({ actif: false, heure: '09:00', sans: {}, discret: false, ...conf.alertes }); let essaiA = 0, minuterie = null, calcul = null; // calcul : un plan est en train de se faire
 function alerter(vite) {
   clearTimeout(minuterie); minuterie = null; const c = choixAlertes(); if (!c.actif || !D) { calcul = null; return; } const V = D.vue(acces); if (!V) { calcul = null; return natif.alertes('[]'); } // accès retiré
   const t = new Date(), g = calcul = Alertes.pas({ ...V, comptesLoyer: D.liste('comptes'), vus: Alertes.vus(V.comptes, V.releves) }, K.jourLocal(t), t.toTimeString().slice(0, 5), c);
   const suite = () => {
     if (calcul !== g) return; try { let r; const fin = Date.now() + 25; do r = g.next(); while (!r.done && (vite || Date.now() < fin)); if (!r.done) return void setTimeout(suite, 15); calcul = null;
-      const envoi = enAttente() && !c.sans.envoi && nuage ? [{ id: 'envoi', ms: Date.now() + 3 * 36e5, sorte: 'envoi', titre: c.discret ? 'Aurum' : 'Des changements attendent', texte: c.discret ? 'Il y a quelque chose à voir.' : 'Ouvre Aurum avec Internet pour les envoyer à ton ordinateur.', ou: '' }] : []; natif.alertes(JSON.stringify([...envoi, ...r.value])); } catch { calcul = null; /* le plan d'avant reste */ }
+      const envoi = enAttente() && !c.sans.envoi && nuage ? [{ id: 'envoi', ms: Date.now() + 3 * 36e5, sorte: 'envoi', titre: c.discret ? 'Aurum' : 'Des changements attendent', texte: c.discret ? 'Il y a quelque chose à voir.' : 'Ouvre Aurum avec Internet pour les envoyer à ton ordinateur.', ou: '' }] : []; const essai = essaiA > Date.now() ? [{ id: 'essai', ms: essaiA, sorte: 'rappels', titre: 'Aurum', texte: 'Les notifications marchent sur ce téléphone.', ou: '' }] : []; natif.alertes(JSON.stringify([...essai, ...envoi, ...r.value])); } catch { calcul = null; /* le plan d'avant reste */ }
   }; suite();
 }
 const alerterBientot = () => { if (choixAlertes().actif && D && !minuterie) minuterie = setTimeout(alerter, 1500); };
@@ -91,6 +91,7 @@ const choisir = async x => {
 // Une image réduite pour un logo, dessinée par la page.
 const dessiner = async b => { try { return await createImageBitmap(new Blob([b])); } catch { const g = Logo.icoPng(b); try { return g && await createImageBitmap(new Blob([g])); } catch { return null; } } };
 const petite = i => { const q = Math.min(1, 128 / Math.max(i.width, i.height)), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(i.width * q)); c.height = Math.max(1, Math.round(i.height * q)); const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(i, 0, 0, c.width, c.height); return c.toDataURL('image/png'); };
+const partagee = n => { const r = JSON.parse(natif.partage() || '{}'); if (!r.fichiers || r.n !== n) throw new Error('Ce fichier n’est plus là. Partage-le à nouveau.'); return r.fichiers; };
 const F = {
   ...P,
   debut: async () => { const d = debut(); if (d.ecran === 'introuvable' && nuage && !d.recent) { await synchro.lancer(); return debut(); } return d; },
@@ -107,7 +108,7 @@ const F = {
   synchroniser: async () => { await synchro.lancer(); return { etat: D ? etat() : null, nuage: synchro.etat, detail: synchro.detail }; },
   deconnecter: async force => {
     if (enAttente() && !force) return { attente: true }; connexion++; const N = nuage; nuage = null; try { await N?.oublier(); } catch { /* hors ligne : l'accès se retire aussi depuis Nextcloud */ }
-    natif.alertes('[]'); natif.secretPoser('nextcloud', ''); natif.empreinteOublier(); for (const p of [FICHIER, SAUVEGARDES, IMPORT, VIGNETTES]) fs.rmSync(p); docs.oublier(); conf = {}; garder({}); synchro.poser('local'); verrouiller(); return {};
+    natif.alertes('[]'); natif.secretPoser('nextcloud', ''); natif.empreinteOublier(); for (const p of [FICHIER, SAUVEGARDES, IMPORT, VIGNETTES, '/partage']) fs.rmSync(p); docs.oublier(); conf = {}; garder({}); synchro.poser('local'); verrouiller(); return {};
   },
   // Ouvrir
   ouvrir: async (a, mdp) => { patienter(); const E = await Donnees.ouvrir(FICHIER, a, mdp, {}); return E ? entrer(E, a) : refuser(); },
@@ -121,8 +122,8 @@ const F = {
   nouveauSecours: async () => { admin(); const s = await D.nouveauSecours(); if (D) fait(); return s; },
   // Relevés
   releveChoisir: async compte => { moi(); D.exiger(acces, 'releves'); const l = await choisir({ max: 3e7 }); return l && F.releveOuvrir(l, compte); },
-  releveOuvrir: (chemins, compte) => {
-    moi(); D.exiger(acces, 'releves'); const lots = [], refus = []; for (const c of chemins.slice(0, 40)) try { if (fs.statSync(c).size > 3e7) throw new Error('Ce fichier est trop gros.'); lots.push(...Rel.lire(fs.readFileSync(c), c)); } catch (e) { refus.push(`${path.basename(c)} : ${e.code ? 'ce fichier ne se laisse pas lire.' : e.message}`); } for (const c of chemins) fs.rmSync(path.dirname(c));
+  releveOuvrir: (chemins, compte, garde) => {
+    moi(); D.exiger(acces, 'releves'); const lots = [], refus = []; for (const c of chemins.slice(0, 40)) try { if (fs.statSync(c).size > 3e7) throw new Error('Ce fichier est trop gros.'); lots.push(...Rel.lire(fs.readFileSync(c), c)); } catch (e) { refus.push(`${path.basename(c)} : ${e.code ? 'ce fichier ne se laisse pas lire.' : e.message}`); } if (!garde) for (const c of chemins) fs.rmSync(path.dirname(c));
     lus = { D, jeton: nouvelId(), lots }; const comptes = Rel.destinations(D, lots, compte); lus.vus = importer(D, moi(), lots, comptes.map(k => ({ compte: k }))).apercus; return { jeton: lus.jeton, refus, comptes, apercus: lus.vus };
   },
   releveVoir: (jeton, choix) => { releveOuvert(jeton); return lus.vus = importer(D, moi(), lus.lots, choix).apercus; },
@@ -151,7 +152,13 @@ const F = {
     if (x.actif && !natif.alertesPermises()) { const r = await demander('alertesPermettre'); moi(); if (!natif.alertesPermises()) return { etat: etat(), refus: true, reglages: !!r.reglages }; }
     garder({ alertes: { actif: !!v.actif, heure: v.heure, discret: !!v.discret, sans: v.sans, vu: true } }); if (!v.actif || (v.discret && !c.discret)) natif.alertes('[]'); /* retire aussi celles déjà affichées */ if (v.actif) alerter(); return { etat: etat() };
   },
+  alertesEssai: () => { moi(); if (!choixAlertes().actif || !natif.alertesPermises()) throw new Error('Active d’abord les notifications.'); essaiA = Date.now() + 1e4; alerter(true); },
   alertesPlusTard: () => { moi(); garder({ alertes: { ...conf.alertes, vu: true } }); return etat(); },
+  // Un fichier partagé depuis une autre appli. Il reste en attente jusqu'à ce qu'il soit rangé ou refusé : un verrouillage ne le perd pas.
+  partage: () => { moi(); const t = natif.partage(); if (!t) return null; const r = JSON.parse(t); if (r.erreur) { natif.partageFini(r.n); throw new Error(r.erreur); } return { n: r.n, fichiers: r.fichiers.map(p => ({ chemin: p, nom: path.basename(p), image: IMAGES.test(p) })), releve: r.fichiers.every(p => /\.(csv|tsv|txt|ofx|qfx|qbo|qif|xlsx)$/i.test(p)) }; },
+  partageReleve: n => { const r = F.releveOuvrir(partagee(n), null, true); if (r.apercus.length) natif.partageFini(n); return r; },
+  partageRanger: (n, c, parent, quoi) => { const r = P.fichiersAjouter(c, parent, partagee(n), quoi); natif.partageFini(n); return r; },
+  partageFini: n => { natif.partageFini(n); },
   depart: () => { const t = natif.depart(); return /^(rappels|immobilier|comptes|projets|(bien|compte|projet)\/[\w-]{1,80})$/.test(t) ? t : ''; },
   // Sauvegardes du téléphone
   sauvegardes: () => { admin(); return datesSauvegardes(D.id); },

@@ -250,6 +250,8 @@ final class Pont {
     @JavascriptInterface public void alertes(String plan) { Alertes.planifier(ecran, plan); }
     @JavascriptInterface public void alerteOter(String id) { Alertes.oter(ecran, id); }
     @JavascriptInterface public boolean alertesPermises() { return Alertes.permis(ecran); }
+    @JavascriptInterface public String partage() { return ecran.partage(); } // ce qu'une autre appli vient de partager ; reste là jusqu'à partageFini
+    @JavascriptInterface public void partageFini(String n) { ecran.partageFini(n); }
     @JavascriptInterface public String depart() { return ecran.depart(); } // la page demandée par une notification touchée, une seule fois
 
     // --- Empreinte : la clé du fichier ne se déchiffre qu'après le doigt (ou le visage, si le téléphone le juge assez sûr) ---

@@ -26,12 +26,13 @@ function choisir(d, l) {
 // Notifications : ce que cet accès peut recevoir, et l'interrupteur.
 const permiseAlerte = k => !!({ rappels: () => droit('immobilier') || droit('projets'), loyers: () => droit('immobilier'), biens: () => droit('immobilier'), comptes: () => droit('comptes') === 2, projets: () => droit('projets') }[k] || (() => true))();
 async function activerAlertes(oui) { const r = await appel('alertesRegler', { actif: oui }); recevoir(r.etat); message(r.refus ? r.reglages ? 'Autorise les notifications dans cette page d’Android, puis reviens les activer.' : 'Android n’a pas eu ton accord : pas de notifications.' : oui ? 'Notifications activées' : 'Notifications désactivées'); }
-window.departAndroid = async () => { if (!S) return; const r = await appel('depart').catch(() => ''); if (r) { if ($('#boite').open) $('#boite').close(); aller(r); } }; // une notification touchée ouvre sa page, après le mot de passe s'il le faut
+window.departAndroid = async () => { if (!S) return; const r = await appel('depart').catch(() => ''); if (r) { if ($('#boite').open) $('#boite').close(); aller(r); } await Recu.voir(); }; // une notification touchée ouvre sa page, après le mot de passe s'il le faut
 const depuis = t => { if (!t) return 'pas encore vérifié'; const m = Math.round((Date.now() - t) / 6e4); return m < 1 ? 'vérifié à l’instant' : m < 60 ? `vérifié il y a ${m} min` : `vérifié le ${K.dateLongue(K.jourLocal(new Date(t)))}`; };
 {
   const general = Onglets.general; Onglets.general = async z => {
     await general(z); if (!z.isConnected) return; const n = S.infos.alertes, oui = n.actif && n.permis;
-    z.insertAdjacentHTML('afterbegin', `<section class="alertes"><div><h2>Notifications</h2><p>Sur ce téléphone, même quand Aurum est fermé.</p></div><div><input type="checkbox" role="switch" class="bascule" data-al aria-label="Notifications" ${oui ? 'checked' : ''}></div>${oui ? `<div class="reglees">${Object.entries(n.sortes).filter(([k]) => permiseAlerte(k)).map(([k, t]) => `<label class="coche"><input type="checkbox" data-al-sorte="${k}" ${n.sans[k] ? '' : 'checked'}><span>${h(t)}</span></label>`).join('')}<label class="heure">Vers<input type="time" data-al-heure value="${h(n.heure)}"></label><label class="coche"><input type="checkbox" data-al-discret ${n.discret ? 'checked' : ''}><span>Cacher les détails<small>La notification dit seulement qu’il y a quelque chose à voir.</small></span></label></div>` : ''}</section>`);
+    z.insertAdjacentHTML('afterbegin', `<section class="alertes"><div><h2>Notifications</h2><p>Sur ce téléphone, même quand Aurum est fermé.</p></div><div><input type="checkbox" role="switch" class="bascule" data-al aria-label="Notifications" ${oui ? 'checked' : ''}></div>${oui ? `<div class="reglees">${Object.entries(n.sortes).filter(([k]) => permiseAlerte(k)).map(([k, t]) => `<label class="coche"><input type="checkbox" data-al-sorte="${k}" ${n.sans[k] ? '' : 'checked'}><span>${h(t)}</span></label>`).join('')}<label class="heure">Vers<input type="time" data-al-heure value="${h(n.heure)}"></label><label class="coche"><input type="checkbox" data-al-discret ${n.discret ? 'checked' : ''}><span>Cacher les détails<small>La notification dit seulement qu’il y a quelque chose à voir.</small></span></label><button class="discret bord" data-al-essai>Tester</button></div>` : ''}</section>`);
+    $('[data-al-essai]', z)?.addEventListener('click', tenter(async () => { await appel('alertesEssai'); message('Quitte Aurum : la notification arrive dans une dizaine de secondes'); }));
     $('[data-al]', z).onchange = tenter(e => activerAlertes(e.target.checked)); const regler = x => tenter(async () => recevoir((await appel('alertesRegler', x())).etat));
     $$('[data-al-sorte]', z).forEach(e => e.onchange = regler(() => ({ sans: Object.fromEntries($$('[data-al-sorte]', z).map(q => [q.dataset.alSorte, !q.checked])) }))); $('[data-al-heure]', z)?.addEventListener('change', regler(() => ({ heure: $('[data-al-heure]', z).value }))); $('[data-al-discret]', z)?.addEventListener('change', regler(() => ({ discret: $('[data-al-discret]', z).checked })));
     const b = $('[data-hello]', z); if (!b) return; const s = b.closest('section'); $('h2', s).textContent = 'Empreinte'; $('p', s).textContent = 'Ouvre Aurum sans taper ton mot de passe, sur ce téléphone.';
@@ -54,3 +55,30 @@ window.retourAndroid = () => { const B = $('#boite'); if (B.open) { const f = $(
 const piste = []; window.addEventListener('hashchange', () => { const r = location.hash.slice(1); if (piste.at(-2) === r) piste.pop(); else if (MENU.some(m => m[0] === r)) piste.splice(0, piste.length, r); else if (piste.at(-1) !== r) piste.push(r); }); // les pages traversées depuis le dernier onglet
 // Un numéro s'ouvre dans l'appli Téléphone, une adresse dans l'appli de mail. Le reste se copie, comme sur l'ordinateur.
 document.addEventListener('click', e => { const b = e.target.closest('[data-copier]'), t = b?.dataset.copier.trim(); if (!t || !(/^\+?[\d ().\/-]{6,24}$/.test(t) || /^[^\s@]+@[^\s@]+$/.test(t))) return; e.preventDefault(); e.stopImmediatePropagation(); tenter(async () => { if (!await appel('joindre', t)) message('Copié'); })(); }, true);
+
+// Un fichier partagé depuis une autre appli : un relevé s'importe, le reste se range dans un bien ou un projet.
+const Recu = (() => {
+  let la = null, dernier = '';
+  const finir = async () => { const n = la; la = null; if (n) await appel('partageFini', n).catch(() => {}); };
+  $('#boite').addEventListener('close', () => { if (!S) return void (la = null); /* Aurum s'est verrouillé : le fichier attend */ if ($('#boite').open) return; if (la) finir(); else voir(); });
+  const voir = async () => {
+    if (!S || la) return; let r; try { r = await appel('partage'); } catch (e) { return message(e.message); } if (!r || !S) return;
+    if ($('#boite').open) return message('Ferme cette fenêtre pour ranger le fichier que tu viens de partager.');
+    if (la) return; la = r.n; if (r.releve && droit('comptes') === 2) { const x = await appel('partageReleve', r.n).catch(e => message(e.message)); if (!S) return void (la = null); if (x?.apercus.length) { la = null; return Releves.montrer(x); } if (x?.refus.length) message(x.refus.join(' ')); }
+    demander(r);
+  };
+  const demander = r => {
+    const lieux = [['biens', 'immobilier', 'Un bien'], ['projets', 'projets', 'Un projet']].flatMap(([c, z]) => droit(z) === 2 ? tri(S[c]).map(([k, x]) => [`${c}/${k}`, x.nom]) : []), n = r.fichiers.length, images = r.fichiers.every(f => f.image);
+    if (!lieux.length) { finir(); return message(droit('immobilier') === 2 || droit('projets') === 2 ? 'Crée d’abord un bien ou un projet, puis partage ton fichier à nouveau.' : 'Ton accès ne permet pas de ranger un fichier.'); }
+    const ici = location.hash.slice(1).replace(/^bien\//, 'biens/').replace(/^projet\//, 'projets/'), choisi = [ici, dernier].find(x => lieux.some(([k]) => k === x)) || lieux[0][0];
+    const sortes = ou => [...(images ? [['photo', n > 1 ? 'Des photos' : 'Une photo']] : []), ['document', n > 1 ? 'Des documents' : 'Un document'], ...(ou.startsWith('biens/') ? [['frais', 'Une facture, avec son montant']] : [])];
+    saisir({ titre: n > 1 ? `Ranger ${n} fichiers` : 'Ranger ce fichier', ok: 'Ranger', champs: [{ n: 'x', nom: '', type: 'html', html: `<ul class="joints">${r.fichiers.slice(0, 5).map(f => `<li>${h(f.nom)}</li>`).join('')}${n > 5 ? `<li>et ${n - 5} de plus</li>` : ''}</ul>` }, { n: 'ou', nom: 'Où', type: 'choix', options: lieux, v: choisi }, { n: 'sorte', nom: 'C’est', type: 'choix', options: sortes(choisi) }],
+      apres: f => { f.elements.ou.onchange = () => { const q = f.elements.sorte, v = q.value, l = sortes(f.elements.ou.value); q.innerHTML = l.map(([k, t]) => `<option value="${k}">${h(t)}</option>`).join(''); if (l.some(([k]) => k === v)) q.value = v; }; f.elements.ou.focus(); return 'garde'; },
+      surOk: async q => {
+        const [c, k] = q.ou.split('/'), z = c === 'biens' ? 'documents' : 'pieces'; dernier = q.ou;
+        if (q.sorte === 'frais') { editerLigne('biens', k, null, r.fichiers.map(f => f.nom), i => appel('partageRanger', r.n, z, k, { frais: i })); return false; }
+        recevoir(await appel('partageRanger', r.n, z, k, q.sorte === 'photo' ? { photo: true } : {})); la = null; aller(`${c === 'biens' ? 'bien' : 'projet'}/${k}`); message(n > 1 ? `${n} fichiers rangés` : 'Fichier rangé');
+      } });
+  };
+  return { voir };
+})();
