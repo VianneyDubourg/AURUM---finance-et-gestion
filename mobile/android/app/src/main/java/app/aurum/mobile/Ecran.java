@@ -157,7 +157,7 @@ public class Ecran extends Activity {
                 else for (int i = 0; i < l.size(); i++) if (l.get(i) != null) r.put(copier(l.get(i), o.optString("dossier", "/import") + "/" + i, o.optBoolean("photo"), o.optLong("max", 30_000_000)));
                 pont.repondre(demande, Pont.objet("fichiers", r));
             } catch (TropGros e) { pont.repondre(demande, Pont.objet("erreur", "« " + e.getMessage() + " » est trop gros.")); }
-            catch (Exception | OutOfMemoryError e) { pont.repondre(demande, Pont.objet("erreur", "Ce fichier ne se laisse pas lire.")); }
+            catch (Exception | OutOfMemoryError e) { if (BuildConfig.DEBUG) android.util.Log.w("Aurum", "copie", e); pont.repondre(demande, Pont.objet("erreur", "Ce fichier ne se laisse pas lire.")); }
         }).start();
     }
     /** La page est repartie de zéro : la photo va dans la galerie, avant que le dossier provisoire soit vidé. */
