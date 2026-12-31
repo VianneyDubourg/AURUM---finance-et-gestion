@@ -1,5 +1,20 @@
 [
  {
+  "version": "1.12.0",
+  "points": [
+   {
+    "icone": "argent",
+    "nom": "Où part mon argent",
+    "detail": "Nouvelle page Dépenses : tes relevés rangés par catégorie, mois par mois, et ce qui change de tes habitudes. Réimporte tes anciens relevés pour la remplir."
+   },
+   {
+    "icone": "rappels",
+    "nom": "L’heure d’un rappel",
+    "detail": "Chaque rappel peut avoir sa propre heure, pour la notification du téléphone."
+   }
+  ]
+ },
+ {
   "version": "1.11.1",
   "points": [
    {

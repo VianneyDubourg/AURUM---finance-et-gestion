@@ -8,8 +8,8 @@ const du = m => (/^[aeo]/.test(moisDe(m)) ? 'd’' : 'de ') + moisDe(m);
 
 // Ce qui se voit ce jour-là : une clé qui apparaît est une nouvelle à annoncer. V : ce que cet accès a le droit de voir.
 function jour(V, d) {
-  const r = new Map(), mettre = (sorte, cle, texte, ou) => r.set(sorte + ':' + cle, { sorte, texte, ou }), droit = V.acces.droits, bien = i => V.biens[i]?.nom || '';
-  for (const x of K.memos(V, d)) if (x.la) { const ou = x.bien && V.biens[x.bien] ? 'bien/' + x.bien : x.projet && V.projets[x.projet] ? 'projet/' + x.projet : 'rappels'; mettre('rappels', `${x.id}_${x.date}_la`, `${x.titre}, ${x.jours > 0 ? le(x.date) : x.jours ? 'en retard' : 'aujourd’hui'}`, ou); if (x.jours <= 0) mettre('rappels', `${x.id}_${x.date}_jour`, `${x.titre}, ${x.jours ? 'en retard' : 'aujourd’hui'}`, ou); }
+  const r = new Map(), mettre = (sorte, cle, texte, ou, heure) => r.set(sorte + ':' + cle, { sorte, texte, ou, heure }), droit = V.acces.droits, bien = i => V.biens[i]?.nom || '';
+  for (const x of K.memos(V, d)) if (x.la) { const heure = x.heure, ou = x.bien && V.biens[x.bien] ? 'bien/' + x.bien : x.projet && V.projets[x.projet] ? 'projet/' + x.projet : 'rappels'; mettre('rappels', `${x.id}_${x.date}_la`, `${x.titre}, ${x.jours > 0 ? le(x.date) : x.jours ? 'en retard' : 'aujourd’hui'}`, ou, heure); if (x.jours <= 0) mettre('rappels', `${x.id}_${x.date}_jour`, `${x.titre}, ${x.jours ? 'en retard' : 'aujourd’hui'}`, ou, heure); }
   if (droit.immobilier) {
     for (const x of K.echeances(V, d)) { const b = V.baux[x.bail], ou = 'bien/' + x.bien; const t = x.sorte === 'fin' ? `Le bail de ${qui(b)} finit ${le(x.date)}` : x.sorte === 'revision' ? `Le loyer de ${qui(b)} peut être révisé ${x.jours > 0 ? le(x.date) : 'maintenant'}` : x.sorte === 'assurance' ? `Redemande à ${qui(b)} son attestation d’assurance` : `${K.PAPIERS[x.papier].nom} de ${bien(x.bien)} : valable jusqu’au ${K.dateLongue(x.date)}`; mettre('biens', x.id, t, ou); for (const n of PALIERS[x.sorte] || [30, 0]) if (x.jours <= n) mettre('biens', `${x.id}_${n}`, t, ou); }
     for (const x of K.relances({ ...V, comptes: V.comptesLoyer }, d, V.delais, !V.acces.biens)) {
@@ -31,8 +31,8 @@ const TITRE = { rappels: n => n > 1 ? `${n} rappels` : 'Rappel', loyers: n => n 
 function* pas(V, date, heure, choix) {
   const quand = choix.heure || '09:00', r = []; let avant = jour(V, K.plus(date, -1));
   for (let n = 0; n <= DUREE && r.length < MAX; n++) {
-    const d = K.plus(date, n), l = jour(V, d), neufs = {}; for (const [cle, x] of l) if (!avant.has(cle) && choix.sans?.[x.sorte] !== true) (neufs[x.sorte] ||= []).push(x); avant = l; yield; if (!n && heure >= quand) continue; // déjà vu, ou l'heure est passée
-    for (const [sorte, x] of Object.entries(neufs)) { const lignes = [...new Set(x.map(y => y.texte))], ous = new Set(x.map(y => y.ou)); r.push({ id: `${sorte}_${d}`, jour: d, heure: quand, sorte, titre: choix.discret ? 'Aurum' : TITRE[sorte](lignes.length), texte: choix.discret ? 'Il y a quelque chose à voir.' : lignes.slice(0, 6).join('\n') + (lignes.length > 6 ? `\nEt ${lignes.length - 6} de plus` : ''), ou: ous.size === 1 ? [...ous][0] : { rappels: 'rappels', loyers: 'immobilier', biens: 'immobilier', comptes: 'comptes', projets: 'projets' }[sorte] }); }
+    const d = K.plus(date, n), l = jour(V, d), neufs = {}; for (const [cle, x] of l) if (!avant.has(cle) && choix.sans?.[x.sorte] !== true) (neufs[`${x.sorte}|${x.heure || quand}`] ||= []).push(x); avant = l; yield;
+    for (const [k, x] of Object.entries(neufs).sort((a, b) => a[0].split('|')[1] < b[0].split('|')[1] ? -1 : 1)) { const [sorte, a] = k.split('|'); if (!n && heure >= a) continue; /* l'heure est passée */ const lignes = [...new Set(x.map(y => y.texte))], ous = new Set(x.map(y => y.ou)); r.push({ id: `${sorte}_${d}${a === quand ? '' : '_' + a.replace(':', '')}`, jour: d, heure: a, sorte, titre: choix.discret ? 'Aurum' : TITRE[sorte](lignes.length), texte: choix.discret ? 'Il y a quelque chose à voir.' : lignes.slice(0, 6).join('\n') + (lignes.length > 6 ? `\nEt ${lignes.length - 6} de plus` : ''), ou: ous.size === 1 ? [...ous][0] : { rappels: 'rappels', loyers: 'immobilier', biens: 'immobilier', comptes: 'comptes', projets: 'projets' }[sorte] }); }
   }
   return r;
 }

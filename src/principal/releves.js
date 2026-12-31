@@ -1,5 +1,5 @@
 // Lit un relevé (CSV, Excel, OFX, QIF) et en tire le solde de chaque jour. Tout se passe sur cet ordinateur. Aucun numéro de compte n'est gardé.
-const zlib = require('node:zlib'), crypto = require('node:crypto'), path = require('node:path'), K = require('../commun/calcul');
+const zlib = require('node:zlib'), crypto = require('node:crypto'), path = require('node:path'), K = require('../commun/calcul'), Argent = require('../commun/argent');
 const cle = s => K.simple(s ?? '').replace(/[^a-z0-9]/g, ''), rond = (v, dev) => +v.toFixed(K.CRYPTOS[dev] ? 8 : 2);
 const erreur = m => { throw new Error(m); };
 
@@ -40,7 +40,7 @@ function lireMontants(col) {
   return nets.map(x => { if (x === null || typeof x === 'number') return x; const v = Number(x.s.split(dec === ',' ? '.' : ',').join('').replace(',', '.')); return Number.isFinite(v) ? (x.neg ? -Math.abs(v) : v) : null; });
 }
 
-const TITRES = {
+const TITRES = { genre: ['categoryparent', 'categorieparent', 'category', 'categorie'],
   date: ['datecomptable', 'datedecomptabilisation', 'datedecomptabilite', 'bookingdate', 'dateop', 'dateoperation', 'datedoperation', 'datedeloperation', 'completeddate', 'datedefin', 'transactiondate', 'datetransaction', 'datedetransaction', 'date', 'dateheure', 'datetime', 'dateutc', 'timestamp', 'effectivedate', 'jour', 'dateval', 'datevaleur', 'datedevaleur'],
   montant: ['montant', 'amount', 'montanteur', 'montanteuros', 'montantdeloperation', 'montantoperation', 'transactionamount', 'amountaud', 'amounteur', 'montantaud', 'somme', 'valeur'],
   debit: ['debit', 'debitamount', 'montantdebit', 'debiteur', 'debiteuros', 'withdrawal', 'withdrawals', 'moneyout', 'paidout', 'sorties'], credit: ['credit', 'creditamount', 'montantcredit', 'crediteur', 'crediteuros', 'deposit', 'deposits', 'moneyin', 'paidin', 'entrees'],
@@ -99,7 +99,7 @@ function lireBloc(L, { C, i, titres, strict }, entete) {
   // Montants tous positifs et une colonne « Débit » ou « Crédit » : c'est elle qui donne le signe.
   if (mo && mo.every(v => !(v < 0))) { const j = R[0].findIndex((_, j) => { const v = R.filter((r, k) => dates[k]).map(r => etat(r, j)); return v.length && v.every(x => /^(debit|credit|d|c|dr|cr|dbit|crdt)$/.test(x)); }); if (j >= 0) R.forEach((r, k) => { if (mo[k] && /^d/.test(etat(r, j))) mo[k] = -mo[k]; }); }
   const ecrites = [C.montant, C.debit, C.credit].filter(j => j !== undefined), signes = titres.length ? ecrites.map(j => titres[j]).join(' ') : '', cellules = ecrites.flatMap(j => prend(j)).map(titre).join(' '), vues = [...new Set([...(cellules + ' ').matchAll(/€|£|(?<![A-Z])[A-Z]{3}(?![A-Z])/g)].map(m => ({ '€': 'EUR', '£': 'GBP' })[m[0]] || m[0]).concat((/(eur|aud|usd|gbp|chf|cad|nzd)(os)?(?= |$)/.exec(signes.replace(/(debit|credit)eur(?= |$)/g, ''))?.[1] || '').toUpperCase() || []))].filter(c => K.MONNAIES[c]), seule = vues.length === 1 ? vues[0] : '';
-  R.forEach((r, k) => { if (!dates[k]) { autres += r.map(titre).join(' ; ') + '\n'; return; } if (!ok[k]) return; const deux = (db?.[k] || cr?.[k]) ? Math.abs(cr?.[k] || 0) - Math.abs(db?.[k] || 0) : null, m = deux ?? mo?.[k]; if (m === null || m === undefined) return; const x = lot(C.numero === undefined ? '' : titre(r[C.numero]).replace(/\s/g, ''), C.nom === undefined ? '' : titre(r[C.nom]), (C.devise === undefined ? '' : code(r[C.devise])) || seule); if (cellules.includes('$')) x.dollar = true; x.ops.push({ d: dates[k], m, f: fe?.[k] || 0, s: so?.[k] ?? null, lib: C.libelle === undefined ? undefined : titre(r[C.libelle]), signe: deux !== null || C.montant === undefined || /^\s*[+\-−(]/.test(titre(r[C.montant])) }); });
+  R.forEach((r, k) => { if (!dates[k]) { autres += r.map(titre).join(' ; ') + '\n'; return; } if (!ok[k]) return; const deux = (db?.[k] || cr?.[k]) ? Math.abs(cr?.[k] || 0) - Math.abs(db?.[k] || 0) : null, m = deux ?? mo?.[k]; if (m === null || m === undefined) return; const x = lot(C.numero === undefined ? '' : titre(r[C.numero]).replace(/\s/g, ''), C.nom === undefined ? '' : titre(r[C.nom]), (C.devise === undefined ? '' : code(r[C.devise])) || seule); if (cellules.includes('$')) x.dollar = true; x.ops.push({ d: dates[k], m, f: fe?.[k] || 0, s: so?.[k] ?? null, lib: C.libelle === undefined ? undefined : titre(r[C.libelle]), ...(C.genre !== undefined && titre(r[C.genre]) ? { g: titre(r[C.genre]) } : {}), signe: deux !== null || C.montant === undefined || /^\s*[+\-−(]/.test(titre(r[C.montant])) }); });
   const l = [...lots.values()]; if (!l.length) erreur('Aucune opération lisible dans ce fichier.'); for (const x of l) regler(x, strict ? 'strict' : titres.length ? titres[C.solde] === 'accountbalance' ? 'repete' : '' : 'sansTitre');
   if (l.length === 1) {
     if (entete.length) { const g = entete.map(r => r.map(titre).join(' ')).find(s => /n[°ºo]\s*[\d ]{6,}/i.test(s)); if (g) { l[0].numero ||= /n[°ºo]\s*([\d ]{6,})/i.exec(g)[1].replace(/ /g, ''); l[0].nom ||= g.replace(/(carte|compte)?\s*n[°ºo]\s*[\d ]{6,}.*/i, '').trim().slice(0, 60); } }
@@ -122,11 +122,11 @@ function regler(x, genre) { // la colonne solde suit-elle les opérations, ou do
     }
     if (genre !== 'sansTitre' && fixe && (genre === 'repete' || (n && m.n < n))) x.ancre = { d: null, v: O[0].s };
     else if (genre === 'sansTitre' ? n && m.n >= n * .8 : genre !== 'repete' && (!n || m.n >= n / 2)) {
-      x.suivi = true; x.trous = n - m.n; x.verifie = n > 0; const l = m.l.map(o => ({ d: o.d, m: m.g(o), s: o.s, j: o.d, lib: o.lib })); x.ouverture = l[0].s - l[0].m;
+      x.suivi = true; x.trous = n - m.n; x.verifie = n > 0; const l = m.l.map(o => ({ d: o.d, m: m.g(o), s: o.s, j: o.d, lib: o.lib, g: o.g })); x.ouverture = l[0].s - l[0].m;
       if (x.trous) { for (let k = 1; k < l.length; k++) if (l[k].d < l[k - 1].d) l[k].d = l[k - 1].d; x.ops = l; } else { let s = x.ouverture; x.ops = trier(l).map(o => ({ ...o, s: s += o.m })); } return; // une opération inscrite après une autre peut porter une date plus ancienne : on recompte dans l'ordre des dates
     }
   }
-  x.ops = O.map(o => ({ d: o.d, m: o.m - Math.abs(o.f || 0), lib: o.lib })); ranger(x);
+  x.ops = O.map(o => ({ d: o.d, m: o.m - Math.abs(o.f || 0), lib: o.lib, g: o.g })); ranger(x);
 }
 const trier = l => [...l].sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : 0);
 
@@ -192,7 +192,7 @@ function comparer(l, releves, compte, remplacer, dev, importe) {
 // Prépare l'import de plusieurs comptes d'un coup, sans rien écrire. choix : [{ compte, solde, remplacer, mis }] dans l'ordre des lots. Un compte vide veut dire « ne pas importer ».
 const marque = (D, x) => x.numero ? crypto.createHash('sha256').update(D.id + '|' + x.numero).digest('hex').slice(0, 24) : undefined; // retrouve le bon compte la fois suivante, sans garder son numéro
 function preparer(D, lots, choix) {
-  const comptes = D.liste('comptes'), releves = D.liste('releves'), modifs = new Map(), titres = [], apercus = lots.map(x => ({ fichier: x.fichier, nom: x.nom, devise: x.devise, debut: x.ops[0].d, fin: x.ops.at(-1).d, nombre: x.seul ? 0 : x.ops.length }));
+  const comptes = D.liste('comptes'), releves = D.liste('releves'), mouvements = D.liste('mouvements'), modifs = new Map(), titres = [], apercus = lots.map(x => ({ fichier: x.fichier, nom: x.nom, devise: x.devise, debut: x.ops[0].d, fin: x.ops.at(-1).d, nombre: x.seul ? 0 : x.ops.length }));
   for (const i of lots.map((_, k) => k).sort((a, b) => lots[a].ops.at(-1).d < lots[b].ops.at(-1).d ? -1 : lots[a].ops.at(-1).d > lots[b].ops.at(-1).d ? 1 : lots[a].ops.length - lots[b].ops.length)) {
     const x = lots[i], q = choix[i] || {}, a = apercus[i]; if (!q.compte) continue; const c = comptes[q.compte]; if (!c) { a.erreur = 'Ce compte n’existe plus.'; continue; } const dev = c.devise;
     if (x.devise && x.devise !== dev) { a.erreur = `Ce relevé est en ${x.devise}, ce compte est en ${dev}.`; continue; } if (x.dollar && (K.CRYPTOS[dev] || dev === 'EUR')) { a.erreur = `Ce relevé est en dollars, ce compte est en ${dev}.`; continue; } if (c.ferme && a.fin >= c.ferme) { a.erreur = 'Ce compte est fermé à cette date. Rouvre-le d’abord.'; continue; }
@@ -205,6 +205,7 @@ function preparer(D, lots, choix) {
     if (a.solde === undefined) { a.besoin = true; if (c.importe && c.importe < a.debut) a.apres = c.importe; continue; } if (p?.confirmer && q.solde === undefined) a.confirmer = true;
     const l = jours(x.suivi && q.solde !== undefined && Math.abs(q.solde - p.v) > (K.CRYPTOS[dev] ? 5e-9 : .004) ? { ops: x.ops } : x, a.solde, dev), r = comparer(l, releves, q.compte, q.remplacer, dev, c.importe); Object.assign(a, { neufs: r.neufs, conflits: r.conflits, changes: r.changes.length, complete: r.complete, ecart: r.ecart, suite: r.suite, garde: r.garde, rien: !r.ch.length, interets: +l.reduce((t, p) => t + (p.i || 0), 0).toFixed(2) });
     for (const m of r.ch) { if (m.v) releves[m.id] = m.v; else delete releves[m.id]; modifs.set('releves/' + m.id, m); }
+    if (!K.CRYPTOS[dev] && x.ops.some(o => o.lib)) { let n = 0; for (const m of Argent.garder(x.ops, mouvements, q.compte)) { n += (m.v?.lignes.length || 0) - (mouvements[m.id]?.lignes.length || 0); if (m.v) mouvements[m.id] = m.v; else delete mouvements[m.id]; modifs.set('mouvements/' + m.id, m); } if (n > 0) a.lignes = n; } // pour « Où part mon argent »
     const lu = x.jusque > a.fin ? x.jusque : a.fin, v = { ...c, importe: c.importe > lu ? c.importe : lu }, e = marque(D, x); if (e) v.releve = e; if (!K.CRYPTOS[dev] && x.ops.some(o => o.lib) && !(c.interets <= a.debut)) v.interets = a.debut; if (q.mis && a.mis) { v.investi = a.mis; v.investiDevise = a.misDevise; } if (JSON.stringify(v) !== JSON.stringify(c)) { comptes[q.compte] = v; modifs.set('comptes/' + q.compte, { c: 'comptes', id: q.compte, v }); }
     titres.push(`${c.nom} : ${a.nombre} opération${a.nombre > 1 ? 's' : ''}, du ${K.dateLongue(a.debut)} au ${K.dateLongue(a.fin)}, solde ${K.format(a.solde, dev)}`);
   }

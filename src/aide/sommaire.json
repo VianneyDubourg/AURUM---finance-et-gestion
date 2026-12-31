@@ -7,6 +7,7 @@
   { "id": "comptes", "pages": ["comptes", "compte"] },
   { "id": "releves" },
   { "id": "banques" },
+  { "id": "depenses", "pages": ["argent"] },
   { "id": "tableau", "pages": ["tableau"] },
   { "id": "projets", "pages": ["projets", "projet"] } ] },
  { "nom": "Louer un bien", "chapitres": [

@@ -7,7 +7,7 @@ const taille = (w, h) => app.evaluate(({ BrowserWindow }, [w, h]) => { const f =
 (async () => {
   app = await _electron.launch({ executablePath: require('electron'), args: ['--no-sandbox', racine], env: { ...process.env, AURUM_MONTANTS: '1', AURUM_DOSSIER: path.join(T, 'profil') } }); p = await app.firstWindow(); p.setDefaultTimeout(8000); p.on('pageerror', e => erreurs.push(e.message)); p.on('console', m => m.type() === 'error' && erreurs.push(m.text())); await p.waitForSelector('#porte h1'); assert.ok(!await p.isVisible('#aide'), 'pas d’aide avant l’ouverture');
   const D = path.join(T, 'Nextcloud'); fs.mkdirSync(D); await choisir([D]); await p.click('[data-neuf]'); await p.fill('#p-nom', 'Alex'); await p.fill('#p-a', '1234'); await p.fill('#p-b', '1234'); await p.press('#p-b', 'Enter'); await p.click('.principal >> text=notée'); await p.waitForSelector('#menu a'); await taille(1280, 770);
-  assert.deepEqual((await p.locator('#menu > a').allInnerTexts()).map(t => t.trim()), ['Tableau de bord', 'Comptes', 'Projets', 'Immobilier', 'Rappels', 'Contacts', 'Coffre-fort', 'Documentation', 'Réglages']);
+  assert.deepEqual((await p.locator('#menu > a').allInnerTexts()).map(t => t.trim()), ['Tableau de bord', 'Comptes', 'Projets', 'Immobilier', 'Dépenses', 'Rappels', 'Contacts', 'Coffre-fort', 'Documentation', 'Réglages']);
 
   // vide, puis rempli depuis les fiches et depuis la page
   await aller('coffre'); await p.waitForSelector('text=Ton coffre-fort est vide'); assert.equal(await p.locator('[data-ajout]').count(), 0);

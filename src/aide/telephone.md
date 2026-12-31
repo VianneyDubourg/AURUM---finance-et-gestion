@@ -28,7 +28,7 @@ Sans Internet, tu peux continuer à noter. Un document rangé depuis un autre ap
 > Les photos et les PDF partent quand Aurum est à l’écran. Après un état des lieux, garde l’appli ouverte jusqu’à `À jour`.
 
 ## Être prévenu
-Dans `Réglages`, active `Notifications`. Ton téléphone te prévient même quand Aurum est fermé : rappels, loyers pas encore notés, baux et diagnostics, étapes de projet, soldes pas mis à jour depuis 35 jours. Tu choisis l’heure et ce que tu veux recevoir, sur ce téléphone seulement. `Tester` t’en envoie une dans la dizaine de secondes.
+Dans `Réglages`, active `Notifications`. Ton téléphone te prévient même quand Aurum est fermé : rappels, loyers pas encore notés, baux et diagnostics, étapes de projet, soldes pas mis à jour depuis 35 jours. Tu choisis l’heure et ce que tu veux recevoir. Un rappel peut avoir sa propre heure. C’est réglé sur ce téléphone seulement. `Tester` t’en envoie une dans la dizaine de secondes.
 
 Une notification ne montre jamais de montant. Elle peut contenir un nom ou un titre que tu as écrit : `Cacher les détails` les enlève.
 

@@ -1,8 +1,9 @@
 [
   { "version": "1.3.0", "points": [
+    { "icone": "argent", "nom": "Où part mon argent", "detail": "Dans Plus, la page Dépenses range tes relevés par catégorie, mois par mois. Réimporte tes anciens relevés pour la remplir." },
     { "icone": "trombone", "nom": "Partager vers Aurum", "detail": "Dans une autre appli, touche « Partager » puis « Aurum » : ta facture ou ta photo se range dans le bon bien ou le bon projet." },
     { "icone": "comptes", "nom": "Relevés", "detail": "Un relevé partagé par ta banque (CSV, OFX, QIF ou Excel) s’importe directement." },
-    { "icone": "rappels", "nom": "Tester les notifications", "detail": "Un bouton dans les réglages t’en envoie une en quelques secondes." }
+    { "icone": "rappels", "nom": "Notifications", "detail": "Chaque rappel peut avoir sa propre heure. Et un bouton Tester, dans les réglages, t’en envoie une en quelques secondes." }
   ] },
   { "version": "1.2.0", "points": [
     { "icone": "rappels", "nom": "Notifications", "detail": "Rappels, loyers, baux, projets, soldes à mettre à jour : ton téléphone te prévient, même quand Aurum est fermé." },

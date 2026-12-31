@@ -10,9 +10,10 @@ Clique sur `Rappels` dans le menu, ou [ouvre la page d’ici](aurum:rappels), pu
 
 1. `Quoi` : écris ce que tu veux. Aurum propose quelques idées, rien ne t’oblige à les suivre.
 2. `Pour le` : la date où la chose doit être faite.
-3. `Me prévenir` : le rappel s’affiche dès ce moment-là, pas seulement le jour même.
-4. `Revient` : une seule fois, ou à intervalle régulier.
-5. `Pour` : un bien, un projet, ou `Rien de particulier`.
+3. `Heure`, si tu veux : le moment de la notification sur [ton téléphone](telephone.md#etre-prevenu). Vide, c’est l’heure choisie dans ses réglages.
+4. `Me prévenir` : le rappel s’affiche dès ce moment-là, pas seulement le jour même.
+5. `Revient` : une seule fois, ou à intervalle régulier.
+6. `Pour` : un bien, un projet, ou `Rien de particulier`.
 
 Tu peux aussi partir de la fiche d’un bien ou d’un projet : dans la partie `Rappels`, clique sur `Ajouter`. Le bien ou le projet est alors déjà choisi.
 
@@ -27,7 +28,7 @@ Tu peux aussi partir de la fiche d’un bien ou d’un projet : dans la partie `
 Le rappel s’affiche aussi en haut du tableau de bord, et dans la fiche de son bien ou de son projet. En rouge, sa date est passée.
 
 > [!IMPORTANT]
-> Aurum ne sonne pas et n’envoie ni mail ni notification. Tu vois tes rappels quand tu l’ouvres. Pour une date à ne surtout pas rater, mets-la aussi dans l’agenda de ton téléphone.
+> Sur l’ordinateur, tu vois tes rappels quand tu ouvres Aurum. Sur le téléphone, il peut t’envoyer une notification. Pour une date à ne surtout pas rater, mets-la aussi dans l’agenda de ton téléphone.
 
 ## Quand c’est fait
 Clique sur le rond.
