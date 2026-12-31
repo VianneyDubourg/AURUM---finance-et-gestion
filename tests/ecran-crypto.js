@@ -1,0 +1,14 @@
+// Une crypto ajoutée sur l'autre appareil arrive par Nextcloud : son prix, le total et le gain suivent tout de suite. Faux prix, sans Internet.
+const { _electron } = require('playwright'), fs = require('node:fs'), os = require('node:os'), path = require('node:path'), assert = require('node:assert/strict');
+const { Donnees } = require('../src/principal/donnees'), Cmd = require('../src/principal/commandes'), K = require('../src/commun/calcul'), racine = path.join(__dirname, '..'), T = fs.mkdtempSync(path.join(os.tmpdir(), 'aurum-c-')), cap = process.argv[2];
+(async () => {
+  const pc = path.join(T, 'Aurum.aurum'), u = path.join(T, 'profil'), { D: P, acces } = await Donnees.creer(pc, { nom: 'Alex', motdepasse: '1234', reglages: { devise1: 'EUR', devise2: 'AUD' } }, {}), J = n => K.plus(K.jourLocal(), -n), cmd = t => { const r = Cmd.analyser(P, acces, t); assert.ok(r.lignes.every(l => l.ok)); P.ecrire(r.changements, 'autre appareil', 'Alex'); };
+  cmd(`compte | BoursoBank | Courant | courant | EUR\nsolde | BoursoBank | Courant | 1000 | ${J(40)}\nsolde | BoursoBank | Courant | 1200 | ${J(0)}`); fs.mkdirSync(u); fs.writeFileSync(path.join(u, 'reglages.json'), JSON.stringify({ chemin: pc }));
+  const app = await _electron.launch({ executablePath: require('electron'), args: ['--no-sandbox', racine], env: { ...process.env, AURUM_DOSSIER: u, AURUM_MONTANTS: '1' } });
+  await app.evaluate(({ net }) => { globalThis.prix = 80000; net.fetch = async x => { x = String(x); const j = /jsdelivr/.test(x) ? { date: new Date().toISOString().slice(0, 10), eur: { aud: 1.65, usd: 1.1, btc: 1 / 80000 } } : /coinbase/.test(x) ? { data: { amount: String(globalThis.prix) } } : null; if (!j) throw new Error('coupé'); return { ok: true, status: 200, json: async () => j }; }; });
+  const p = await app.firstWindow(); p.setDefaultTimeout(20000); await p.waitForSelector('#porte h1'); await p.fill('input[type=password]', '1234'); await p.keyboard.press('Enter'); await p.waitForSelector('.total');
+  const voir = (total, gain) => p.waitForFunction(([t, g]) => document.querySelector('.total')?.innerText.replace(/\s/g, '').startsWith(t) && document.querySelector('#varie')?.innerText.replace(/\s/g, '').startsWith(g), [total, gain]);
+  await voir('1200,00', '+200,00'); cmd('compte | Bitstack | Bitcoin | crypto | BTC\nsolde | Bitstack | Bitcoin | 0,1'); await voir('9200,00', '+200,00'); // reçu, sans rien toucher
+  for (const [prix, t, g] of [[90000, '10200,00', '+1200,00'], [70000, '8200,00', '−800,00']]) { await app.evaluate((_, x) => { globalThis.prix = x; }, prix); await p.evaluate(() => appel('coursMaintenant')); await voir(t, g); }
+  if (cap) { fs.mkdirSync(cap, { recursive: true }); await p.screenshot({ path: path.join(cap, '60-crypto.png') }); } console.log('Crypto : tout est bon'); await app.close(); process.exit(0);
+})().catch(e => { console.error(e); process.exit(1); });

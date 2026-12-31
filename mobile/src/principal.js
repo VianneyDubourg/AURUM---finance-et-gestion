@@ -185,5 +185,5 @@ globalThis.aurum = {
 // Rien ne tourne quand l'appli n'est pas à l'écran. Au retour, on se remet à jour, et on verrouille si elle est restée longtemps de côté.
 let cachee = 0; const visible = () => document.visibilityState === 'visible';
 document.addEventListener('visibilitychange', () => { if (!visible()) { cachee = Date.now(); if (minuterie || calcul || enAttente()) alerter(true); return; } if (D && cachee && Date.now() - cachee > VEILLE) { if (enChoix || choisis) verrouApres(12e4); else verrouiller(); } choisis = false; synchro.lancer(); if (D) cours.direct(D); });
-setInterval(() => visible() && synchro.lancer(), 2e4); setInterval(() => visible() && D && cours.direct(D), 3e5); setInterval(() => visible() && D && cours.actualiser(D), 36e5);
+setInterval(() => visible() && synchro.lancer(), 2e4); setInterval(() => visible() && D && cours.direct(D), 6e4); setInterval(() => visible() && D && cours.actualiser(D), 36e5);
 fs.rmSync(IMPORT); setTimeout(() => synchro.lancer(), 0); setTimeout(() => F.majVerifier(), 4000); setInterval(() => visible() && F.majVerifier(), 216e5);

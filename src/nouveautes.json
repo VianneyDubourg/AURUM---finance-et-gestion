@@ -1,5 +1,15 @@
 [
  {
+  "version": "1.11.1",
+  "points": [
+   {
+    "icone": "tableau",
+    "nom": "Cryptos et total",
+    "detail": "Un compte ajouté sur ton téléphone arrive avec son prix, et le total suit tout de suite. Le prix se met à jour chaque minute."
+   }
+  ]
+ },
+ {
   "version": "1.11.0",
   "points": [
    {
