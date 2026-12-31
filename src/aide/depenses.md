@@ -15,7 +15,7 @@ Un relevé en PDF ne se lit pas. Prends le CSV, l’OFX, le QIF ou l’Excel de 
 ![La page Où part mon argent](images/depenses-page.webp)
 
 1. Les flèches : changer de mois.
-2. La comparaison avec la moyenne des trois mois d’avant, arrêtée au même jour. Il faut au moins deux mois complets.
+2. La comparaison avec la moyenne des trois mois d’avant, arrêtée au même jour. Il faut au moins deux mois complets. Un compte ajouté depuis peu n’est pas dans la comparaison, et c’est écrit.
 3. Un mois d’un coup d’œil : clique sur sa barre pour l’ouvrir.
 4. Une catégorie : un clic montre ses opérations.
 
@@ -32,7 +32,7 @@ Clique sur le crayon d’une opération, puis choisis la catégorie.
 ## Ce qui n’est pas une dépense
 Ces lignes sont montrées à part, en dessous :
 
-- **Entre mes comptes** : le même montant sort d’un compte et entre dans un autre, à quatre jours près. Il faut le relevé des deux comptes.
+- **Entre mes comptes** : le même montant sort d’un compte et entre dans un autre, à quatre jours près. Il faut le relevé des deux comptes. Un loyer, une facture ou un prélèvement reste toujours une dépense.
 - **Épargne et placements** : ce que tu envoies vers un livret, des cryptos ou de l’immobilier participatif.
 - **Argent reçu** : salaire, loyers, virements.
 

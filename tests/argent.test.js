@@ -34,7 +34,7 @@ test('l’argent qui passe d’un compte à l’autre n’est pas une dépense',
 });
 test('d’habitude : deux mois complets au moins, comparés au même jour du mois', () => {
   const o = (d, m) => ({ d, m, e: m, sorte: 'courses' }), L = [o('2026-12-10', -50), o('2026-11-25', -500), o('2026-11-05', -100), o('2026-10-08', -200), o('2026-10-01', -0)];
-  assert.deepEqual(A.habitude(L, '2026-12'), { moyenne: 150, sur: 2, jour: 10 }); assert.equal(A.habitude(L, '2026-11'), null); assert.equal(A.habitude([], '2026-11'), null); assert.deepEqual(A.lesMois(L).map(x => x.total), [200, 600, 50]);
+  assert.deepEqual(A.habitude(L, '2026-12'), { depense: 50, moyenne: 150, sur: 2, jour: 10, bons: 1, sans: [] }); assert.equal(A.habitude(L, '2026-11'), null); assert.equal(A.habitude([], '2026-11'), null); assert.deepEqual(A.lesMois(L).map(x => x.total), [200, 600, 50]);
 });
 test('une IA classe un commerçant, sans voir le détail des opérations', async () => {
   const { D, acces, cmd } = await neuf(); cmd('releve | N26 | Courant | 2026-11-01 | 100 | 2026-11-02 | 70'.replace(/^/, 'compte | N26 | Courant | courant | EUR\n') + '\nop | 2026-11-01 | -10 | ZORGLUB 12\nop | 2026-11-02 | -20 | LIDL\nfin'); assert.match(Cmd.etat(D, acces), /# à classer : zorglub/);
@@ -48,4 +48,29 @@ test('qui ne voit pas les comptes ne voit ni les opérations ni les catégories'
 test('l’heure d’un rappel : gardée, vérifiée, et le fichier prend le bon numéro', async () => {
   const { D, cmd, acces, f } = await neuf(); cmd('rappel | Test | 2027-01-05'); assert.equal(JSON.parse(fs.readFileSync(f, 'utf8')).version, 9); cmd('rappel | Test |  |  |  |  |  | 18h30'); assert.equal(Object.values(D.liste('memos'))[0].heure, '18:30'); assert.equal(JSON.parse(fs.readFileSync(f, 'utf8')).version, 10); assert.match(Cmd.etat(D, acces), /18:30/);
   assert.equal(Cmd.analyser(D, acces, 'rappel | Test |  |  |  |  |  | 25:00').lignes[0].ok, false); cmd('rappel | Test |  |  |  |  |  | non'); assert.equal(Object.values(D.liste('memos'))[0].heure, undefined);
+});
+
+test('deux appareils changent le même jour : ni ligne ni catégorie perdue, et une annulation reste annulée', async () => {
+  const { D, cmd, f, acces } = await neuf(); cmd('compte | N26 | Courant | courant | EUR'); const k = Object.keys(D.liste('comptes'))[0], id = k + '_2026-11-03'; importer(D, k, [['01/11/2026', 'VIR X', '100,00', '1000,00'], ['03/11/2026', 'CARTE LIDL', '-10,00', '990,00']]);
+  const g = f + '2'; fs.copyFileSync(f, g); const E = await Donnees.ouvrir(g, acces, '1234', {}), pause = () => new Promise(r => setTimeout(r, 15)); importer(E, k, [['03/11/2026', 'CARTE LIDL', '-10,00', '990,00'], ['03/11/2026', 'SNCF', '-30,00', '960,00']]); await pause();
+  const j = D.lire('mouvements', id); D.ecrire([{ c: 'mouvements', id, v: { ...j, lignes: [{ ...j.lignes[0], s: 'sante' }] } }], 'cat', 'Alex'); D.absorber(Donnees.entete(g)); D.enregistrer(); const bon = [{ t: 'CARTE LIDL', m: -10, s: 'sante' }, { t: 'SNCF', m: -30 }]; assert.deepEqual(D.lire('mouvements', id).lignes, bon); assert.deepEqual(D.avis.filter(x => /object/.test(x)), []);
+  E.absorber(Donnees.entete(f)); assert.deepEqual(E.lire('mouvements', id).lignes, bon); D.absorber(Donnees.entete(g)); assert.deepEqual(D.lire('mouvements', id).lignes, bon);
+  await pause(); D.ecrire([{ c: 'mouvements', id, v: { ...j, lignes: [bon[1]] } }], 'moins', 'Alex'); D.absorber(Donnees.entete(g)); assert.equal(D.lire('mouvements', id).lignes.length, 1); // l'autre copie, plus ancienne, ne ramène rien
+});
+test('même montant le même jour : chacun garde son nom, et la suite d’un jour s’ajoute', async () => {
+  const { D, cmd } = await neuf(); cmd('compte | N26 | Courant | courant | EUR\ncompte | N26 | Autre | courant | EUR'); const [k, q] = Object.keys(D.liste('comptes')), t = c => Object.values(D.liste('mouvements')).filter(x => x.compte === c && x.date === '2026-11-03').flatMap(x => x.lignes.map(o => o.t)).sort();
+  importer(D, k, [['01/11/2026', 'VIR X', '100,00', '1000,00'], ['03/11/2026', 'CARTE LIDL', '-10,00', '990,00']]); importer(D, k, [['01/11/2026', 'VIR X', '100,00', '1000,00'], ['03/11/2026', 'SNCF', '-10,00', '990,00'], ['03/11/2026', 'CARTE LIDL', '-10,00', '980,00'], ['05/11/2026', 'EDF', '-5,00', '975,00']]); assert.deepEqual(t(k), ['CARTE LIDL', 'SNCF']);
+  const b = [['03/11/2026', 'CAFE B', '-2,00', '976,00'], ['04/11/2026', 'SNCF', '-10,00', '966,00']]; importer(D, q, [['01/11/2026', 'CARTE LIDL', '-20,00', '980,00'], ['03/11/2026', 'CAFE A', '-2,00', '978,00']]); importer(D, q, b); assert.deepEqual(t(q), ['CAFE A', 'CAFE B']); importer(D, q, b); assert.deepEqual(t(q), ['CAFE A', 'CAFE B']);
+});
+test('un loyer reste une dépense même si le même montant arrive ailleurs, et ton choix passe avant tout', () => {
+  const V = { cours: {}, classements: {}, comptes: { a: { devise: 'EUR' }, b: { devise: 'EUR' } }, mouvements: { a1: { compte: 'a', date: '2026-12-08', lignes: [{ t: 'PRLV LOYER AGENCE', m: -500 }] }, a2: { compte: 'a', date: '2026-12-06', lignes: [{ t: 'VIR Alex', m: -500 }] }, b1: { compte: 'b', date: '2026-12-06', lignes: [{ t: 'VIR Alex', m: 500 }] } } }, s = () => Object.fromEntries(A.analyser(V, 'EUR').map(o => [o.id, o.sorte]));
+  assert.deepEqual(s(), { a1: 'logement', a2: 'interne', b1: 'interne' }); V.classements.alex = { nom: 'alex', sorte: 'divers' }; assert.deepEqual(s(), { a1: 'logement', a2: 'divers', b1: 'revenu' });
+});
+test('d’habitude, avec plusieurs comptes : seulement ceux connus d’un bout à l’autre', () => {
+  const o = (compte, d, m) => ({ compte, d, m, e: m, sorte: 'courses' }), L = []; for (const q of ['09', '10', '11', '12']) L.push(o('a', `2026-${q}-02`, -100), o('a', `2026-${q}-18`, -300)); const trie = l => l.sort((x, y) => x.d < y.d ? 1 : -1);
+  const neuf = A.habitude(trie([...L, o('b', '2026-12-03', -900)]), '2026-12'); assert.deepEqual([neuf.depense, neuf.moyenne, neuf.sans], [400, 400, ['b']]);
+  const tot = A.habitude(trie([...L, ...['09', '10', '11'].flatMap(q => [o('b', `2026-${q}-03`, -50), o('b', `2026-${q}-15`, -900)]), o('b', '2026-12-03', -50)]), '2026-12', { b: { importe: '2026-12-04' } }); assert.deepEqual([tot.depense, tot.moyenne, tot.jour, tot.sans], [150, 150, 4, []]);
+});
+test('les noms qui trompent', () => {
+  for (const [t, s, m = -5] of [['VIR INST ALAN MARTIN', 'revenu', 500], ['VIR C.P.A.M. PARIS', 'sante', 20], ['VIR ASSURANCE MALADIE', 'sante', 20], ['PRLV SEPA ALAN', 'sante'], ['PRLV CAISSE EPARGNE ECHEANCE PRET', 'credits'], ['COTIS CAISSE EPARGNE', 'banque'], ['VISA PURCHASE STAKE HOUSE', 'autre'], ['VIR EPARGNE', 'placement'], ['WOOLWORTHS METRO 1234 SYDNEY', 'courses'], ['WOOLWORTHS PETROL', 'transport'], ['COLES EXPRESS 12', 'transport'], ['COLES 0456 ORANGE AU', 'courses'], ['CB DUTY FREE CDG', 'achats'], ['PRLV SEPA ORANGE SA', 'factures'], ['PRLV FREE', 'factures'], ['ALDI MOBILE', 'factures'], ['RATP METRO', 'transport'], ['KMART ORANGE', 'achats'], ['CARTE CARREFOUR EXPRESS', 'courses']]) assert.equal(A.classer({ t, m }), s, t);
 });

@@ -14,7 +14,9 @@ import android.os.Build;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneId;
-import java.util.LinkedHashMap;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -47,9 +49,9 @@ public final class Alertes extends BroadcastReceiver {
     static synchronized void passer(Context c) {
         JSONArray l = lire(c), reste = new JSONArray();
         long ici = System.currentTimeMillis();
-        Map<String, JSONObject> dues = new LinkedHashMap<>(); // téléphone éteint longtemps : la plus récente de chaque sorte suffit, le reste se voit dans Aurum
-        for (int n = 0; n < l.length(); n++) { JSONObject o = l.optJSONObject(n); if (o == null) continue; if (quand(o) > ici) reste.put(o); else { JSONObject d = dues.get(o.optString("sorte")); if (d == null || quand(d) <= quand(o)) dues.put(o.optString("sorte"), o); } }
-        for (JSONObject o : dues.values()) montrer(c, o);
+        List<JSONObject> dues = new ArrayList<>(); Map<String, String> jours = new HashMap<>(); // téléphone éteint longtemps : le dernier jour de chaque sorte suffit, à toutes ses heures. Le reste se voit dans Aurum
+        for (int n = 0; n < l.length(); n++) { JSONObject o = l.optJSONObject(n); if (o == null) continue; if (quand(o) > ici) reste.put(o); else { dues.add(o); String s = o.optString("sorte"), j = jours.get(s); if (j == null || o.optString("jour").compareTo(j) > 0) jours.put(s, o.optString("jour")); } }
+        for (JSONObject o : dues) if (!o.has("jour") || o.optString("jour").equals(jours.get(o.optString("sorte")))) montrer(c, o);
         if (reste.length() != l.length()) Secrets.poser(c, PLAN, reste.length() == 0 ? "" : reste.toString());
         reveiller(c, reste);
     }
