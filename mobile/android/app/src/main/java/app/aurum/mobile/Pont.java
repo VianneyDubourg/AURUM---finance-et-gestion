@@ -13,9 +13,7 @@ import android.os.CancellationSignal;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.PersistableBundle;
-import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyPermanentlyInvalidatedException;
-import android.security.keystore.KeyProperties;
 import android.util.Base64;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
@@ -32,9 +30,6 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import javax.crypto.Cipher;
-import javax.crypto.KeyGenerator;
-import javax.crypto.SecretKey;
-import javax.crypto.spec.GCMParameterSpec;
 import okhttp3.Call;
 import okhttp3.Callback;
 import okhttp3.MediaType;
@@ -48,7 +43,7 @@ import org.json.JSONObject;
 
 /** Ce que la page peut demander à Android : ses fichiers à elle, Internet, l'empreinte, et rien d'autre. */
 final class Pont {
-    private static final String COFFRE = "AndroidKeyStore", CLE_SECRETS = "aurum-secrets", CLE_EMPREINTE = "aurum-empreinte";
+    private static final String CLE_EMPREINTE = "aurum-empreinte";
     private final Ecran ecran;
     private final WebView vue;
     private final File racine;
@@ -63,7 +58,7 @@ final class Pont {
         vue = v;
         racine = new File(e.getFilesDir(), "aurum");
         racine.mkdirs();
-        prefs = e.getSharedPreferences("coffre", Context.MODE_PRIVATE);
+        prefs = Secrets.prefs(e);
     }
     void fermer() { ferme = true; internet.dispatcher().cancelAll(); }
     static JSONObject objet(String k, Object v) { try { return new JSONObject().put(k, v); } catch (JSONException e) { throw new IllegalStateException(e); } }
@@ -145,6 +140,7 @@ final class Pont {
                 case "voir": fil.post(() -> voir(n, o)); break;
                 case "mail": fil.post(() -> mail(n, o)); break;
                 case "appeler": fil.post(() -> { try { ecran.startActivity(new Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", o.optString("a"), null))); repondre(n, objet("fait", true)); } catch (RuntimeException e) { repondre(n, new JSONObject()); } }); break; // montre le numéro, n'appelle pas
+                case "alertesPermettre": fil.post(() -> ecran.permettre(n)); break;
                 case "pdf": pdf(n, o); break;
                 case "empreinteGarder": case "empreinteRendre": fil.post(() -> empreinte(n, o, action.endsWith("Garder"))); break;
                 default: repondre(n, objet("erreur", "inconnu"));
@@ -248,32 +244,12 @@ final class Pont {
         } catch (IOException e) { repondre(n, new JSONObject()); }
     }
 
-    // --- Secrets : chiffrés par une clé que le téléphone ne laisse jamais sortir ---
-    private SecretKey cle(String alias, boolean doigt) throws Exception {
-        KeyStore k = KeyStore.getInstance(COFFRE);
-        k.load(null);
-        SecretKey c = (SecretKey) k.getKey(alias, null);
-        if (c != null) return c;
-        KeyGenParameterSpec.Builder b = new KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT).setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).setKeySize(256);
-        if (doigt) b.setUserAuthenticationRequired(true).setInvalidatedByBiometricEnrollment(true);
-        KeyGenerator g = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, COFFRE);
-        g.init(b.build());
-        return g.generateKey();
-    }
-    private static String b64(byte[] b) { return Base64.encodeToString(b, Base64.NO_WRAP); }
-    private void ranger(String nom, Cipher c, String v) throws Exception { prefs.edit().putString(nom, b64(c.getIV()) + "|" + b64(c.doFinal(v.getBytes(StandardCharsets.UTF_8)))).commit(); }
-    private static Cipher chiffre() throws Exception { return Cipher.getInstance("AES/GCM/NoPadding"); }
-    private GCMParameterSpec iv(String nom) { return new GCMParameterSpec(128, Base64.decode(prefs.getString(nom, "").split("\\|")[0], Base64.NO_WRAP)); }
-    private byte[] texte(String nom) { return Base64.decode(prefs.getString(nom, "").split("\\|")[1], Base64.NO_WRAP); }
-    @JavascriptInterface public void secretPoser(String nom, String v) {
-        try { if (v.isEmpty()) { prefs.edit().remove("s:" + nom).commit(); return; } Cipher c = chiffre(); c.init(Cipher.ENCRYPT_MODE, cle(CLE_SECRETS, false)); ranger("s:" + nom, c, v); }
-        catch (Exception e) { prefs.edit().remove("s:" + nom).commit(); }
-    }
-    @JavascriptInterface public String secretLire(String nom) {
-        String n = "s:" + nom;
-        if (!prefs.contains(n)) return "";
-        try { Cipher c = chiffre(); c.init(Cipher.DECRYPT_MODE, cle(CLE_SECRETS, false), iv(n)); return new String(c.doFinal(texte(n)), StandardCharsets.UTF_8); } catch (Exception e) { return ""; }
-    }
+    // --- Secrets et notifications ---
+    @JavascriptInterface public void secretPoser(String nom, String v) { Secrets.poser(ecran, nom, v); }
+    @JavascriptInterface public String secretLire(String nom) { return "alertes".equals(nom) ? "" : Secrets.lire(ecran, nom); }
+    @JavascriptInterface public void alertes(String plan) { Alertes.planifier(ecran, plan); }
+    @JavascriptInterface public boolean alertesPermises() { return Alertes.permis(ecran); }
+    @JavascriptInterface public String depart() { return ecran.depart(); } // la page demandée par une notification touchée, une seule fois
 
     // --- Empreinte : la clé du fichier ne se déchiffre qu'après le doigt (ou le visage, si le téléphone le juge assez sûr) ---
     @JavascriptInterface public boolean empreinteDispo() {
@@ -283,15 +259,15 @@ final class Pont {
         SharedPreferences.Editor e = prefs.edit();
         for (String k : prefs.getAll().keySet()) if (k.startsWith("e:")) e.remove(k);
         e.commit();
-        try { KeyStore k = KeyStore.getInstance(COFFRE); k.load(null); k.deleteEntry(CLE_EMPREINTE); } catch (Exception x) { /* déjà partie */ }
+        try { KeyStore k = KeyStore.getInstance(Secrets.COFFRE); k.load(null); k.deleteEntry(CLE_EMPREINTE); } catch (Exception x) { /* déjà partie */ }
     }
     private void empreinte(String n, JSONObject o, boolean garder) {
         String nom = "e:" + o.optString("nom");
         try {
             if (!empreinteDispo() || (!garder && !prefs.contains(nom))) { repondre(n, new JSONObject()); return; }
-            Cipher c = chiffre();
-            try { if (garder) c.init(Cipher.ENCRYPT_MODE, cle(CLE_EMPREINTE, true)); else c.init(Cipher.DECRYPT_MODE, cle(CLE_EMPREINTE, true), iv(nom)); }
-            catch (KeyPermanentlyInvalidatedException e) { empreinteOublier(); if (!garder) { repondre(n, objet("perdue", true)); return; } c.init(Cipher.ENCRYPT_MODE, cle(CLE_EMPREINTE, true)); }
+            Cipher c = Secrets.chiffre();
+            try { if (garder) c.init(Cipher.ENCRYPT_MODE, Secrets.cle(CLE_EMPREINTE, true)); else c.init(Cipher.DECRYPT_MODE, Secrets.cle(CLE_EMPREINTE, true), Secrets.iv(prefs, nom)); }
+            catch (KeyPermanentlyInvalidatedException e) { empreinteOublier(); if (!garder) { repondre(n, objet("perdue", true)); return; } c.init(Cipher.ENCRYPT_MODE, Secrets.cle(CLE_EMPREINTE, true)); }
             new BiometricPrompt.Builder(ecran).setTitle(o.optString("titre", "Aurum")).setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
                 .setNegativeButton(garder ? "Annuler" : "Mot de passe", ecran.getMainExecutor(), (d, w) -> repondre(n, new JSONObject())).build()
                 .authenticate(new BiometricPrompt.CryptoObject(c), new CancellationSignal(), ecran.getMainExecutor(), new BiometricPrompt.AuthenticationCallback() {
@@ -299,8 +275,8 @@ final class Pont {
                     @Override public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult r) {
                         try {
                             Cipher k = r.getCryptoObject().getCipher();
-                            if (garder) { ranger(nom, k, o.getString("valeur")); repondre(n, objet("fait", true)); }
-                            else repondre(n, objet("valeur", new String(k.doFinal(texte(nom)), StandardCharsets.UTF_8)));
+                            if (garder) { Secrets.ranger(prefs, nom, k, o.getString("valeur")); repondre(n, objet("fait", true)); }
+                            else repondre(n, objet("valeur", new String(k.doFinal(Secrets.texte(prefs, nom)), StandardCharsets.UTF_8)));
                         } catch (Exception e) { repondre(n, new JSONObject()); }
                     }
                 });

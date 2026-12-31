@@ -1,7 +1,7 @@
 // Le programme côté téléphone : les mêmes demandes que src/principal/main.js, pour toutes les pages sauf Accès IA.
 const fs = require('node:fs'), path = require('node:path');
 const { Donnees, ROLES, FICHIERS, REVIENNENT, nouvelId, remplacer } = require('../../src/principal/donnees'), Coffre = require('../../src/principal/coffre'), { Cours } = require('../../src/principal/cours'), Rel = require('../../src/principal/releves'), { papiers, lien, IMAGES, OUVRABLES } = require('../../src/principal/papiers'), Logo = require('../../src/principal/logosite'), { importer } = require('../../src/principal/import'), K = require('../../src/commun/calcul');
-const { Nextcloud, Synchro } = require('./nextcloud'), { Documents, DOCS } = require('./documents'), AIDE = require('./aide.json'), LOGOS = require('./logos.json'), NOUVEAUTES = require('../nouveautes.json');
+const { Nextcloud, Synchro } = require('./nextcloud'), { Documents, DOCS } = require('./documents'), Alertes = require('./alertes'), AIDE = require('./aide.json'), LOGOS = require('./logos.json'), NOUVEAUTES = require('../nouveautes.json');
 const FICHIER = '/fichiers/Aurum.aurum', CONF = '/reglages.json', SAUVEGARDES = '/sauvegardes', IMPORT = '/import', VIGNETTES = '/vignettes', DEPOT = 'VianneyDubourg/AURUM---finance-et-gestion', VEILLE = 5 * 6e4;
 const natif = globalThis.natif; if (fs.fournis) fs.fournis['/ecran/police/hanken-grotesk-latin-wght-normal.woff2'] = require('../../src/ecran/police/hanken-grotesk-latin-wght-normal.woff2');
 
@@ -21,10 +21,17 @@ try { conf = JSON.parse(fs.readFileSync(CONF, 'utf8')); } catch { conf = {}; }
 function brancher() { const c = conf.compte, m = c && natif.secretLire('nextcloud'); nuage = c && m ? new Nextcloud(aller, { ...c, motdepasse: m }) : null; } brancher();
 const moi = () => { const a = D && D.droits(acces); if (!a) throw new Error('Aurum est verrouillé.'); return a; }, admin = () => { if (!moi().admin) throw new Error('Réservé à l’administrateur.'); };
 const cours = new Cours({ aller: commeFetch, donnees: () => D, change: () => { pousser(); synchro.lancer(); } });
-const infos = () => ({ version: natif.version(), chemin: conf.compte && conf.memoire ? decodeURIComponent(conf.memoire.nom || '') : '', serveur: conf.compte?.serveur, nuage: synchro.etat, detail: synchro.detail, quand: synchro.quand, maj, cours: cours.info, roles: ROLES, logos: LOGOS });
+const infos = () => ({ version: natif.version(), chemin: conf.compte && conf.memoire ? decodeURIComponent(conf.memoire.nom || '') : '', serveur: conf.compte?.serveur, nuage: synchro.etat, detail: synchro.detail, quand: synchro.quand, maj, alertes: { ...choixAlertes(), permis: natif.alertesPermises(), sortes: Alertes.SORTES }, cours: cours.info, roles: ROLES, logos: LOGOS });
 const etat = () => ({ ...D.vue(acces), infos: infos() });
-const pousser = () => { if (D) { if (!D.droits(acces)) return verrouiller(); dire('etat', etat()); } };
-const fait = () => { setTimeout(avertir, 50); synchro.lancer(); return etat(); };
+const pousser = () => { alerterBientot(); if (D) { if (!D.droits(acces)) return verrouiller(); dire('etat', etat()); } };
+const fait = () => { alerterBientot(); setTimeout(avertir, 50); synchro.lancer(); return etat(); };
+// Les notifications : Aurum fermé ne peut pas lire le fichier, donc tout est prévu maintenant et confié à Android.
+const choixAlertes = () => ({ actif: false, heure: '09:00', sans: {}, discret: false, ...conf.alertes }); let minuterie = null;
+function alerter() {
+  clearTimeout(minuterie); minuterie = null; const c = choixAlertes(); if (!c.actif || !D) return;
+  try { const V = D.vue(acces); if (!V) return; const t = new Date(), envoi = enAttente() && !c.sans.envoi && nuage ? [{ id: 'envoi', ms: Date.now() + 3 * 36e5, sorte: 'envoi', titre: c.discret ? 'Aurum' : 'Des changements attendent', texte: c.discret ? 'Il y a quelque chose à voir.' : 'Ouvre Aurum avec Internet pour les envoyer à ton ordinateur.', ou: '' }] : []; natif.alertes(JSON.stringify([...envoi, ...Alertes.prevoir({ ...V, comptesLoyer: D.liste('comptes'), vus: Alertes.vus(V.comptes, V.releves) }, K.jourLocal(t), t.toTimeString().slice(0, 5), c)])); } catch { /* le plan d'avant reste */ }
+}
+const alerterBientot = () => { if (choixAlertes().actif && D && !minuterie) minuterie = setTimeout(alerter, 1500); };
 const avertir = () => { if (D && D.droits(acces)?.biens) D.avis = []; while (D?.avis.length) dire('message', D.avis.shift()); };
 const toucher = (c, id) => D.permettre(acces, [{ c, id, v: null }]);
 const datesSauvegardes = id => { try { return fs.readdirSync(path.join(SAUVEGARDES, id)).filter(f => /^aurum-\d{4}-\d\d-\d\d\.aurum$/.test(f)).sort().reverse().map(f => f.slice(6, 16)); } catch { return []; } };
@@ -49,8 +56,8 @@ const docs = new Documents({
 });
 const synchro = new Synchro({ docs, nuage: () => nuage, memoire: () => conf.memoire, garder: () => garder({}), ici, change: () => dire('nuage', synchro.etat) });
 
-function entrer(E, a) { E.sauvegardes = path.join(SAUVEGARDES, E.id); D = E; acces = a; essais = 0; garder({ dernier: a, idFichier: E.id }); D.sauver(fs.readFileSync(FICHIER, 'utf8')); if (conf.memoire?.recu) { conf.memoire.recu = false; garder({}); } cours.actualiser(D); setTimeout(() => synchro.lancer(), 0); setTimeout(avertir, 300); return etat(); }
-function verrouiller() { clearTimeout(apres); apres = null; fs.rmSync(IMPORT); lus = null; D = null; acces = null; dire('verrou', debut()); }
+function entrer(E, a) { E.sauvegardes = path.join(SAUVEGARDES, E.id); D = E; acces = a; essais = 0; garder({ dernier: a, idFichier: E.id }); D.sauver(fs.readFileSync(FICHIER, 'utf8')); if (conf.memoire?.recu) { conf.memoire.recu = false; garder({}); } cours.actualiser(D); setTimeout(() => synchro.lancer(), 0); setTimeout(avertir, 300); alerterBientot(); return etat(); }
+function verrouiller() { if (minuterie) alerter(); clearTimeout(apres); apres = null; fs.rmSync(IMPORT); lus = null; D = null; acces = null; dire('verrou', debut()); }
 function debut() {
   const base = { infos: infos(), connecte: !!nuage, chemin: infos().chemin }; if (!conf.idFichier) return { ecran: 'premier', ...base };
   try { const x = local(); return { ecran: 'verrou', dernier: conf.dernier, hello: natif.empreinteDispo() ? Object.keys(conf.hello?.[x.id] || {}) : [], acces: Object.entries(x.serrures).filter(([, s]) => !s.sup).map(([id, s]) => ({ id, nom: s.nom })), ...base }; }
@@ -90,12 +97,12 @@ const F = {
     const f = trouves?.[i]; if (!f || !nuage) throw new Error('Cherche ton fichier à nouveau.'); const { texte, etag } = await nuage.lire(f.url), x = Coffre.entete(texte), nom = encodeURIComponent(f.chemin);
     if (conf.idFichier === x.id) { garder({ memoire: { ...conf.memoire, url: f.url, nom, etag: null } }); await synchro.lancer(); return debut(); } // le même fichier, déplacé ou après une reconnexion : ce qui n'était pas envoyé est gardé
     if (enAttente()) throw new Error('Des changements faits ici ne sont pas encore sur Nextcloud. Reprends d’abord ton fichier habituel.');
-    D = null; acces = null; docs.oublier(); fs.rmSync(VIGNETTES); remplacer(FICHIER, texte); garder({ idFichier: x.id, dernier: null, memoire: { url: f.url, nom, etag, rev: x.rev, recu: true } }); synchro.quand = Date.now(); synchro.poser('ajour'); return debut();
+    D = null; acces = null; natif.alertes('[]'); docs.oublier(); fs.rmSync(VIGNETTES); remplacer(FICHIER, texte); garder({ idFichier: x.id, dernier: null, memoire: { url: f.url, nom, etag, rev: x.rev, recu: true } }); synchro.quand = Date.now(); synchro.poser('ajour'); return debut();
   },
   synchroniser: async () => { await synchro.lancer(); return { etat: D ? etat() : null, nuage: synchro.etat, detail: synchro.detail }; },
   deconnecter: async force => {
     if (enAttente() && !force) return { attente: true }; connexion++; const N = nuage; nuage = null; try { await N?.oublier(); } catch { /* hors ligne : l'accès se retire aussi depuis Nextcloud */ }
-    natif.secretPoser('nextcloud', ''); natif.empreinteOublier(); for (const p of [FICHIER, SAUVEGARDES, IMPORT, VIGNETTES]) fs.rmSync(p); docs.oublier(); conf = {}; garder({}); synchro.poser('local'); verrouiller(); return {};
+    natif.alertes('[]'); natif.secretPoser('nextcloud', ''); natif.empreinteOublier(); for (const p of [FICHIER, SAUVEGARDES, IMPORT, VIGNETTES]) fs.rmSync(p); docs.oublier(); conf = {}; garder({}); synchro.poser('local'); verrouiller(); return {};
   },
   // Ouvrir
   ouvrir: async (a, mdp) => { patienter(); const E = await Donnees.ouvrir(FICHIER, a, mdp, {}); return E ? entrer(E, a) : refuser(); },
@@ -132,6 +139,14 @@ const F = {
   logoImage: async () => { D.exiger(acces, 'banques'); const l = await choisir({ photo: true, max: 3e7 }); if (!l) return null; const i = await dessiner(fs.readFileSync(l[0])); for (const x of l) fs.rmSync(path.dirname(x)); if (!i) throw new Error('Cette image ne se laisse pas lire.'); return petite(i); },
   logoSite: async site => { D.exiger(acces, 'banques'); return Logo.chercher(site, { image: dessiner, petit: petite, large: i => i.width, lire: async url => { const vers = nommer('logo'); try { const r = await parFichier('prendre', { url, entetes: {}, vers, suivre: true, delai: 10 }); if (r.statut !== 200 || fs.statSync(vers).size > 5e6) throw new Error('Pas de réponse.'); return { b: fs.readFileSync(vers), url: r.url || url }; } finally { fs.rmSync(path.dirname(vers)); } } }); },
   aide: () => { moi(); return AIDE; }, aideLien: u => { moi(); natif.ouvrir(lien(u)); },
+  // Notifications, réglées pour ce téléphone seulement
+  alertesRegler: async x => {
+    moi(); const c = choixAlertes(), v = { actif: x.actif ?? c.actif, heure: /^([01]\d|2[0-3]):[0-5]\d$/.test(x.heure) ? x.heure : c.heure, discret: x.discret ?? c.discret, sans: x.sans ? Object.fromEntries(Object.keys(Alertes.SORTES).filter(k => x.sans[k]).map(k => [k, true])) : c.sans };
+    if (x.actif && !natif.alertesPermises()) { const r = await demander('alertesPermettre'); moi(); if (!natif.alertesPermises()) return { etat: etat(), refus: true, reglages: !!r.reglages }; }
+    garder({ alertes: { actif: !!v.actif, heure: v.heure, discret: !!v.discret, sans: v.sans, vu: true } }); if (v.actif) alerter(); else natif.alertes('[]'); return { etat: etat() };
+  },
+  alertesPlusTard: () => { moi(); garder({ alertes: { ...conf.alertes, vu: true } }); return etat(); },
+  depart: () => { const t = natif.depart(); return /^(rappels|immobilier|comptes|projets|(bien|compte|projet)\/[\w-]{1,80})$/.test(t) ? t : ''; },
   // Sauvegardes du téléphone
   sauvegardes: () => { admin(); return datesSauvegardes(D.id); },
   restaurer: date => {
@@ -163,6 +178,6 @@ globalThis.aurum = {
 
 // Rien ne tourne quand l'appli n'est pas à l'écran. Au retour, on se remet à jour, et on verrouille si elle est restée longtemps de côté.
 let cachee = 0; const visible = () => document.visibilityState === 'visible';
-document.addEventListener('visibilitychange', () => { if (!visible()) { cachee = Date.now(); return; } if (D && cachee && Date.now() - cachee > VEILLE) { if (enChoix || choisis) verrouApres(12e4); else verrouiller(); } choisis = false; synchro.lancer(); if (D) cours.direct(D); });
+document.addEventListener('visibilitychange', () => { if (!visible()) { cachee = Date.now(); alerter(); return; } if (D && cachee && Date.now() - cachee > VEILLE) { if (enChoix || choisis) verrouApres(12e4); else verrouiller(); } choisis = false; synchro.lancer(); if (D) cours.direct(D); });
 setInterval(() => visible() && synchro.lancer(), 2e4); setInterval(() => visible() && D && cours.direct(D), 3e5); setInterval(() => visible() && D && cours.actualiser(D), 36e5);
 fs.rmSync(IMPORT); setTimeout(() => synchro.lancer(), 0); setTimeout(() => F.majVerifier(), 4000); setInterval(() => visible() && F.majVerifier(), 216e5);

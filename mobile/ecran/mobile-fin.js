@@ -11,3 +11,7 @@ Pages.ia = v => Pages.reglages(v); // un accès qui n'a que l'IA arrive sur les 
 }
 NUAGE.attente[1] = 'Tes changements sont sur ce téléphone. Ils partiront dès que tu auras Internet.'; NUAGE.erreur = ['À vérifier', 'Nextcloud signale un problème. Touche ici pour voir.']; NUAGE.local = ['Hors ligne', 'Pas de réponse de Nextcloud. Tu vois la dernière version connue.'];
 document.addEventListener('click', e => { if (S && e.target.closest('.menu .nuage')) appel('synchroniser').then(r => { if (r.etat) recevoir(r.etat); direNuage(r); }).catch(x => message(x.message)); });
+{ // une notification touchée pendant qu'Aurum était fermé ; et, une seule fois, la proposition de les activer
+  const e = entrer; entrer = x => { e(x); departAndroid(); };
+  const T = Pages.tableau; Pages.tableau = (vue, ...x) => { T(vue, ...x); const n = S.infos.alertes; if (n.actif || n.vu) return; vue.insertAdjacentHTML('afterbegin', `<div class="invite"><i>${I.rappels}</i><p><b>Être prévenu sur ce téléphone ?</b><span>Rappels, loyers, fins de bail, projets, soldes à mettre à jour.</span></p><div class="boutons"><button class="principal" data-al-oui>Activer</button><button class="discret bord" data-al-non>Non merci</button></div></div>`); $('[data-al-oui]', vue).onclick = tenter(() => activerAlertes(true)); $('[data-al-non]', vue).onclick = tenter(async () => { recevoir(await appel('alertesPlusTard')); message('Tu peux les activer dans Réglages'); }); };
+}

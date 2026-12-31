@@ -38,10 +38,11 @@ import org.json.JSONObject;
 /** Une seule page, lue dans l'appli. Elle ne peut rien charger d'autre : Internet passe par le pont. */
 public class Ecran extends Activity {
     static final String ICI = "https://aurum.local/";
-    private static final int CHOISIR = 1, FILMER = 2;
+    private static final int CHOISIR = 1, FILMER = 2, PREVENIR = 3;
     private WebView vue;
     private Pont pont;
-    private String choix, cliche;
+    private String choix, cliche, permission;
+    private volatile String ou = "";
     private JSONObject options;
     private PermissionRequest video;
 
@@ -64,8 +65,28 @@ public class Ecran extends Activity {
         pont = new Pont(this, vue);
         vue.addJavascriptInterface(pont, "natif");
         setContentView(vue);
+        if (b == null) ou = page(getIntent()); // après une rotation ou un arrêt, la notification a déjà servi
+        Alertes.canaux(this);
         if (b != null) cliche = b.getString("cliche");
         vue.loadUrl(ICI + "ecran/index.html");
+    }
+
+    private static String page(Intent i) { String t = i == null || i.getAction() == null || !i.getAction().startsWith("app.aurum.mobile.OUVRIR.") || (i.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0 ? null : i.getStringExtra("ou"); return t == null ? "" : t; }
+    @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); String t = page(i); if (!t.isEmpty()) { ou = t; vue.evaluateJavascript("window.departAndroid&&departAndroid()", null); } }
+    String depart() { String t = ou; ou = ""; return t; }
+    /** Demande le droit d'afficher des notifications ; si Android ne le demande plus, ouvre ses réglages. */
+    void permettre(String demande) {
+        if (Alertes.permis(this)) { pont.repondre(demande, Pont.objet("fait", true)); return; }
+        if (permission != null) pont.repondre(permission, new JSONObject());
+        permission = demande;
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) requestPermissions(new String[] { Manifest.permission.POST_NOTIFICATIONS }, PREVENIR);
+        else reglages();
+    }
+    private void reglages() {
+        String d = permission;
+        permission = null;
+        try { startActivity(new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, getPackageName())); } catch (RuntimeException e) { /* absents */ }
+        pont.repondre(d, Pont.objet("reglages", true));
     }
 
     private final class Client extends WebViewClient {
@@ -119,6 +140,11 @@ public class Ecran extends Activity {
     }
     @Override public void onRequestPermissionsResult(int code, String[] p, int[] r) {
         super.onRequestPermissionsResult(code, p, r);
+        if (code == PREVENIR && permission != null) {
+            if (Alertes.permis(this)) { String d = permission; permission = null; pont.repondre(d, Pont.objet("fait", true)); }
+            else if (p.length > 0 && !shouldShowRequestPermissionRationale(p[0])) reglages(); // refusée pour de bon
+            else { String d = permission; permission = null; pont.repondre(d, new JSONObject()); }
+        }
         if (code == CHOISIR && choix != null) ouvrirChoix(); // refusée : on peut toujours choisir un fichier
         if (code == FILMER && video != null) { PermissionRequest q = video; video = null; if (r.length > 0 && r[0] == PackageManager.PERMISSION_GRANTED) q.grant(new String[] { PermissionRequest.RESOURCE_VIDEO_CAPTURE }); else q.deny(); }
     }

@@ -27,6 +27,14 @@ Sans Internet, tu peux continuer à noter. Un document rangé depuis un autre ap
 > [!IMPORTANT]
 > Les photos et les PDF partent quand Aurum est à l’écran. Après un état des lieux, garde l’appli ouverte jusqu’à `À jour`.
 
+## Être prévenu
+Dans `Réglages`, active `Notifications`. Ton téléphone te prévient même quand Aurum est fermé : rappels, loyers pas encore notés, baux et diagnostics, étapes de projet, soldes pas mis à jour depuis 35 jours. Tu choisis l’heure et ce que tu veux recevoir, sur ce téléphone seulement.
+
+Une notification ne montre jamais de montant. Elle peut contenir un nom ou un titre que tu as écrit : `Cacher les détails` les enlève.
+
+> [!NOTE]
+> Ton fichier est chiffré quand Aurum est fermé. Il prévoit donc tes notifications pendant que tu l’utilises, pour les quatre mois qui suivent. Si tu notes un loyer sur l’ordinateur, ouvre Aurum sur le téléphone pour qu’il le sache.
+
 ## Photos et documents
 Le bouton `Ajouter` te laisse prendre une photo ou en choisir une. Les photos au format HEIC deviennent des JPEG, pour s’ouvrir partout. Les fichiers vont dans le même dossier que ceux de l’ordinateur.
 
@@ -44,4 +52,5 @@ Pour effacer tes données d’un téléphone que tu as encore : `Réglages`, `Fi
 - Le téléphone et l’ordinateur montrent le même fichier.
 - Tu peux noter sans Internet, tout part au retour.
 - Attends `À jour` après des photos.
+- Les notifications s’activent dans `Réglages`.
 - Un téléphone perdu : retire son accès dans Nextcloud.

@@ -23,10 +23,18 @@ function choisir(d, l) {
   const perdu = introuvable; introuvable = d => { perdu({ ...d, raison: surTelephone(d.raison) }); const p = $('#porte'); $('.chemin', p)?.remove(); $('[data-site]', p)?.remove(); const t = $('.carte>p', p); if (t) t.textContent = surTelephone(t.textContent); const l = $('label[for=i-date]', p); if (l) l.textContent = surTelephone(l.textContent); };
 }
 
+// Notifications : ce que cet accès peut recevoir, et l'interrupteur.
+const permiseAlerte = k => !!({ rappels: () => droit('immobilier') || droit('projets'), loyers: () => droit('immobilier'), biens: () => droit('immobilier'), comptes: () => droit('comptes') === 2, projets: () => droit('projets') }[k] || (() => true))();
+async function activerAlertes(oui) { const r = await appel('alertesRegler', { actif: oui }); recevoir(r.etat); message(r.refus ? r.reglages ? 'Autorise les notifications dans cette page d’Android, puis reviens les activer.' : 'Android n’a pas eu ton accord : pas de notifications.' : oui ? 'Notifications activées' : 'Notifications désactivées'); }
+window.departAndroid = async () => { if (!S) return; const r = await appel('depart').catch(() => ''); if (r) { if ($('#boite').open) $('#boite').close(); aller(r); } }; // une notification touchée ouvre sa page, après le mot de passe s'il le faut
 const depuis = t => { if (!t) return 'pas encore vérifié'; const m = Math.round((Date.now() - t) / 6e4); return m < 1 ? 'vérifié à l’instant' : m < 60 ? `vérifié il y a ${m} min` : `vérifié le ${K.dateLongue(K.jourLocal(new Date(t)))}`; };
 {
   const general = Onglets.general; Onglets.general = async z => {
-    await general(z); const b = $('[data-hello]', z); if (!b) return; const s = b.closest('section'); $('h2', s).textContent = 'Empreinte'; $('p', s).textContent = 'Ouvre Aurum sans taper ton mot de passe, sur ce téléphone.';
+    await general(z); if (!z.isConnected) return; const n = S.infos.alertes, oui = n.actif && n.permis;
+    z.insertAdjacentHTML('afterbegin', `<section class="alertes"><div><h2>Notifications</h2><p>Sur ce téléphone, même quand Aurum est fermé.</p></div><div><input type="checkbox" role="switch" class="bascule" data-al aria-label="Notifications" ${oui ? 'checked' : ''}></div>${oui ? `<div class="reglees">${Object.entries(n.sortes).filter(([k]) => permiseAlerte(k)).map(([k, t]) => `<label class="coche"><input type="checkbox" data-al-sorte="${k}" ${n.sans[k] ? '' : 'checked'}><span>${h(t)}</span></label>`).join('')}<label class="heure">Vers<input type="time" data-al-heure value="${h(n.heure)}"></label><label class="coche"><input type="checkbox" data-al-discret ${n.discret ? 'checked' : ''}><span>Cacher les détails<small>La notification dit seulement qu’il y a quelque chose à voir.</small></span></label></div>` : ''}</section>`);
+    $('[data-al]', z).onchange = tenter(e => activerAlertes(e.target.checked)); const regler = x => tenter(async () => recevoir((await appel('alertesRegler', x())).etat));
+    $$('[data-al-sorte]', z).forEach(e => e.onchange = regler(() => ({ sans: Object.fromEntries($$('[data-al-sorte]', z).map(q => [q.dataset.alSorte, !q.checked])) }))); $('[data-al-heure]', z)?.addEventListener('change', regler(() => ({ heure: $('[data-al-heure]', z).value }))); $('[data-al-discret]', z)?.addEventListener('change', regler(() => ({ discret: $('[data-al-discret]', z).checked })));
+    const b = $('[data-hello]', z); if (!b) return; const s = b.closest('section'); $('h2', s).textContent = 'Empreinte'; $('p', s).textContent = 'Ouvre Aurum sans taper ton mot de passe, sur ce téléphone.';
   };
   Onglets.fichier = async z => {
     const l = await appel('sauvegardes'); if (!z.isConnected) return; const i = S.infos, n = NUAGE[i.nuage];
