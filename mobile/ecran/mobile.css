@@ -19,7 +19,7 @@ h1.page{font-size:28px;width:100%}.tete .cherche{margin:8px 0 0;width:100%;flex:
 .retour{margin:-4px 0 14px -3px;min-height:40px}.fiche{flex-wrap:wrap;gap:12px 14px}.fiche>.tuile{width:46px;height:46px;border-radius:12px;font-size:18px}.fiche>div:not(.solde){flex:1;min-width:0}.fiche h1{font-size:24px;overflow-wrap:anywhere}.fiche p{font-size:15px}.fiche .solde{order:4;width:100%;margin:0;text-align:left;white-space:normal}.fiche .solde b{font-size:clamp(30px,9.6vw,42px)}
 .faits{gap:16px 28px;margin-top:20px}.corps{display:flex;flex-direction:column;flex:none;gap:30px;margin-top:26px}.graphe,.mvts{max-height:none}.mvts ul{overflow:visible;flex:none;min-height:0}.graphe h2,.mvts h2{font-size:18px;line-height:1.35}.mvts li{min-height:60px}
 /* Réglages */
-.onglets button{flex:1;min-height:46px}.onglets [data-o=acces],.reglage section:has([data-auto]),.reglage section:has(.delais){display:none}
+.onglets button{flex:1;min-height:46px}.reglage section:has([data-auto]),.reglage section:has(.delais){display:none}
 .reglage>section{grid-template-columns:minmax(0,1fr);gap:12px}.reglage .paire{width:100%}.reglage section>div:last-child>button{width:100%;margin:0 0 8px}.paire{flex-wrap:wrap}.version{flex-wrap:wrap;gap:8px 14px}.version .discret,.version .principal{width:100%}.chemin{font-size:14px}
 /* Fenêtres et ouverture */
 dialog,dialog.large{width:100vw;max-width:100vw;margin:auto 0 0;border-radius:20px 20px 0 0;padding:24px 18px calc(18px + env(safe-area-inset-bottom));max-height:calc(100% - 24px)}.actions{flex-wrap:wrap;gap:8px}.actions .vide{display:none}.actions button{flex:1 0 auto;min-height:48px}.actions .rouge{order:3;width:100%}.champs{gap:14px 12px}
