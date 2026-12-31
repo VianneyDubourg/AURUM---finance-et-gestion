@@ -6,7 +6,7 @@
   const cents = v => Math.round(v * 100), mots = t => K.simple(t).replace(/[^a-z0-9]+/g, ' ').trim();
 
   // Ce qui est gardé d'un libellé : ni numéro de compte, ni numéro de carte, ni longue référence, ni date.
-  const propre = t => String(t ?? '').replace(/\b[A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]{4}){2,7}(?:[ ]?[A-Z0-9]{1,4})?\b/g, x => x.replace(/\D/g, '').length >= 10 ? ' ' : x).replace(/\b(?:CB|carte|card)?\s?(?:\*+|[x•]{2,})\s?\d{2,8}\b/gi, ' ').replace(/\b\d{1,2}[/.]\d{1,2}(?:[/.]\d{2,4})?\b|\b\d{4}-\d\d-\d\d\b/g, ' ').replace(/\d(?:[ -]?\d){5,}(?!-[A-Za-z])/g, ' ').replace(/[\s\u0000-\u001f]+/g, ' ').replace(/^[\s*:;,.-]+|[\s*:;,-]+$/g, '').slice(0, 60).trim() || 'Opération';
+  const propre = t => String(t ?? '').replace(/\b[A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]{4}){2,7}(?:[ ]?[A-Z0-9]{1,4})?\b/g, x => x.replace(/\D/g, '').length >= 10 ? ' ' : x).replace(/\b(CB|carte|card)\s?(?:n[o°]\s?)?[x•*]+\s?\d{2,8}\b/gi, '$1').replace(/\b(?:CB|carte|card)?\s?(?:\*+|[x•]{2,})\s?\d{2,8}\b/gi, ' ').replace(/\b\d{1,2}[/.]\d{1,2}(?:[/.]\d{2,4})?\b|\b\d{4}-\d\d-\d\d\b/g, ' ').replace(/\d(?:[ -]?\d){5,}(?!-[A-Za-z])/g, ' ').replace(/[\s\u0000-\u001f]+/g, ' ').replace(/^[\s*:;,.-]+|[\s*:;,-]+$/g, '').slice(0, 60).trim() || 'Opération';
 
   const VIDES = new Set('carte cb paiement achat achats payment purchase prlv prelevement sepa vir virement virements tfr inst instantane faveur de du des la le les un une emis recu eftpos debit visa mastercard card pos withdrawal mobile internet online pty ltd sas sarl sa www com fr au aus aust australia the par pour web europe ref facture transaction direct transfer to from osko payid sumup sq paypal zettle'.split(' '));
   // Le nom du commerçant, réduit à ses deux premiers mots utiles : deux achats au même endroit se retrouvent ensemble.
