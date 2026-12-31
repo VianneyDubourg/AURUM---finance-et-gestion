@@ -63,6 +63,7 @@ const Recu = (() => {
   $('#boite').addEventListener('close', () => { if (!S) return void (la = null); /* Aurum s'est verrouillé : le fichier attend */ if ($('#boite').open) return; if (la) finir(); else voir(); });
   const voir = async () => {
     if (!S || la) return; let r; try { r = await appel('partage'); } catch (e) { return message(e.message); } if (!r || !S) return;
+    if ($('#boite').open && $('#boite').className === 'bilans') return $('#boite').close(); /* il reviendra : le fichier passe d'abord, dès que cette fenêtre est fermée */
     if ($('#boite').open) return message('Ferme cette fenêtre pour ranger le fichier que tu viens de partager.');
     if (la) return; la = r.n; if (r.releve && droit('comptes') === 2) { const x = await appel('partageReleve', r.n).catch(e => message(e.message)); if (!S) return void (la = null); if (x?.apercus.length) { la = null; return Releves.montrer(x); } if (x?.refus.length) message(x.refus.join(' ')); }
     demander(r);
