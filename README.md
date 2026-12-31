@@ -17,7 +17,7 @@ Si Windows refuse toute installation hors du Microsoft Store, la tablette est en
 
 ## Sur un téléphone Android
 
-Tableau de bord, comptes et réglages, reliés à ton Nextcloud. Il faut Android 9 ou plus récent, et un fichier Aurum déjà rangé dans Nextcloud.
+Les mêmes pages que sur l'ordinateur, sauf Accès IA, reliées à ton Nextcloud. Il faut Android 9 ou plus récent, et un fichier Aurum déjà rangé dans Nextcloud.
 
 1. Sur le téléphone, ouvre la page des [versions](https://github.com/VianneyDubourg/AURUM---finance-et-gestion/releases) et cherche la plus récente qui s'appelle « Aurum pour Android ».
 2. Sous « Assets », touche `Aurum-Android-….apk`, puis ouvre le fichier téléchargé. Android demande d'autoriser ton navigateur à installer des applis : accepte.
@@ -39,7 +39,7 @@ npm test
 - `src/aide/` : la documentation, un fichier par chapitre. Comment en écrire un : `construction/captures/REDIGER.md`. Refaire les captures : `xvfb-run -a node construction/captures.js`.
 - `tests/ecran.js` : parcours complet dans le vrai logiciel. `tests/maj.js` : installation et mise à jour sur Windows.
 
-- `mobile/` : l'appli Android. Le même programme et les mêmes écrans, avec `src/nextcloud.js` pour la synchronisation, `ecran/` pour l'allure sur téléphone et `android/` pour ce qui touche au téléphone. `npm run page --prefix mobile` prépare la page, `npm test --prefix mobile` et `node mobile/tests/ecran.js` l'essaient. GitHub l'essaie aussi dans un vrai Android et avec un vrai Nextcloud.
+- `mobile/` : l'appli Android. Le même programme et les mêmes écrans, avec `src/nextcloud.js` pour la synchronisation, `ecran/` pour l'allure sur téléphone et `android/` pour ce qui touche au téléphone. `npm run page --prefix mobile` prépare la page, `npm test --prefix mobile` `node mobile/tests/ecran.js` et `node mobile/tests/pages.js` (avec le dossier que fabrique `mobile/tests/exemple.js`) l'essaient. GitHub l'essaie aussi dans un vrai Android et avec un vrai Nextcloud.
 
 ## Sortir une version
 

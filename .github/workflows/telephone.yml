@@ -29,7 +29,8 @@ jobs:
       - name: Écrans, avec un faux puis un vrai Nextcloud
         env: { CANAL: chrome }
         run: |
-          mkdir captures; node mobile/tests/ecran.js captures
+          mkdir captures; xvfb-run -a node mobile/tests/exemple.js exemple
+          node mobile/tests/ecran.js captures; node mobile/tests/pages.js exemple captures
           for i in $(seq 60); do curl -s http://127.0.0.1:8099/status.php | grep -q '"installed":true' && break; sleep 2; done
           NUAGE=http://127.0.0.1:8099 NUAGE_MDP=Essai-1234-nuage node mobile/tests/ecran.js
       - run: |
@@ -45,10 +46,12 @@ jobs:
           arch: x86_64
           profile: pixel_6
           disable-animations: true
-          script: node mobile/tests/telephone.js captures mobile/android/app/build/outputs/apk/debug/app-debug.apk essai-publiee.apk
+          script: |
+            node mobile/tests/telephone.js captures mobile/android/app/build/outputs/apk/debug/app-debug.apk essai-publiee.apk
+            node mobile/tests/telephone-pages.js captures exemple
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: apk, path: "mobile/android/app/build/outputs/apk/release/*.apk\ncaptures/*.png" }
+        with: { name: apk, path: "mobile/android/app/build/outputs/apk/release/*.apk\ncaptures/*.png\ncaptures/*.pdf" }
   # L'APK attend sa signature dans un brouillon, que seul le propriétaire du dépôt voit. Voir README, « Sortir une version ».
   brouillon:
     if: always() && github.event.created != true
@@ -65,6 +68,6 @@ jobs:
           etat=$(gh release view "$v" --json isDraft --jq .isDraft 2>/dev/null || true)
           [ "$etat" = false ] && { echo "$v est déjà sortie"; exit 0; }
           [ "$etat" = true ] && gh release delete "$v" --yes
-          find a -name '*.png' -exec zip -qj captures.zip {} +
+          find a \( -name '*.png' -o -name '*.pdf' \) -exec zip -qj captures.zip {} +
           l=captures.zip; [ "${{ needs.apk.result }}" = success ] && { cp $(find a -name 'app-release-unsigned.apk') sans-signature.apk; l="$l sans-signature.apk"; }
           gh release create "$v" $l --draft --latest=false --target "$GITHUB_SHA" --title "Aurum pour Android ${v#android-v}" --notes "En attente de signature"

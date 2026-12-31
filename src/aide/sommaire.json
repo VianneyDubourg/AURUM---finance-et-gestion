@@ -29,6 +29,7 @@
   { "id": "contacts", "pages": ["contacts"] },
   { "id": "coffre-fort", "pages": ["coffre"] },
   { "id": "partager" },
+  { "id": "telephone" },
   { "id": "securite" },
   { "id": "ia", "pages": ["ia"] } ] },
  { "nom": "En cas de besoin", "chapitres": [

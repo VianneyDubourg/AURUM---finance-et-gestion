@@ -144,6 +144,7 @@ final class Pont {
                 case "choisir": fil.post(() -> ecran.choisir(n, o)); break;
                 case "voir": fil.post(() -> voir(n, o)); break;
                 case "mail": fil.post(() -> mail(n, o)); break;
+                case "appeler": fil.post(() -> { try { ecran.startActivity(new Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", o.optString("a"), null))); repondre(n, objet("fait", true)); } catch (RuntimeException e) { repondre(n, new JSONObject()); } }); break; // montre le numéro, n'appelle pas
                 case "pdf": pdf(n, o); break;
                 case "empreinteGarder": case "empreinteRendre": fil.post(() -> empreinte(n, o, action.endsWith("Garder"))); break;
                 default: repondre(n, objet("erreur", "inconnu"));

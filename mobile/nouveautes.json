@@ -1,4 +1,10 @@
 [
+  { "version": "1.1.0", "points": [
+    { "icone": "immobilier", "nom": "Toutes les pages", "detail": "Projets et Immobilier en bas, Rappels, Contacts, Coffre-fort et Documentation dans « Plus »." },
+    { "icone": "photo", "nom": "Photos et documents", "detail": "Prends une photo ou choisis un fichier : il arrive aussi sur ton ordinateur. Garde Aurum ouvert jusqu’à « À jour »." },
+    { "icone": "document", "nom": "États des lieux, quittances, bail", "detail": "Avec la caméra du téléphone et la signature sur l’écran. Le PDF se joint tout seul au mail." },
+    { "icone": "contacts", "nom": "Appeler en un geste", "detail": "Touche le numéro d’un contact : il s’affiche dans ton appli Téléphone." }
+  ] },
   { "version": "1.0.0", "points": [
     { "icone": "tableau", "nom": "Aurum sur ton téléphone", "detail": "Le tableau de bord, les comptes et les réglages. Les autres pages arriveront une par une." },
     { "icone": "ajour", "nom": "Relié à ton Nextcloud", "detail": "Ce que tu changes ici arrive sur ton ordinateur, et l’inverse. Ça marche aussi sans réseau : tout part au retour d’Internet." },

@@ -142,6 +142,7 @@ const F = {
   majInstaller: () => { if (!maj.lien) throw new Error('Cherche d’abord une mise à jour.'); natif.ouvrir(maj.lien); return maj; }, // le navigateur la télécharge, Android demande la permission de l'installer
   nouveautes: tout => { if (tout) return NOUVEAUTES; const v = natif.version(); if (!conf.versionVue) garder({ versionVue: v }); return conf.versionVue === v ? [] : NOUVEAUTES.filter(x => plusRecent(x.version, conf.versionVue)); },
   nouveautesVues: () => garder({ versionVue: natif.version() }),
+  joindre: async t => { moi(); const a = String(t).trim(), r = await (a.includes('@') ? demander('mail', { a }) : demander('appeler', { a })); if (!r.fait) { natif.copier(a); return false; } return true; },
   copier: t => { natif.copier(String(t)); },
   coursMaintenant: async () => { moi(); await cours.actualiser(D); return etat(); }
 };
