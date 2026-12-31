@@ -245,7 +245,8 @@ public class Ecran extends Activity {
     @SuppressWarnings("deprecation") @Override public void onBackPressed() {
         vue.evaluateJavascript("window.retourAndroid?retourAndroid():false", r -> { if (!"true".equals(r)) moveTaskToBack(true); });
     }
-    @Override protected void onPause() { super.onPause(); vue.onPause(); }
-    @Override protected void onResume() { super.onResume(); vue.onResume(); }
+    // Avant Android 13 : protégé seulement quand on quitte Aurum, pour que les captures d'écran marchent.
+    @Override protected void onPause() { if (Build.VERSION.SDK_INT < 33) getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE); super.onPause(); vue.onPause(); }
+    @Override protected void onResume() { super.onResume(); if (Build.VERSION.SDK_INT < 33) getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE); vue.onResume(); }
     @Override protected void onDestroy() { pont.fermer(); vue.destroy(); super.onDestroy(); }
 }
