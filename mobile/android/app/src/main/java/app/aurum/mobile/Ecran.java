@@ -67,6 +67,7 @@ public class Ecran extends Activity {
         setContentView(vue);
         if (b == null) ou = page(getIntent()); // après une rotation ou un arrêt, la notification a déjà servi
         Alertes.canaux(this);
+        new Thread(() -> Alertes.passer(getApplicationContext())).start(); // un arrêt forcé efface le réveil : on le repose
         if (b != null) cliche = b.getString("cliche");
         vue.loadUrl(ICI + "ecran/index.html");
     }
@@ -142,8 +143,12 @@ public class Ecran extends Activity {
         super.onRequestPermissionsResult(code, p, r);
         if (code == PREVENIR && permission != null) {
             if (Alertes.permis(this)) { String d = permission; permission = null; pont.repondre(d, Pont.objet("fait", true)); }
-            else if (p.length > 0 && !shouldShowRequestPermissionRationale(p[0])) reglages(); // refusée pour de bon
-            else { String d = permission; permission = null; pont.repondre(d, new JSONObject()); }
+            else {
+                boolean encore = shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS), dejaNon = Secrets.prefs(this).getBoolean("nonAlertes", false);
+                if (encore) Secrets.prefs(this).edit().putBoolean("nonAlertes", true).apply();
+                if (!encore && dejaNon) reglages(); // refusée pour de bon ; fermer la fenêtre sans répondre n'est pas un refus
+                else { String d = permission; permission = null; pont.repondre(d, new JSONObject()); }
+            }
         }
         if (code == CHOISIR && choix != null) ouvrirChoix(); // refusée : on peut toujours choisir un fichier
         if (code == FILMER && video != null) { PermissionRequest q = video; video = null; if (r.length > 0 && r[0] == PackageManager.PERMISSION_GRANTED) q.grant(new String[] { PermissionRequest.RESOURCE_VIDEO_CAPTURE }); else q.deny(); }

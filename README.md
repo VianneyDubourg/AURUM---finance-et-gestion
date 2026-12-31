@@ -46,7 +46,7 @@ npm test
 1. Changer `version` dans `package.json` et ajouter une entrée en haut de `src/nouveautes.json`.
 2. Envoyer sur la branche principale : après les essais Windows, la version est publiée toute seule dans les « Releases ». Sans nouveau numéro, rien n'est publié : la tâche l'écrit en avertissement.
 
-Pour Android : changer `version` dans `mobile/package.json` et `mobile/nouveautes.json`. La tâche « Téléphone » fabrique l'APK sans signature. Il se signe avec la clé d'Aurum, toujours la même et jamais dans ce dépôt, puis sort sous l'étiquette `android-v…`, sans être marqué « dernière version » : ce nom est réservé au logiciel Windows, qui s'en sert pour ses mises à jour.
+Pour Android : changer `version` dans `mobile/package.json` et ajouter une entrée en haut de `mobile/nouveautes.json`, puis envoyer sur la branche principale. Après les essais dans un vrai Android, `construction/publier-android.sh` signe l'APK et le publie sous l'étiquette `android-v…`, avec sa description. Il n'est pas marqué « dernière version » : ce nom est réservé au logiciel Windows, qui s'en sert pour ses mises à jour. La clé de signature n'est jamais dans ce dépôt : elle vit dans deux secrets GitHub, `AURUM_CLE` (le fichier .p12 en base64) et `AURUM_MDP`.
 
 Les logiciels installés lisent ces « Releases » sans compte GitHub : le dépôt doit être public pour que les mises à jour arrivent.
 

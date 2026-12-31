@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- L'ombre est dans l'image : elle est la même sur tous les téléphones. Le dernier dessin sert aux icônes d'une seule couleur. -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-    <background android:drawable="@color/fond" />
-    <foreground><inset android:drawable="@drawable/logo" android:inset="17%" /></foreground>
+    <background android:drawable="@drawable/logo_fond" />
+    <foreground android:drawable="@drawable/logo_ombre" />
+    <monochrome android:drawable="@drawable/logo" />
 </adaptive-icon>

@@ -2,7 +2,7 @@
 'use strict';
 const options = v => Object.entries(K.MONNAIES).map(([c, [t]]) => `<option value="${c}" ${c === v ? 'selected' : ''}>${t} (${c})</option>`).join('');
 const cadre = c => { const p = $('#porte'); p.hidden = false; $('#menu').hidden = $('#vue').hidden = true; $('#messages').replaceChildren(); if ($('#boite').open) $('#boite').close(); p.innerHTML = `<div class="carte"><img src="icone.svg" alt="" width="84" height="84">${c}</div>`; return p; };
-let entrer = e => { const p = $('#porte'); p.hidden = true; p.innerHTML = ''; $('#menu').hidden = $('#vue').hidden = false; recevoir(e); if (e.copies) message('Deux versions du fichier ont été réunies.'); };
+let entrer = e => { Oeil.poser(e.infos.masquer); const p = $('#porte'); p.hidden = true; p.innerHTML = ''; $('#menu').hidden = $('#vue').hidden = false; recevoir(e); if (e.copies) message('Deux versions du fichier ont été réunies.'); };
 function ouvrirPorte(d) { S = null; viderVue(); $('#aide').hidden = true; Object.assign(COFFRE, { q: '', sorte: '', ou: '', tri: 'recent', max: 60 }); Object.assign(AIDE, { q: '', retour: null, vu: '' }); onglet = 'general'; $('#vue').replaceChildren(); $('#menu').replaceChildren(); $('#boite').replaceChildren(); history.replaceState(null, '', location.pathname); ({ premier, verrou, introuvable })[d.ecran](d); }
 
 function premier(d) {

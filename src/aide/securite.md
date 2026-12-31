@@ -126,6 +126,10 @@ Tes données ne bougent pas. Avec plusieurs ordinateurs, mets-les tous à jour :
 - [ ] Le dossier des documents copié avec lui
 - [ ] Les dossiers des personnes non retenues supprimés, puis la corbeille vidée
 
+## Les yeux indiscrets
+
+À chaque ouverture, tes montants sont cachés par des points. L’œil, dans le menu, les montre ou les cache. Tu préfères les voir tout de suite ? Change-le dans [Réglages](aurum:reglages). Les champs que tu remplis, tes fichiers et tes PDF gardent toujours les vrais chiffres.
+
 ## En résumé
 
 - Ton fichier Aurum est chiffré, tes documents ne le sont pas.

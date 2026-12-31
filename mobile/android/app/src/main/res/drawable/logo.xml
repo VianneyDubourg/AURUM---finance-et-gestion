@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Le même A que src/ecran/icone.svg, à plat. Android découpe le bord (rond, carré arrondi) : tout tient dans le cercle du milieu. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <group android:scaleX="0.333" android:scaleY="0.333" android:translateX="11.4" android:translateY="11.4">
+        <path android:fillColor="#ff1f63e0" android:fillType="evenOdd" android:pathData="M112,58h32l52,126h-32l-10,-26h-52l-10,26H60zM128,94l-16,40h32z" />
+    </group>
+</vector>

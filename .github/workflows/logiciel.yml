@@ -27,6 +27,7 @@ jobs:
       - run: node tests/ecran-dossier.js sortie/captures
       - run: node tests/ecran-rappels.js sortie/captures
       - run: node tests/ecran-bail.js sortie/captures
+      - run: node tests/ecran-banque.js sortie/captures
       - run: node tests/ecran-relances.js sortie/captures
       - run: node tests/ecran-secours.js sortie/captures
       - run: node tests/ecran-maj.js sortie/captures

@@ -1,7 +1,7 @@
 name: Téléphone
 on:
   push:
-    paths: ['mobile/**', 'src/commun/**', 'src/ecran/**', 'src/principal/**', '.github/workflows/telephone.yml']
+    paths: ['mobile/**', 'src/commun/**', 'src/ecran/**', 'src/principal/**', 'construction/*android*', '.github/workflows/telephone.yml']
 permissions: { contents: read }
 jobs:
   apk:
@@ -52,12 +52,26 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: apk, path: "mobile/android/app/build/outputs/apk/release/*.apk\ncaptures/*.png\ncaptures/*.pdf" }
-  # L'APK attend sa signature dans un brouillon, que seul le propriétaire du dépôt voit. Voir README, « Sortir une version ».
-  brouillon:
-    if: always() && github.event.created != true
+  # Une nouvelle version dans mobile/package.json sort toute seule depuis la branche principale : c'est l'APK qui vient d'être essayé qui est signé.
+  sortie:
+    if: github.ref_name == github.event.repository.default_branch
     needs: apk
     runs-on: ubuntu-latest
     permissions: { contents: write }
+    concurrency: { group: sortie-android, cancel-in-progress: false }
+    env: { GH_TOKEN: '${{ github.token }}', AURUM_CLE: '${{ secrets.AURUM_CLE }}', AURUM_MDP: '${{ secrets.AURUM_MDP }}' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: apk, path: a }
+      - run: bash construction/publier-android.sh
+  # Sur une autre branche, l'APK attend dans un brouillon, que seul le propriétaire du dépôt voit.
+  brouillon:
+    if: always() && github.event.created != true && github.ref_name != github.event.repository.default_branch
+    needs: apk
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    concurrency: { group: sortie-android, cancel-in-progress: false }
     env: { GH_TOKEN: '${{ github.token }}' }
     steps:
       - uses: actions/checkout@v4

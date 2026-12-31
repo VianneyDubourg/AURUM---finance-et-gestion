@@ -248,6 +248,7 @@ final class Pont {
     @JavascriptInterface public void secretPoser(String nom, String v) { Secrets.poser(ecran, nom, v); }
     @JavascriptInterface public String secretLire(String nom) { return "alertes".equals(nom) ? "" : Secrets.lire(ecran, nom); }
     @JavascriptInterface public void alertes(String plan) { Alertes.planifier(ecran, plan); }
+    @JavascriptInterface public void alerteOter(String id) { Alertes.oter(ecran, id); }
     @JavascriptInterface public boolean alertesPermises() { return Alertes.permis(ecran); }
     @JavascriptInterface public String depart() { return ecran.depart(); } // la page demandée par une notification touchée, une seule fois
 

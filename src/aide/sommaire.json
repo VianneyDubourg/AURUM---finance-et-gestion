@@ -6,6 +6,7 @@
  { "nom": "Ton argent", "chapitres": [
   { "id": "comptes", "pages": ["comptes", "compte"] },
   { "id": "releves" },
+  { "id": "banques" },
   { "id": "tableau", "pages": ["tableau"] },
   { "id": "projets", "pages": ["projets", "projet"] } ] },
  { "nom": "Louer un bien", "chapitres": [

@@ -1,11 +1,11 @@
 const { app, BrowserWindow, ipcMain, dialog, shell, net, clipboard, nativeImage, Menu, session } = require('electron');
 const fs = require('node:fs'), path = require('node:path');
 if (process.env.AURUM_DOSSIER && !app.isPackaged) app.setPath('userData', process.env.AURUM_DOSSIER);
-const { Donnees, deplace, ROLES, FICHIERS, REVIENNENT, nouvelId, remplacer } = require('./donnees'), { papiers, dedans, lien, IMAGES, OUVRABLES } = require('./papiers'), Cmd = require('./commandes'), { Nuage, dossiersNextcloud } = require('./nuage'), { Cours } = require('./cours'), Hello = require('./hello'), { Maj } = require('./maj'), Rel = require('./releves'), { importer } = require('./import'), K = require('../commun/calcul');
+const { Donnees, deplace, ROLES, FICHIERS, REVIENNENT, nouvelId, remplacer } = require('./donnees'), { papiers, dedans, lien, IMAGES, OUVRABLES } = require('./papiers'), Cmd = require('./commandes'), { Nuage, dossiersNextcloud } = require('./nuage'), { Cours } = require('./cours'), Hello = require('./hello'), { Maj } = require('./maj'), Rel = require('./releves'), { importer } = require('./import'), { Lien, propre } = require('./lien'), Banques = require('../commun/banques'), K = require('../commun/calcul');
 const CONFLIT = /\(conflicted copy |_conflict-|\(case clash from |\(copie en conflit|\(\d+\)\.aurum$/i;
 
 let lus = null; // relevés ouverts, en mémoire seulement
-let fen, D = null, acces = null, nuage, cours, maj, conf = {}, essais = 0, attente = 0;
+let fen, D = null, acces = null, nuage, cours, maj, lienBanque, cleLue = null, conf = {}, essais = 0, attente = 0;
 const confChemin = () => path.join(app.getPath('userData'), 'reglages.json'), sauvegardes = () => path.join(app.getPath('userData'), 'sauvegardes');
 const garder = x => { Object.assign(conf, x); fs.mkdirSync(app.getPath('userData'), { recursive: true }); remplacer(confChemin(), JSON.stringify(conf, null, 1)); };
 const dire = (nom, x) => fen && !fen.isDestroyed() && fen.webContents.send('aurum', nom, x);
@@ -15,7 +15,7 @@ const moi = () => { const a = D && D.droits(acces); if (!a) throw new Error('Aur
 const admin = () => { if (!moi().admin) throw new Error('Réservé à l’administrateur.'); };
 const LOGOS = (() => { try { return JSON.parse(fs.readFileSync(path.join(__dirname, '../logos/liste.json'), 'utf8')); } catch { return {}; } })(); // logos et couleurs rangés dans le logiciel à sa fabrication
 const { logoDuSite, petit } = require('./logos');
-const infos = () => ({ version: app.getVersion(), chemin: conf.chemin, nuage: nuage.etat, maj: maj.etat, cours: cours.info, roles: ROLES, logos: LOGOS });
+const infos = () => ({ version: app.getVersion(), chemin: conf.chemin, nuage: nuage.etat, maj: maj.etat, cours: cours.info, roles: ROLES, logos: LOGOS, masquer: conf.masquer ?? !(!app.isPackaged && process.env.AURUM_MONTANTS), lien: D?.droits(acces)?.admin ? lienBanque.resume() : null });
 const etat = () => ({ ...D.vue(acces), infos: infos() });
 const pousser = () => { if (D) { if (!D.droits(acces)) return verrouiller(); dire('etat', etat()); } };
 const fait = () => { setTimeout(avertir, 50); nuage.aEcrit(D.rev); return etat(); };
@@ -29,9 +29,9 @@ const avertir = () => { if (D?.avis.length && D.droits(acces)?.biens) { const l 
 function entrer(E, a) {
   E.sauvegardes = path.join(sauvegardes(), E.id); D = E; acces = a; essais = 0; garder({ chemin: E.chemin, dernier: a, idFichier: E.id });
   let copies = 0; try { copies = D.reunirCopies(CONFLIT); } catch { /* dossier illisible : sans gravité */ }
-  nuage.suivre(D.chemin, docs(), D.rev, conf.revConfirmee); cours.actualiser(D); setTimeout(avertir, 300); return { ...etat(), copies };
+  nuage.suivre(D.chemin, docs(), D.rev, conf.revConfirmee); cours.actualiser(D); setTimeout(avertir, 300); lienBanque.ouvrir(D); setTimeout(relire, 4000); return { ...etat(), copies };
 }
-function verrouiller() { lus = null; D = null; acces = null; nuage.arreter(); dire('verrou', debut()); }
+function verrouiller() { lus = null; lienBanque.fermer(); D = null; acces = null; nuage.arreter(); dire('verrou', debut()); }
 function debut() {
   const c = conf.chemin; const base = { infos: infos(), nextcloud: dossiersNextcloud()[0] || null };
   if (!c) return { ecran: 'premier', ...base };
@@ -47,6 +47,16 @@ async function enPdf(html, photos = {}) { // photos : les seules images qu'elle 
   s.protocol.handle('aurum-pdf', async r => { const i = r.url.split('/').pop(); return /^aurum-pdf:\/\/photo\//.test(r.url) ? Object.hasOwn(photos, i) ? new Response(await fs.promises.readFile(photos[i]), { headers: { 'content-type': 'image/jpeg' } }) : new Response('', { status: 404 }) : new Response(html, { headers: { 'content-type': 'text/html; charset=utf-8' } }); });
   try { await f.loadURL('aurum-pdf://page/'); return await f.webContents.printToPDF({ preferCSSPageSize: true, printBackground: true }); } finally { f.destroy(); }
 }
+
+// Au plus toutes les six heures : ce qui tombe juste est enregistré, le reste attend que tu regardes.
+let relit = false;
+async function relire() {
+  if (relit || !D || !D.droits(acces)?.admin) return; relit = true; const E = D; try {
+    for (const k of lienBanque.aLire()) { let r; try { r = await lienBanque.lire(k, true); } catch { continue; } finally { if (D === E) pousser(); } if (D !== E) return; D.synchroniser(); const choix = lienBanque.destinations(r.lots).map(c => ({ compte: c })), a = moi(), bons = importer(D, a, r.lots, choix).apercus.map((x, i) => choix[i].compte && propre(x) ? choix[i] : { compte: null }), x = importer(D, a, r.lots, bons);
+      if (x.changements.length) { D.ecrire(x.changements, `Lu à la banque. ${x.titre}`, a.nom); cours.actualiser(D); fait(); } if (r.refus.length || bons.some((b, i) => !b.compte && choix[i].compte)) lienBanque.aVerifier(k); pousser(); }
+  } catch (e) { if (!e.code && D === E) dire('message', e.message); } finally { relit = false; }
+}
+const adminLien = () => { admin(); D.exiger(acces, 'releves'); D.exiger(acces, 'comptes'); };
 
 const preparerReleves = (lots, choix) => importer(D, moi(), lots, choix);
 
@@ -95,8 +105,24 @@ const F = {
   releveVoir: (jeton, choix) => { moi(); D.exiger(acces, 'releves'); if (lus?.jeton !== jeton || lus.D !== D) throw new Error('Ouvre le relevé à nouveau.'); return lus.vus = preparerReleves(lus.lots, choix).apercus; },
   releveImporter: (jeton, choix) => {
     const a = moi(); D.exiger(acces, 'releves'); D.exiger(acces, 'comptes'); if (lus?.jeton !== jeton || lus.D !== D) throw new Error('Ouvre le relevé à nouveau.'); D.synchroniser(); const r = preparerReleves(lus.lots, choix), f = r.apercus.find((x, i) => choix[i]?.compte && (x.erreur || x.besoin || (x.confirmer && choix[i].confirme !== x.solde))); if (JSON.stringify(r.apercus) !== JSON.stringify(lus.vus)) { lus.vus = r.apercus; return { apercus: r.apercus }; } /* ce qui est écrit est toujours ce qui a été montré */ if (f) throw new Error(f.erreur || (f.besoin ? 'Il manque un solde.' : 'Confirme le solde.'));
-    if (!r.changements.length) return { rien: true, etat: etat() }; D.ecrire(r.changements, r.titre, a.nom); lus = null; cours.actualiser(D); return { etat: fait() };
+    if (!r.changements.length) { if (lus.lien) lienBanque.ranger(lus.lots, choix); return { rien: true, etat: etat() }; } if (lus.lien) lienBanque.ranger(lus.lots, choix); D.ecrire(r.changements, r.titre, a.nom); lus = null; cours.actualiser(D); return { etat: fait() };
   },
+
+  // Le lien avec les banques : réservé à l'administrateur, sur cet ordinateur seulement
+  lienCle: async () => { adminLien(); const r = await dialog.showOpenDialog(fen, { title: 'La clé d’Enable Banking', filters: [{ name: 'Clé', extensions: ['pem'] }, { name: 'Tous les fichiers', extensions: ['*'] }], properties: ['openFile'] }); if (r.canceled) return null; if (fs.statSync(r.filePaths[0]).size > 2e4) throw new Error('Ce fichier n’est pas une clé.'); cleLue = { D, t: fs.readFileSync(r.filePaths[0], 'utf8') }; return { id: path.basename(r.filePaths[0]).replace(/( \(\d+\))?\.pem$/i, '') }; },
+  lienGarder: async id => { adminLien(); if (cleLue?.D !== D) throw new Error('Choisis à nouveau le fichier de la clé.'); await lienBanque.cle(cleLue.t, id); cleLue = null; return etat(); },
+  lienActif: async () => { adminLien(); await lienBanque.activer(); return etat(); },
+  lienBanques: pays => { adminLien(); return lienBanque.banques(pays); },
+  lienConnecter: async (nom, pays) => { adminLien(); await shell.openExternal(await lienBanque.connecter(nom, pays)); return etat(); },
+  lienPresse: async () => { adminLien(); const t = await clipboard.readText(); return lienBanque.estRetour(t) ? t : ''; }, // seulement si c'est l'adresse attendue
+  lienRetour: async t => { adminLien(); const k = await lienBanque.retour(t); if (String(await clipboard.readText()).trim() === String(t).trim()) await clipboard.clear(); return { k, etat: etat() }; },
+  lienLire: async k => {
+    adminLien(); const { lots, refus } = await lienBanque.lire(k).finally(() => D && pousser()); adminLien(); if (!lots.length) return { jeton: '', refus: refus.length ? refus : ['Rien de nouveau à ta banque.'], comptes: [], apercus: [] };
+    lus = { D, jeton: nouvelId(), lots, lien: true }; const connus = lienBanque.destinations(lots), meme = (k, x) => { const a = D.lire('banques', D.lire('comptes', k).banque)?.nom || '', b = x.fichier, ta = Banques.trouver(a); return Banques.cle(a) === Banques.cle(b) || !!ta && ta === Banques.trouver(b); }, autres = Rel.destinations(D, lots.map((x, i) => connus[i] ? { ...x, nom: '', devise: '-' } : x)), comptes = connus.map((c, i) => c || (!autres[i] || connus.includes(autres[i]) || !meme(autres[i], lots[i]) ? '' : autres[i])); lus.vus = preparerReleves(lots, comptes.map(c => ({ compte: c }))).apercus; return { jeton: lus.jeton, refus, comptes, apercus: lus.vus, lien: true };
+  },
+  lienDetacher: async k => { adminLien(); await lienBanque.detacher(k); return etat(); },
+  lienOublier: async () => { adminLien(); await lienBanque.oublier(); return etat(); },
+  lienAide: async quoi => { adminLien(); await shell.openExternal(quoi === 'comptes' ? 'https://enablebanking.com/cp/applications' : 'https://enablebanking.com/sign-in/'); },
 
   logoImage: async () => { D.exiger(acces, 'banques'); const r = await dialog.showOpenDialog(fen, { title: 'Logo de la banque', filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp', 'ico', 'bmp'] }], properties: ['openFile'] }); if (r.canceled) return null; const i = nativeImage.createFromPath(r.filePaths[0]); if (i.isEmpty()) throw new Error('Cette image ne se laisse pas lire.'); return petit(i).toDataURL(); },
   logoSite: async site => { D.exiger(acces, 'banques'); return (await logoDuSite(site)).toDataURL(); },
@@ -117,6 +143,7 @@ const F = {
   restaurer: date => { admin(); if (!K.estDate(date)) throw new Error('Date invalide.'); const x = Donnees.entete(path.join(D.sauvegardes, `aurum-${date}.aurum`)), S = Donnees.avecCle(D.chemin, x, D.cle, {}), l = []; for (const c of [...REVIENNENT, 'reglages']) { const a = D.liste(c), b = S.liste(c); for (const id of new Set([...Object.keys(a), ...Object.keys(b)])) if (JSON.stringify(a[id]) !== JSON.stringify(b[id])) { if (['biens', 'projets'].includes(c) && !b[id] && Object.entries(FICHIERS).some(([q, lien]) => Object.values(D.liste(q)).some(y => y[lien] === id))) continue; l.push({ c, id, v: c === 'biens' && b[id] && D.d.biens[id] ? { ...b[id], par: D.d.biens[id].v?.par } : b[id] ?? null }); /* un accès retiré ne revient pas avec une sauvegarde */ } } if (!l.length) throw new Error('Cette sauvegarde est identique à tes données actuelles.'); D.ecrire(l, `Retour à la sauvegarde du ${K.dateLongue(date)}`, moi().nom); return fait(); },
 
   majVerifier: () => maj.verifier(), majInstaller: () => maj.installer(async () => { if (D) { D.enregistrer(); } }),
+  masquer: v => { moi(); garder({ masquer: !!v }); return etat(); }, // l'œil, pour cet ordinateur
   majAuto: v => { moi(); garder({ majAuto: !!v }); maj.regler(!!v); return etat(); }, // pour cet ordinateur, pas dans le fichier
   majSite: () => shell.openExternal('https://github.com/VianneyDubourg/AURUM---finance-et-gestion/releases/latest'),
   aide: () => { moi(); const d = path.join(__dirname, '../aide'), sommaire = JSON.parse(fs.readFileSync(path.join(d, 'sommaire.json'), 'utf8')), textes = {}; for (const p of sommaire) for (const { id } of p.chapitres) try { textes[id] = fs.readFileSync(path.join(d, `${id}.md`), 'utf8').replace(/\r/g, ''); } catch { /* chapitre pas encore écrit */ } return { sommaire, textes }; },
@@ -134,7 +161,7 @@ else {
   app.commandLine.appendSwitch('lang', 'fr'); app.setAppUserModelId('app.aurum.bureau');
   app.whenReady().then(() => {
     try { conf = JSON.parse(fs.readFileSync(confChemin(), 'utf8')); } catch { conf = {}; }
-    nuage = new Nuage({ change: e => dire('nuage', e), confirme: rev => garder({ revConfirmee: rev }) }); cours = new Cours({ aller: (u, o) => net.fetch(u, o), donnees: () => D, change: pousser }); maj = new Maj(e => dire('maj', e), conf.majAuto);
+    nuage = new Nuage({ change: e => dire('nuage', e), confirme: rev => garder({ revConfirmee: rev }) }); cours = new Cours({ aller: (u, o) => net.fetch(u, o), donnees: () => D, change: pousser }); lienBanque = new Lien({ aller: (u, o) => net.fetch(u, o), dossier: () => app.getPath('userData'), base: !app.isPackaged && process.env.AURUM_BANQUE, pause: !app.isPackaged && process.env.AURUM_PAUSE }); maj = new Maj(e => dire('maj', e), conf.majAuto);
     session.defaultSession.setPermissionRequestHandler((w, quoi, ok, d) => ok(quoi === 'media' && !!D && w === fen?.webContents && d.isMainFrame && d.mediaTypes?.length === 1 && d.mediaTypes[0] === 'video')); // la caméra seule, pour les photos d'un état des lieux ; jamais le micro
     ipcMain.handle('aurum', async (e, nom, ...x) => { try { if (e.senderFrame !== fen.webContents.mainFrame || !Object.hasOwn(F, nom)) throw new Error('Demande refusée.'); return { ok: await F[nom](...x) }; } catch (err) { if (err.recent) setImmediate(() => { const d = debut(); if (d.recent) D ? verrouiller() : dire('verrou', d); }); return { erreur: err.code === 'ENOSPC' ? 'Le disque est plein : rien n’a été enregistré.' : err.code ? `Le fichier ne se laisse pas écrire ou lire (${err.code}). Rien n’a été perdu, réessaie.` : err.message }; } });
     Menu.setApplicationMenu(null);
@@ -144,7 +171,7 @@ else {
     fen.once('ready-to-show', () => fen.show()); fen.on('close', () => { try { garder({ plein: fen.isMaximized(), ...(fen.isMaximized() ? {} : { fenetre: { width: fen.getSize()[0], height: fen.getSize()[1] } }) }); } catch { /* on ferme quand même */ } });
     fen.loadFile(path.join(__dirname, '../ecran/index.html'));
     let dernierAvis = ''; setInterval(() => { if (!D) return; try { const e = D.ecritures, r = D.rev, n = D.reunirCopies(CONFLIT), appris = D.synchroniser(); if (D.ecritures !== e) nuage.aEcrit(D.rev); else if (D.rev !== r) nuage.recu(D.rev); if (appris || n) { pousser(); dire('message', n ? 'Deux versions du fichier ont été réunies.' : 'Aurum a été mis à jour depuis un autre ordinateur.'); avertir(); } dernierAvis = ''; } catch (e) { if (e.deplace || e.recent) verrouiller(); else if (!e.code && dernierAvis !== e.message) dire('message', dernierAvis = e.message); /* une seule fois, pas en boucle */ } }, 5000);
-    setInterval(() => D && cours.direct(D), 3e5); setInterval(() => D && cours.actualiser(D), 36e5);
+    setInterval(() => D && cours.direct(D), 3e5); setInterval(() => D && cours.actualiser(D), 36e5); setInterval(relire, 36e5);
     setTimeout(() => maj.verifier(), 3000); setInterval(() => (maj.etat.auto || maj.etat.etat !== 'dispo') && maj.verifier(), 216e5);
   });
   app.on('window-all-closed', () => app.quit());

@@ -12,7 +12,7 @@ Toi | tu vérifies et tu valides
 Tes comptes | soldes, intérêts et loyers
 ```
 
-Le fichier ne part pas sur Internet. Aurum n’a pas le mot de passe de ta banque et ne va rien chercher seul. C’est toi qui apportes le relevé.
+Le fichier ne part pas sur Internet. Aurum n’a pas le mot de passe de ta banque. C’est toi qui apportes le relevé, ou tu [relies ta banque](banques.md) pour qu’il arrive seul.
 
 ## 1. Télécharger le fichier à la banque
 1. Connecte-toi au **site** de ta banque, plutôt qu’à son application : le téléchargement y est souvent plus facile à trouver.

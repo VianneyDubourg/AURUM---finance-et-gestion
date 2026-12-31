@@ -310,7 +310,7 @@
     return (v < 0 && /[1-9]/.test(s) ? '−' : '') + s + '\u00a0' + (c ? code : MONNAIES[code]?.[1] ?? code);
   }
   const signe = (v, code, k) => { const s = format(v, code, k); return /[1-9]/.test(s) && v > 0 ? '+\u00a0' + s : s.replace('−', '−\u00a0'); };
-  const dateLongue = d => new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(d + 'T00:00:00Z')).replace(/^1 /, '1er ');
+  const LONGUE = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }), dateLongue = d => LONGUE.format(new Date(d + 'T00:00:00Z')).replace(/^1 /, '1er ');
   const pct = (v, k = 1) => new Intl.NumberFormat('fr-FR', { maximumFractionDigits: k, minimumFractionDigits: 0 }).format(v).replace('-', '−') + '\u00a0%';
   const simple = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim().replace(/\s+/g, ' ');
 
