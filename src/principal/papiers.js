@@ -21,7 +21,7 @@ function poserPdf(v, pdf, vieux, nom, base, date, par, plus = {}) {
   const fichier = `${propre(h.D.lire('biens', v.bien).nom)} ${v.bien.slice(0, 4)}/${base}`, p = path.join(h.docs(), fichier); fs.mkdirSync(path.dirname(p), { recursive: true }); let bouge = false;
   try { if (vieux && vieux !== p && fs.existsSync(vieux)) { fs.renameSync(vieux, p); bouge = true; } remplacer(p, pdf); }
   catch (e) { if (bouge) try { fs.renameSync(p, vieux); } catch { /* il reste sous son nouveau nom */ } if (['EPERM', 'EBUSY', 'EACCES'].includes(e.code)) throw new Error('Le document est ouvert dans un autre logiciel. Ferme-le, puis réessaie.'); throw e; }
-  const avant = vieux && vieux !== p ? path.relative(h.docs(), vieux) : null; h.range?.(fichier, avant); try { h.D.ecrire([{ c: 'documents', id: v.id, v: { bien: v.bien, nom: `${nom}.pdf`, fichier, taille: pdf.length, date, empreinte: v.empreinte, ...plus } }], null, par); } catch (e) { h.deranger?.([fichier, avant]); throw e; }
+  const avant = vieux && vieux !== p ? path.relative(h.docs(), vieux) : null; h.range?.(fichier, avant, v.empreinte); try { h.D.ecrire([{ c: 'documents', id: v.id, v: { bien: v.bien, nom: `${nom}.pdf`, fichier, taille: pdf.length, date, empreinte: v.empreinte, ...plus } }], null, par); } catch (e) { h.deranger?.([fichier, avant]); throw e; }
 }
 async function poserBilan(bien, annee) {
   const a = h.moi(); h.D.exiger(h.acces, 'documents'); h.toucher('biens', bien); const E = h.D, v = Bil.preparer(h.D, bien, annee, K.jourLocal()), vieux = v.fait && fichierDoc('documents', v.id); if (v.vide) throw new Error(`Rien n’est noté pour ${annee} : ni loyer, ni recette, ni frais daté.`); if (v.fait?.pareil && await h.existe(vieux)) return v.id;

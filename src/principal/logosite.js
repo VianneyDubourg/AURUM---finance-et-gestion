@@ -5,6 +5,6 @@ async function chercher(site, { lire, image, petit, large }) { // lire : une adr
   for (const d of debuts) try { const { b, url } = await lire(d); u = new URL(url); for (const m of b.toString('utf8').matchAll(/<link\b[^>]*>/gi)) { const rel = /rel=["']?([^"'>]*)/i.exec(m[0])?.[1] || '', href = /href=["']?([^"'\s>]+)/i.exec(m[0])?.[1]; if (href && /icon/i.test(rel) && !/mask/i.test(rel) && !/\.svg/i.test(href)) essais.push([/apple/i.test(rel) ? 999 : Number(/sizes=["']?(\d+)/i.exec(m[0])?.[1] || 1), new URL(href.replace(/&amp;/g, '&'), url).href]); } break; } catch { /* on tente les adresses habituelles */ }
   essais.sort((a, b) => b[0] - a[0]); let mieux = null;
   for (const x of [...essais.map(e => e[1]), new URL('/apple-touch-icon.png', u).href, new URL('/favicon.ico', u).href].slice(0, 8)) try { const i = await image((await lire(x)).b); if (i && large(i) >= 57) return petit(i); if (i && large(i) > (mieux ? large(mieux) : 0)) mieux = i; } catch { /* suivante */ }
-  if (mieux) return mieux; throw new Error('Pas de logo trouvé sur ce site. Tu peux choisir une image.');
+  if (mieux) return petit(mieux); throw new Error('Pas de logo trouvé sur ce site. Tu peux choisir une image.');
 }
 module.exports = { icoPng, chercher };

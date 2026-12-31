@@ -44,13 +44,13 @@ const ici = {
   }
 };
 const docs = new Documents({
-  nuage: () => nuage, adresse: () => conf.memoire?.url, file: () => conf.file || [], garder: file => garder({ file }),
+  nuage: () => nuage, adresse: () => conf.memoire?.url, file: () => conf.file || [], garder: file => garder({ file }), fiches: f => D ? Object.keys(FICHIERS).flatMap(c => Object.values(D.liste(c)).filter(d => d.fichier === f)) : null,
   envoyer: async (N, url, de) => parFichier('envoyer', { url: N.permis(url), entetes: { Authorization: N.cle }, de }), prendre: async (N, url, vers, etag) => parFichier('prendre', { url: N.permis(url), entetes: { Authorization: N.cle, 'Accept-Encoding': 'identity', ...(etag ? { 'If-None-Match': etag } : {}) }, vers })
 });
 const synchro = new Synchro({ docs, nuage: () => nuage, memoire: () => conf.memoire, garder: () => garder({}), ici, change: () => dire('nuage', synchro.etat) });
 
 function entrer(E, a) { E.sauvegardes = path.join(SAUVEGARDES, E.id); D = E; acces = a; essais = 0; garder({ dernier: a, idFichier: E.id }); D.sauver(fs.readFileSync(FICHIER, 'utf8')); if (conf.memoire?.recu) { conf.memoire.recu = false; garder({}); } cours.actualiser(D); setTimeout(() => synchro.lancer(), 0); setTimeout(avertir, 300); return etat(); }
-function verrouiller() { fs.rmSync(IMPORT); lus = null; D = null; acces = null; dire('verrou', debut()); }
+function verrouiller() { clearTimeout(apres); apres = null; fs.rmSync(IMPORT); lus = null; D = null; acces = null; dire('verrou', debut()); }
 function debut() {
   const base = { infos: infos(), connecte: !!nuage, chemin: infos().chemin }; if (!conf.idFichier) return { ecran: 'premier', ...base };
   try { const x = local(); return { ecran: 'verrou', dernier: conf.dernier, hello: natif.empreinteDispo() ? Object.keys(conf.hello?.[x.id] || {}) : [], acces: Object.entries(x.serrures).filter(([, s]) => !s.sup).map(([id, s]) => ({ id, nom: s.nom })), ...base }; }
@@ -67,9 +67,15 @@ async function enPdf(html, photos = {}) { // la page est imprimée par Android, 
   const page = nommer('page.html'), vers = path.join(path.dirname(page), 'page.pdf'); fs.writeFileSync(page, html.replaceAll('aurum-pdf://photo/', 'https://aurum.local/photo/'));
   try { const r = await demander('pdf', { page, vers, photos }); if (!r.fait) throw new Error('Le PDF n’a pas pu être fabriqué. Réessaie.'); return fs.readFileSync(vers); } finally { fs.rmSync(path.dirname(page)); }
 }
-async function mail({ a, sujet, corps, fichier, doc }) { const joint = fichier ? { fichier: await docs.assurer(fichier), nom: D.lire(...doc)?.nom } : {}; const r = await demander('mail', { a, sujet, corps, ...joint }); if (!r.fait) throw new Error('Aucune appli de mail n’est installée. Utilise « Copier le texte ».'); }
-const { P, fichierDoc } = papiers({ get D() { return D; }, get acces() { return acces; }, moi, admin, toucher, fait, etat, enPdf, mail, docs: () => DOCS, vignettes: () => VIGNETTES, temp: () => IMPORT, existe: p => docs.existe(p), jeter: async p => docs.jeter(p), cours: () => cours.actualiser(D), signaler: () => { fait(); pousser(); }, range: (f, vieux) => docs.range(f, vieux), deranger: l => docs.deranger(l) });
-const choisir = async x => { const r = await demander('choisir', { dossier: path.dirname(nommer('x')), ...x }); if (r.erreur) throw new Error(r.erreur); return r.fichiers?.length ? r.fichiers : null; };
+const encoreOuvert = (E, a, c, id) => { if (!D || D !== E || acces !== a) throw new Error('Aurum est verrouillé.'); fichierDoc(c, id); }; // un téléchargement a pu durer
+async function mail({ a, sujet, corps, fichier, doc }) { const E = D, a0 = acces, joint = fichier ? { fichier: await docs.assurer(fichier) } : {}; if (fichier) { encoreOuvert(E, a0, ...doc); joint.nom = D.lire(...doc).nom; } const r = await demander('mail', { a, sujet, corps, ...joint }); if (!r.fait) throw new Error('Aucune appli de mail n’est installée. Utilise « Copier le texte ».'); }
+const { P, fichierDoc } = papiers({ get D() { return D; }, get acces() { return acces; }, moi, admin, toucher, fait, etat, enPdf, mail, docs: () => DOCS, vignettes: () => VIGNETTES, temp: () => IMPORT, existe: p => docs.existe(p), jeter: async p => docs.jeter(p), cours: () => cours.actualiser(D), signaler: () => { fait(); pousser(); }, range: (...x) => docs.range(...x), deranger: l => docs.deranger(l) });
+// Une photo prise après une longue absence ne doit pas disparaître avec le verrouillage : elle est d'abord rangée, puis Aurum se verrouille.
+let enChoix = 0, choisis = false, apres = null; const verrouApres = n => { clearTimeout(apres); apres = setTimeout(() => { apres = null; if (D) verrouiller(); }, n); };
+const choisir = async x => {
+  let r = {}; enChoix++; try { r = await demander('choisir', { dossier: path.dirname(nommer('x')), ...x }); } finally { enChoix--; choisis = !!r.fichiers?.length && !visible(); if (apres) verrouApres(r.fichiers?.length ? 12e4 : 0); }
+  if (r.erreur) throw new Error(r.erreur); return r.fichiers?.length ? r.fichiers : null;
+};
 // Une image réduite pour un logo, dessinée par la page.
 const dessiner = async b => { try { return await createImageBitmap(new Blob([b])); } catch { const g = Logo.icoPng(b); try { return g && await createImageBitmap(new Blob([g])); } catch { return null; } } };
 const petite = i => { const q = Math.min(1, 128 / Math.max(i.width, i.height)), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(i.width * q)); c.height = Math.max(1, Math.round(i.height * q)); const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(i, 0, 0, c.width, c.height); return c.toDataURL('image/png'); };
@@ -114,8 +120,8 @@ const F = {
   },
   // Photos et documents
   fichiersChoisir: async photo => { moi(); return choisir({ photo: !!photo, camera: true, max: 2e8 }); },
-  fichiersAjouter: (c, parent, chemins, quoi) => { const r = P.fichiersAjouter(c, parent, chemins, quoi); for (const x of chemins) if (x.startsWith(IMPORT + '/')) fs.rmSync(path.dirname(x)); return r; },
-  fichierOuvrir: async (c, id) => { const x = fichierDoc(c, id); if (!OUVRABLES.test(x)) throw new Error('Ce type de fichier s’ouvre seulement sur ton ordinateur.'); const p = await docs.assurer(x); const r = await demander('voir', { fichier: p, nom: D?.lire(c, id)?.nom }); if (!r.fait) throw new Error('Aucune appli de ce téléphone ne peut ouvrir ce fichier.'); },
+  fichiersAjouter: (c, parent, chemins, quoi) => { const r = P.fichiersAjouter(c, parent, chemins, quoi); choisis = false; if (apres) verrouApres(1500); for (const x of chemins) if (x.startsWith(IMPORT + '/')) fs.rmSync(path.dirname(x)); return r; },
+  fichierOuvrir: async (c, id) => { const x = fichierDoc(c, id); if (!OUVRABLES.test(x)) throw new Error('Ce type de fichier s’ouvre seulement sur ton ordinateur.'); const E = D, a = acces, p = await docs.assurer(x); encoreOuvert(E, a, c, id); const r = await demander('voir', { fichier: p, nom: D.lire(c, id).nom }); if (!r.fait) throw new Error('Aucune appli de ce téléphone ne peut ouvrir ce fichier.'); },
   // Une vignette : celle déjà faite ici, sinon celle de Nextcloud, sinon la photo entière, que la page réduit. Pour un PDF, toujours la vraie photo.
   photo: async (c, id, taille) => {
     const p = fichierDoc(c, id), v = path.join(VIGNETTES, `${id}${taille}.jpg`); if (!IMAGES.test(p)) throw new Error('Ce fichier n’est pas une photo.'); if (['v', 'b', 'p'].includes(taille) && fs.existsSync(v)) return { petite: fs.readFileSync(v) };
@@ -157,6 +163,6 @@ globalThis.aurum = {
 
 // Rien ne tourne quand l'appli n'est pas à l'écran. Au retour, on se remet à jour, et on verrouille si elle est restée longtemps de côté.
 let cachee = 0; const visible = () => document.visibilityState === 'visible';
-document.addEventListener('visibilitychange', () => { if (!visible()) { cachee = Date.now(); return; } if (D && cachee && Date.now() - cachee > VEILLE) verrouiller(); synchro.lancer(); if (D) cours.direct(D); });
+document.addEventListener('visibilitychange', () => { if (!visible()) { cachee = Date.now(); return; } if (D && cachee && Date.now() - cachee > VEILLE) { if (enChoix || choisis) verrouApres(12e4); else verrouiller(); } choisis = false; synchro.lancer(); if (D) cours.direct(D); });
 setInterval(() => visible() && synchro.lancer(), 2e4); setInterval(() => visible() && D && cours.direct(D), 3e5); setInterval(() => visible() && D && cours.actualiser(D), 36e5);
 fs.rmSync(IMPORT); setTimeout(() => synchro.lancer(), 0); setTimeout(() => F.majVerifier(), 4000); setInterval(() => visible() && F.majVerifier(), 216e5);

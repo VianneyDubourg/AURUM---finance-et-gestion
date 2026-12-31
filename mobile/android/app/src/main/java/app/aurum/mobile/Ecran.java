@@ -64,6 +64,7 @@ public class Ecran extends Activity {
         pont = new Pont(this, vue);
         vue.addJavascriptInterface(pont, "natif");
         setContentView(vue);
+        if (b != null) cliche = b.getString("cliche");
         vue.loadUrl(ICI + "ecran/index.html");
     }
 
@@ -137,7 +138,8 @@ public class Ecran extends Activity {
 
     @Override protected void onActivityResult(int code, int resultat, Intent d) {
         super.onActivityResult(code, resultat, d);
-        if (code != CHOISIR || choix == null) return;
+        if (code == CHOISIR && choix == null && resultat == RESULT_OK) sauver(cliche); // Android a arrêté l'appli pendant la photo
+        if (code != CHOISIR || choix == null) { cliche = null; return; }
         final String demande = choix, prise = cliche;
         final JSONObject o = options;
         choix = null;
@@ -158,6 +160,28 @@ public class Ecran extends Activity {
             catch (Exception | OutOfMemoryError e) { pont.repondre(demande, Pont.objet("erreur", "Ce fichier ne se laisse pas lire.")); }
         }).start();
     }
+    /** La page est repartie de zéro : la photo va dans la galerie, avant que le dossier provisoire soit vidé. */
+    private void sauver(String prise) {
+        File f = new File(getCacheDir(), "sauvee" + System.currentTimeMillis() + ".jpg");
+        boolean la = false;
+        try { File p = prise == null ? null : pont.fichier(prise); la = p != null && p.length() > 0 && p.renameTo(f); } catch (IOException e) { /* rien à sauver */ }
+        final boolean photo = la;
+        new Thread(() -> {
+            boolean ok = false;
+            if (photo && Build.VERSION.SDK_INT >= 29) try {
+                android.content.ContentValues v = new android.content.ContentValues();
+                v.put(MediaStore.MediaColumns.DISPLAY_NAME, new File(prise).getName());
+                v.put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg");
+                v.put(MediaStore.MediaColumns.RELATIVE_PATH, "Pictures/Aurum");
+                Uri u = getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v);
+                if (u != null) try (InputStream e = new java.io.FileInputStream(f); OutputStream s = getContentResolver().openOutputStream(u)) { byte[] b = new byte[65536]; for (int n; (n = e.read(b)) > 0; ) s.write(b, 0, n); ok = true; }
+            } catch (IOException | RuntimeException e) { /* dit plus bas */ }
+            f.delete();
+            final String t = ok ? "Android a fermé Aurum pendant la photo. Elle est dans ta galerie : ajoute-la depuis là." : "Android a fermé Aurum pendant ton choix. Recommence l’ajout.";
+            runOnUiThread(() -> android.widget.Toast.makeText(getApplicationContext(), t, android.widget.Toast.LENGTH_LONG).show());
+        }).start();
+    }
+    @Override protected void onSaveInstanceState(Bundle b) { super.onSaveInstanceState(b); if (choix != null) b.putString("cliche", cliche); }
     private static final class TropGros extends IOException { TropGros(String nom) { super(nom); } }
 
     private String copier(Uri u, String dossier, boolean photo, long max) throws IOException {

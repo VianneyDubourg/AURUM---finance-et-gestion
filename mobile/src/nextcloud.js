@@ -59,8 +59,8 @@ class Synchro {
   poser(etat, detail = '') { if (etat === this.etat && detail === this.detail) return; this.etat = etat; this.detail = detail; this.change(); }
   get attend() { if (this.docs?.attend) return true; try { return this.ici.rev() !== this.memoire().rev; } catch { return false; } }
   lancer() { this.encore = true; return this.tour ||= (async () => { try { while (this.encore) { this.encore = false; await this.passer(); } } finally { this.tour = null; } })(); }
-  // Le fichier Aurum d'abord, puis les documents : un gros document ne retient jamais les comptes.
-  async finir(change) { if (!this.docs?.attend) return this.poser('ajour'); this.poser('envoi'); const souci = await this.docs.vider(() => !change()); if (change()) return; this.poser(this.docs.attend ? 'attente' : 'ajour', souci); }
+  // Le fichier Aurum d'abord, puis les documents : un changement de comptes passe entre deux documents.
+  async finir(change) { if (!this.docs?.attend) return this.poser('ajour'); this.poser('envoi'); const neuf = () => { try { return this.ici.rev() !== this.memoire().rev; } catch { return false; } }, souci = await this.docs.vider(() => !change() && !neuf()); if (change()) return; if (neuf()) { this.encore = true; return; } this.poser(this.docs.attend ? 'attente' : 'ajour', souci); }
   async passer() {
     const N = this.nuage(), m = this.memoire(), change = () => { const autre = this.memoire() !== m; if (autre) this.encore = true; return autre || this.nuage() !== N; }; if (!N || !m?.url) return; // un autre fichier choisi entre-temps : ce tour ne vaut plus rien
     try {
