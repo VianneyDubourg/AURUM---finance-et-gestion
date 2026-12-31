@@ -1,6 +1,6 @@
 // De quoi piloter l'appli dans un vrai Android : la page par Playwright, le reste (fenêtres du système, boutons) par adb.
 const { _android } = require('playwright'), { execSync } = require('node:child_process'), fs = require('node:fs'), path = require('node:path');
-const PKG = 'app.aurum.mobile.essai', adb = c => execSync('adb ' + c, { encoding: 'utf8', timeout: 60000 }), dormir = n => new Promise(r => setTimeout(r, n));
+const PKG = 'app.aurum.mobile.essai', adb = c => execSync('adb ' + c, { encoding: 'utf8', timeout: 60000, maxBuffer: 5e7 }), dormir = n => new Promise(r => setTimeout(r, n));
 module.exports = cap => {
   fs.mkdirSync(cap, { recursive: true }); let d;
   const photo = n => fs.writeFileSync(path.join(cap, n + '.png'), execSync('adb exec-out screencap -p', { maxBuffer: 5e7 })), devant = () => /(?:topResumedActivity|mResumedActivity|ResumedActivity)[^\n]*?([\w.]+)\//.exec(adb('shell dumpsys activity activities'))?.[1], attendre = async (f, q, n = 30) => { for (let i = 0; i < n; i++) { if (await f()) return; await dormir(1000); } throw new Error('Trop long : ' + q); };
