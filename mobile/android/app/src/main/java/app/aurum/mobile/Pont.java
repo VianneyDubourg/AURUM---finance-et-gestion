@@ -23,9 +23,12 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyStore;
+import java.util.HashMap;
 import java.util.Iterator;
+import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import javax.crypto.Cipher;
@@ -92,6 +95,20 @@ final class Pont {
             return "";
         } catch (IOException e) { return "ENOSPC"; }
     }
+    @JavascriptInterface public String dupliquer(String a, String b, boolean seul) {
+        try {
+            File x = fichier(a), y = fichier(b);
+            if (!x.isFile()) return "ENOENT";
+            if (seul && y.exists()) return "EEXIST";
+            if (y.getParentFile() != null) y.getParentFile().mkdirs();
+            try (FileInputStream e = new FileInputStream(x); FileOutputStream s = new FileOutputStream(y)) { byte[] t = new byte[65536]; for (int n; (n = e.read(t)) > 0; ) s.write(t, 0, n); s.getFD().sync(); }
+            catch (IOException e) { y.delete(); return "ENOSPC"; }
+            return "";
+        } catch (IOException e) { return "EIO"; }
+    }
+    @JavascriptInterface public String debut(String p, int n) {
+        try (FileInputStream e = new FileInputStream(fichier(p))) { byte[] b = new byte[Math.min(n, 4096)]; int k = Math.max(0, e.read(b)); return Base64.encodeToString(b, 0, k, Base64.NO_WRAP); } catch (IOException e) { return null; }
+    }
     @JavascriptInterface public String renommer(String a, String b) { try { File f = fichier(a); return !f.exists() ? "ENOENT" : f.renameTo(fichier(b)) ? "" : "EIO"; } catch (IOException e) { return "EIO"; } }
     @JavascriptInterface public void oter(String p) { try { File f = fichier(p); if (!f.equals(racine.getCanonicalFile())) effacer(f); } catch (IOException e) { /* rien à enlever */ } }
     private void effacer(File f) { File[] l = f.listFiles(); if (l != null) for (File x : l) effacer(x); f.delete(); }
@@ -122,17 +139,28 @@ final class Pont {
             JSONObject o = new JSONObject(x);
             switch (action) {
                 case "http": http(n, o); break;
-                case "choisir": fil.post(() -> ecran.choisir(n, o.optString("dossier", "/import"))); break;
+                case "envoyer": envoyer(n, o); break;
+                case "prendre": recevoir(n, o); break;
+                case "choisir": fil.post(() -> ecran.choisir(n, o)); break;
+                case "voir": fil.post(() -> voir(n, o)); break;
+                case "mail": fil.post(() -> mail(n, o)); break;
+                case "pdf": pdf(n, o); break;
                 case "empreinteGarder": case "empreinteRendre": fil.post(() -> empreinte(n, o, action.endsWith("Garder"))); break;
                 default: repondre(n, objet("erreur", "inconnu"));
             }
         } catch (JSONException | IllegalArgumentException e) { repondre(n, objet("erreur", "demande")); }
     }
-    private void http(String n, JSONObject o) throws JSONException {
-        String m = o.optString("methode", "GET");
+    private Request.Builder requete(JSONObject o) throws JSONException {
         Request.Builder q = new Request.Builder().url(o.getString("url")).header("User-Agent", "Aurum (Android)"); // le nom que Nextcloud montre dans sa liste d'appareils
         JSONObject e = o.optJSONObject("entetes");
         if (e != null) for (Iterator<String> i = e.keys(); i.hasNext(); ) { String k = i.next(); if (!"Content-Type".equalsIgnoreCase(k)) q.header(k, e.getString(k)); }
+        return q;
+    }
+    private static JSONObject entetes(Response r) throws JSONException { JSONObject h = new JSONObject(); for (String k : r.headers().names()) h.put(k.toLowerCase(java.util.Locale.ROOT), r.header(k)); return h; }
+    private void http(String n, JSONObject o) throws JSONException {
+        String m = o.optString("methode", "GET");
+        Request.Builder q = requete(o);
+        JSONObject e = o.optJSONObject("entetes");
         String sorte = e == null ? null : e.optString("Content-Type", null);
         RequestBody corps = o.has("corps") ? RequestBody.create(o.getString("corps").getBytes(StandardCharsets.UTF_8), sorte == null ? null : MediaType.parse(sorte)) : null;
         q.method(m, corps);
@@ -141,12 +169,82 @@ final class Pont {
             @Override public void onFailure(Call c, IOException x) { repondre(n, objet("erreur", "reseau")); }
             @Override public void onResponse(Call c, Response r) {
                 try (Response s = r) {
-                    JSONObject h = new JSONObject();
-                    for (String k : s.headers().names()) h.put(k.toLowerCase(java.util.Locale.ROOT), s.header(k));
-                    repondre(n, new JSONObject().put("statut", s.code()).put("entetes", h).put("corps", new String(s.body().bytes(), StandardCharsets.UTF_8)));
+                    repondre(n, new JSONObject().put("statut", s.code()).put("entetes", entetes(s)).put("corps", new String(s.body().bytes(), StandardCharsets.UTF_8)));
                 } catch (IOException | JSONException x) { repondre(n, objet("erreur", "reseau")); }
             }
         });
+    }
+
+    // Un fichier entier vers Nextcloud, ou dans l'autre sens, sans jamais le garder en mémoire.
+    private void envoyer(String n, JSONObject o) throws JSONException {
+        File f;
+        try { f = fichier(o.getString("de")); } catch (IOException x) { repondre(n, objet("erreur", "demande")); return; }
+        internet.newBuilder().readTimeout(120, TimeUnit.SECONDS).writeTimeout(60, TimeUnit.SECONDS).build().newCall(requete(o).put(RequestBody.create(f, MediaType.parse("application/octet-stream"))).build()).enqueue(new Callback() {
+            @Override public void onFailure(Call c, IOException x) { repondre(n, objet("erreur", "reseau")); }
+            @Override public void onResponse(Call c, Response r) { try (Response s = r) { repondre(n, new JSONObject().put("statut", s.code()).put("entetes", entetes(s))); } catch (JSONException x) { repondre(n, objet("erreur", "reseau")); } }
+        });
+    }
+    private void recevoir(String n, JSONObject o) throws JSONException {
+        File f;
+        try { f = fichier(o.getString("vers")); } catch (IOException x) { repondre(n, objet("erreur", "demande")); return; }
+        boolean suivre = o.optBoolean("suivre");
+        int delai = o.optInt("delai", 60);
+        OkHttpClient.Builder b = internet.newBuilder().followRedirects(suivre).readTimeout(delai, TimeUnit.SECONDS);
+        if (suivre) b.callTimeout(delai * 2L, TimeUnit.SECONDS); // une page de site : pas plus longtemps
+        b.build().newCall(requete(o).build()).enqueue(new Callback() {
+            @Override public void onFailure(Call c, IOException x) { repondre(n, objet("erreur", "reseau")); }
+            @Override public void onResponse(Call c, Response r) {
+                File t = new File(f.getPath() + ".recu" + n); // le fichier n'apparaît que complet
+                boolean ecrit = true;
+                try (Response s = r) {
+                    if (s.code() == 200) {
+                        File d = f.getParentFile();
+                        if (d != null) d.mkdirs();
+                        try (InputStream e = s.body().byteStream(); FileOutputStream w = new FileOutputStream(t)) {
+                            byte[] p = new byte[65536];
+                            long total = 0;
+                            for (int k; (k = e.read(p)) > 0; ) { total += k; if (suivre && total > 5_000_000) throw new IOException(); ecrit = false; w.write(p, 0, k); ecrit = true; }
+                            ecrit = false;
+                            w.getFD().sync();
+                        }
+                        if (!t.renameTo(f)) throw new IOException();
+                    }
+                    repondre(n, new JSONObject().put("statut", s.code()).put("entetes", entetes(s)).put("url", s.request().url().toString()));
+                } catch (IOException | JSONException x) { t.delete(); repondre(n, objet("erreur", ecrit ? "reseau" : "place")); }
+            }
+        });
+    }
+
+    // --- Documents : les montrer, les joindre à un mail, en fabriquer ---
+    private Uri preter(JSONObject o) { return Partage.adresse(ecran, o.optString("fichier"), o.optString("nom")); }
+    private void voir(String n, JSONObject o) {
+        Uri u = preter(o);
+        try { ecran.startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(u, Partage.sorte(o.optString("fichier"))).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)); repondre(n, objet("fait", true)); }
+        catch (RuntimeException e) { repondre(n, new JSONObject()); }
+    }
+    private void mail(String n, JSONObject o) { // un brouillon dans l'appli de mail : rien ne part tout seul
+        String a = o.optString("a"), sujet = o.optString("sujet"), corps = o.optString("corps");
+        Uri vers = Uri.parse("mailto:" + Uri.encode(a, "@") + "?subject=" + Uri.encode(sujet) + "&body=" + Uri.encode(corps));
+        Intent i;
+        if (o.has("fichier")) {
+            Uri u = preter(o);
+            i = new Intent(Intent.ACTION_SEND).setType(Partage.sorte(o.optString("fichier"))).putExtra(Intent.EXTRA_STREAM, u).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            i.setClipData(ClipData.newRawUri("Aurum", u));
+            i.setSelector(new Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:"))); // seulement les applis de mail
+        } else i = new Intent(Intent.ACTION_SENDTO, vers);
+        if (!a.isEmpty()) i.putExtra(Intent.EXTRA_EMAIL, new String[] { a });
+        i.putExtra(Intent.EXTRA_SUBJECT, sujet).putExtra(Intent.EXTRA_TEXT, corps);
+        try { ecran.startActivity(i); repondre(n, objet("fait", true)); } catch (RuntimeException e) { repondre(n, new JSONObject()); }
+    }
+    private void pdf(String n, JSONObject o) throws JSONException {
+        try {
+            byte[] b = Base64.decode(String.valueOf(lire(o.getString("page"))), Base64.NO_WRAP);
+            File vers = fichier(o.getString("vers"));
+            Map<String, File> photos = new HashMap<>();
+            JSONObject p = o.optJSONObject("photos");
+            if (p != null) for (Iterator<String> i = p.keys(); i.hasNext(); ) { String k = i.next(); photos.put(k, fichier(p.getString(k))); }
+            fil.post(() -> { try { new Pdf(ecran, new String(b, StandardCharsets.UTF_8), vers, photos, bien -> repondre(n, objet("fait", bien))); } catch (IOException | RuntimeException e) { repondre(n, new JSONObject()); } });
+        } catch (IOException e) { repondre(n, new JSONObject()); }
     }
 
     // --- Secrets : chiffrés par une clé que le téléphone ne laisse jamais sortir ---

@@ -1,13 +1,22 @@
 package app.aurum.mobile;
 
+import android.Manifest;
 import android.app.Activity;
+import android.content.ClipData;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.database.Cursor;
+import android.graphics.Bitmap;
+import android.graphics.ImageDecoder;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.provider.MediaStore;
 import android.provider.OpenableColumns;
+import android.webkit.MimeTypeMap;
+import android.webkit.PermissionRequest;
 import android.webkit.RenderProcessGoneDetail;
+import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
@@ -19,7 +28,9 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -27,10 +38,12 @@ import org.json.JSONObject;
 /** Une seule page, lue dans l'appli. Elle ne peut rien charger d'autre : Internet passe par le pont. */
 public class Ecran extends Activity {
     static final String ICI = "https://aurum.local/";
-    private static final int CHOISIR = 1;
+    private static final int CHOISIR = 1, FILMER = 2;
     private WebView vue;
     private Pont pont;
-    private String choix, dossierChoix;
+    private String choix, cliche;
+    private JSONObject options;
+    private PermissionRequest video;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -45,7 +58,9 @@ public class Ecran extends Activity {
         r.setTextZoom(Math.min(130, Math.round(getResources().getConfiguration().fontScale * 100)));
         vue.setBackgroundColor(0xfff3f6fb);
         vue.setOverScrollMode(WebView.OVER_SCROLL_NEVER);
+        r.setMediaPlaybackRequiresUserGesture(false); // l'image de la caméra s'affiche dès qu'elle arrive
         vue.setWebViewClient(new Client());
+        vue.setWebChromeClient(new Chrome());
         pont = new Pont(this, vue);
         vue.addJavascriptInterface(pont, "natif");
         setContentView(vue);
@@ -70,6 +85,7 @@ public class Ecran extends Activity {
             if (c.endsWith(".css")) return "text/css";
             if (c.endsWith(".svg")) return "image/svg+xml";
             if (c.endsWith(".png")) return "image/png";
+            if (c.endsWith(".webp")) return "image/webp";
             if (c.endsWith(".woff2")) return "font/woff2";
             return "application/octet-stream";
         }
@@ -77,45 +93,96 @@ public class Ecran extends Activity {
         @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) { recreate(); return true; } // Android manquait de mémoire
     }
 
-    /** Ouvre le choix de fichiers d'Android, puis copie ce qui est choisi dans l'appli. */
-    void choisir(String demande, String dossier) {
+    /** Ouvre le choix de fichiers d'Android, avec l'appareil photo si la page le propose, puis copie ce qui est choisi dans l'appli. */
+    void choisir(String demande, JSONObject o) {
+        if (choix != null) pont.repondre(choix, new JSONObject()); // un choix resté sans réponse
         choix = demande;
-        dossierChoix = dossier;
-        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
-        try { startActivityForResult(i, CHOISIR); } catch (RuntimeException e) { choix = null; pont.repondre(demande, Pont.objet("erreur", "Ce téléphone n’a pas de quoi choisir un fichier.")); }
+        options = o;
+        if (o.optBoolean("camera") && aCamera() && checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) requestPermissions(new String[] { Manifest.permission.CAMERA }, CHOISIR);
+        else ouvrirChoix();
+    }
+    private boolean aCamera() { return getPackageManager().hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY); }
+    private void ouvrirChoix() {
+        boolean photos = options.optBoolean("photo");
+        cliche = null;
+        Intent i = new Intent(photos ? Intent.ACTION_GET_CONTENT : Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(photos ? "image/*" : "*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+        if (options.optBoolean("camera") && aCamera() && checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) try {
+            cliche = options.optString("dossier") + "/Photo " + new java.text.SimpleDateFormat("yyyy-MM-dd HH-mm-ss", java.util.Locale.ROOT).format(new java.util.Date()) + ".jpg";
+            pont.fichier(cliche).getParentFile().mkdirs();
+            Uri u = Partage.adresse(this, cliche, null);
+            Intent c = new Intent(MediaStore.ACTION_IMAGE_CAPTURE).putExtra(MediaStore.EXTRA_OUTPUT, u).addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            c.setClipData(ClipData.newRawUri("Aurum", u));
+            i = Intent.createChooser(i, photos ? "Ajouter une photo" : "Ajouter un document").putExtra(Intent.EXTRA_INITIAL_INTENTS, new Intent[] { c });
+        } catch (IOException e) { cliche = null; }
+        try { startActivityForResult(i, CHOISIR); } catch (RuntimeException e) { String d = choix; choix = null; pont.repondre(d, Pont.objet("erreur", "Ce téléphone n’a pas de quoi choisir un fichier.")); }
+    }
+    @Override public void onRequestPermissionsResult(int code, String[] p, int[] r) {
+        super.onRequestPermissionsResult(code, p, r);
+        if (code == CHOISIR && choix != null) ouvrirChoix(); // refusée : on peut toujours choisir un fichier
+        if (code == FILMER && video != null) { PermissionRequest q = video; video = null; if (r.length > 0 && r[0] == PackageManager.PERMISSION_GRANTED) q.grant(new String[] { PermissionRequest.RESOURCE_VIDEO_CAPTURE }); else q.deny(); }
+    }
+    /** La caméra de l'état des lieux guidé : l'image seulement, jamais le son. */
+    private final class Chrome extends WebChromeClient {
+        @Override public void onPermissionRequest(PermissionRequest q) {
+            boolean image = false;
+            for (String x : q.getResources()) image |= PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(x);
+            if (!image || !"aurum.local".equals(q.getOrigin().getHost())) { q.deny(); return; }
+            if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) { q.grant(new String[] { PermissionRequest.RESOURCE_VIDEO_CAPTURE }); return; }
+            if (video != null) video.deny();
+            video = q;
+            requestPermissions(new String[] { Manifest.permission.CAMERA }, FILMER);
+        }
+        @Override public void onPermissionRequestCanceled(PermissionRequest q) { if (video == q) video = null; }
     }
 
     @Override protected void onActivityResult(int code, int resultat, Intent d) {
         super.onActivityResult(code, resultat, d);
         if (code != CHOISIR || choix == null) return;
-        final String demande = choix, dossier = dossierChoix;
+        final String demande = choix, prise = cliche;
+        final JSONObject o = options;
         choix = null;
-        final java.util.List<Uri> l = new java.util.ArrayList<>();
+        cliche = null;
+        final List<Uri> l = new ArrayList<>();
         if (resultat == RESULT_OK && d != null) {
             if (d.getClipData() != null) for (int i = 0; i < d.getClipData().getItemCount() && i < 40; i++) l.add(d.getClipData().getItemAt(i).getUri());
             else if (d.getData() != null) l.add(d.getData());
         }
+        final boolean photographiee = resultat == RESULT_OK && prise != null;
         new Thread(() -> {
             JSONArray r = new JSONArray();
             try {
-                for (int i = 0; i < l.size(); i++) r.put(copier(l.get(i), dossier + "/" + i));
+                if (photographiee && pont.fichier(prise).length() > 0) r.put(prise);
+                else for (int i = 0; i < l.size(); i++) if (l.get(i) != null) r.put(copier(l.get(i), o.optString("dossier", "/import") + "/" + i, o.optBoolean("photo"), o.optLong("max", 30_000_000)));
                 pont.repondre(demande, Pont.objet("fichiers", r));
-            } catch (Exception e) { pont.repondre(demande, Pont.objet("erreur", "Ce fichier ne se laisse pas lire.")); }
+            } catch (TropGros e) { pont.repondre(demande, Pont.objet("erreur", "« " + e.getMessage() + " » est trop gros.")); }
+            catch (Exception | OutOfMemoryError e) { pont.repondre(demande, Pont.objet("erreur", "Ce fichier ne se laisse pas lire.")); }
         }).start();
     }
+    private static final class TropGros extends IOException { TropGros(String nom) { super(nom); } }
 
-    private String copier(Uri u, String dossier) throws IOException {
-        String nom = "releve";
+    private String copier(Uri u, String dossier, boolean photo, long max) throws IOException {
+        if (!"content".equals(u.getScheme()) || (getPackageName() + ".partage").equals(u.getAuthority())) throw new IOException(); // jamais un fichier de l'appli désigné par une autre
+        String nom = photo ? "Photo" : "Document";
         try (Cursor c = getContentResolver().query(u, new String[] { OpenableColumns.DISPLAY_NAME }, null, null, null)) { if (c != null && c.moveToFirst() && c.getString(0) != null) nom = c.getString(0); }
         nom = nom.replaceAll("[/\\\\\\x00-\\x1f]", " ").trim();
-        if (nom.isEmpty() || nom.startsWith(".")) nom = "releve";
+        if (nom.isEmpty() || nom.startsWith(".")) nom = photo ? "Photo" : "Document";
+        if (nom.length() > 120) nom = nom.substring(0, 80) + nom.substring(nom.length() - 40);
+        String sorte = String.valueOf(getContentResolver().getType(u)), bas = nom.toLowerCase(java.util.Locale.ROOT);
+        boolean heic = photo && (sorte.contains("heic") || sorte.contains("heif") || bas.endsWith(".heic") || bas.endsWith(".heif")); // aucun écran d'Aurum n'affiche ce format : la photo devient un JPEG
+        if (nom.lastIndexOf('.') < 1 && !heic) { String e = MimeTypeMap.getSingleton().getExtensionFromMimeType(sorte); if (e != null) nom += "." + e; }
+        if (heic) nom = (nom.lastIndexOf('.') > 0 ? nom.substring(0, nom.lastIndexOf('.')) : nom) + ".jpg";
         File f = pont.fichier(dossier + "/" + nom);
         f.getParentFile().mkdirs();
+        if (heic) {
+            Bitmap b = ImageDecoder.decodeBitmap(ImageDecoder.createSource(getContentResolver(), u), (d, i, s) -> { d.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE); int g = Math.max(i.getSize().getWidth(), i.getSize().getHeight()); if (g > 4096) d.setTargetSize(Math.max(1, i.getSize().getWidth() * 4096 / g), Math.max(1, i.getSize().getHeight() * 4096 / g)); });
+            try (OutputStream s = new FileOutputStream(f)) { if (!b.compress(Bitmap.CompressFormat.JPEG, 92, s)) throw new IOException(); } finally { b.recycle(); }
+            return dossier + "/" + nom;
+        }
         try (InputStream e = getContentResolver().openInputStream(u); OutputStream s = new FileOutputStream(f)) {
             if (e == null) throw new IOException();
             byte[] b = new byte[65536];
             long total = 0;
-            for (int n; (n = e.read(b)) > 0; ) { total += n; if (total > 31_000_000) break; s.write(b, 0, n); }
+            for (int n; (n = e.read(b)) > 0; ) { total += n; if (total > max) throw new TropGros(nom); s.write(b, 0, n); }
         }
         return dossier + "/" + nom;
     }

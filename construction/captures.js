@@ -49,7 +49,8 @@ etat des lieux | Appartement du Port | entree | ${m(-26)} | Noa Martin\ncle | Ap
   await poser('documents', o.ids.studio, fichiers.salon, { photo: true, lieu: await piece(o.ids.entreeStudio, 'Séjour'), element: 'Murs' }); await poser('documents', o.ids.port, fichiers.salon, { photo: true, lieu: await piece(o.ids.entreePort, 'Salon'), element: 'Murs' }); await poser('documents', o.ids.port, fichiers.tache, { photo: true, lieu: await piece(o.ids.sortiePort, 'Salon'), element: 'Murs' });
   await o.aller('tableau');
 }
-(async () => {
+module.exports = { ouvrir, exemple };
+if (require.main === module) (async () => {
   const voulus = process.argv.slice(2), l = fs.readdirSync(scenes).filter(f => f.endsWith('.js')).map(f => f.slice(0, -3)).filter(n => !voulus.length || voulus.includes(n)); let rate = 0;
   for (const n of l) { console.log(n); let o; try { const s = require(path.join(scenes, n + '.js')); o = await ouvrir(); if (s.vide !== true) await exemple(o); await s(o); if (o.erreurs.length) throw new Error(o.erreurs.join(' ; ')); } catch (e) { rate++; console.log('  ÉCHEC', e.message.slice(0, 700)); try { await o.p.screenshot({ path: path.join(os.tmpdir(), `echec-${n}.png`) }); console.log('  écran :', path.join(os.tmpdir(), `echec-${n}.png`)); } catch { /* fenêtre fermée */ } } await o?.app.close().catch(() => {}); if (o) fs.rmSync(o.T, { recursive: true, force: true }); }
   process.exit(rate ? 1 : 0);

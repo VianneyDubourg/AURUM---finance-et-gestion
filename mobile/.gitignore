@@ -1,6 +1,7 @@
 node_modules/
 sortie/
 src/logos.json
+src/aide.json
 android/app/src/main/assets/
 android/.gradle/
 android/build/

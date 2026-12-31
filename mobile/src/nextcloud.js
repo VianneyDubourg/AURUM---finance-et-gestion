@@ -16,6 +16,9 @@ const refus = s => s === 401 ? erreur('Nextcloud a fermé l’accès de ce tél�
 
 class Nextcloud {
   constructor(aller, { serveur, identifiant, motdepasse, qui }) { Object.assign(this, { aller, serveur, identifiant, qui }); this.cle = 'Basic ' + Buffer.from(`${identifiant}:${motdepasse}`, 'utf8').toString('base64'); }
+  permis(url) { return sur(url, this.serveur); } refus(s) { return refus(s); } empreinte(h) { return empreinte(h); }
+  // La vignette que Nextcloud sait faire tout seul : bien plus légère que la photo entière.
+  apercu(chemin, l) { return `${this.serveur}/index.php/core/preview.png?file=${encodeURIComponent('/' + chemin)}&x=${l}&y=${l * 3}&a=1&forceIcon=0`; }
   demander(url, methode = 'GET', entetes = {}, corps) { return this.aller(sur(url, this.serveur), { methode, entetes: { Authorization: this.cle, ...entetes }, corps }); }
 
   // La connexion se fait dans le navigateur du téléphone. Aurum attend la réponse de Nextcloud.
@@ -52,10 +55,12 @@ class Nextcloud {
 // Garde le fichier du téléphone et celui de Nextcloud pareils. Rien n'est jamais envoyé sans avoir d'abord réuni ce qui a changé là-bas.
 class Synchro {
   // memoire : { url, etag, rev } gardé sur le téléphone, rev étant la dernière version commune. ici : le fichier local.
-  constructor({ nuage, memoire, garder, ici, change }) { Object.assign(this, { nuage, memoire, garder, ici, change, etat: 'local', detail: '', quand: 0, avant: 0 }); }
+  constructor({ nuage, memoire, garder, ici, change, docs }) { Object.assign(this, { nuage, memoire, garder, ici, change, docs, etat: 'local', detail: '', quand: 0, avant: 0 }); }
   poser(etat, detail = '') { if (etat === this.etat && detail === this.detail) return; this.etat = etat; this.detail = detail; this.change(); }
-  get attend() { try { return this.ici.rev() !== this.memoire().rev; } catch { return false; } }
+  get attend() { if (this.docs?.attend) return true; try { return this.ici.rev() !== this.memoire().rev; } catch { return false; } }
   lancer() { this.encore = true; return this.tour ||= (async () => { try { while (this.encore) { this.encore = false; await this.passer(); } } finally { this.tour = null; } })(); }
+  // Le fichier Aurum d'abord, puis les documents : un gros document ne retient jamais les comptes.
+  async finir(change) { if (!this.docs?.attend) return this.poser('ajour'); this.poser('envoi'); const souci = await this.docs.vider(() => !change()); if (change()) return; this.poser(this.docs.attend ? 'attente' : 'ajour', souci); }
   async passer() {
     const N = this.nuage(), m = this.memoire(), change = () => { const autre = this.memoire() !== m; if (autre) this.encore = true; return autre || this.nuage() !== N; }; if (!N || !m?.url) return; // un autre fichier choisi entre-temps : ce tour ne vaut plus rien
     try {
@@ -63,9 +68,9 @@ class Synchro {
       for (let n = 0; n < 6; n++) {
         let sain = true; try { this.ici.rev(); } catch (e) { sain = !!e.recent; } const x = await N.lire(m.url, sain ? m.etag : null); /* abîmé ici : on le reprend en entier */ if (change()) return;
         if (x) { if (!this.ici.recevoir(x.texte)) { this.quand = Date.now(); return this.poser('attente', 'Ton ordinateur a changé des choses. Ouvre Aurum avec ton mot de passe pour réunir les deux.'); } m.etag = x.etag; m.rev = this.ici.revDe(x.texte); this.garder(); }
-        this.quand = Date.now(); const { texte, rev } = this.ici.lire(); if (rev === m.rev) return this.poser('ajour');
+        this.quand = Date.now(); const { texte, rev } = this.ici.lire(); if (rev === m.rev) return await this.finir(change);
         this.poser('envoi'); const e = await N.ecrire(m.url, texte, m.etag); if (change()) return; if (!e) { m.etag = null; continue; } // quelqu'un est passé avant : on relit et on réunit
-        m.etag = e.etag; m.rev = rev; this.garder(); if (this.ici.rev() === rev) return this.poser('ajour');
+        m.etag = e.etag; m.rev = rev; this.garder(); if (this.ici.rev() === rev) return await this.finir(change);
       }
       this.poser('attente', 'Un autre appareil écrit en même temps. Aurum réessaie tout seul.');
     } catch (e) { if (change()) return; if (e.reseau || e.plusTard) this.poser(this.attend ? 'attente' : 'local', e.reseau ? '' : e.message); else this.poser('erreur', e.message); }

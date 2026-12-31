@@ -1,0 +1,5 @@
+// Les phrases du logiciel, avec les mots du téléphone.
+const MOTS = [['un autre ordinateur', 'un autre appareil'], ['Un autre ordinateur', 'Un autre appareil'], ['deux ordinateurs', 'deux appareils'], ['L’autre ordinateur', 'L’autre appareil'], ['cet ordinateur', 'ce téléphone'], ['la corbeille de l’ordinateur', 'la corbeille de ton Nextcloud'],
+  ['Glisse tes photos ici.', 'Aucune photo pour l’instant.'], ['<p class="glisser">Glisse ici les photos de cette pièce.</p>', ''], ['Glisse tes fichiers ici : PDF, factures, scans. Ils', 'PDF, factures, scans : ils'], ['Tu peux glisser un fichier ici. ', ''],
+  ['Ton logiciel de mail s’ouvre avec le texte prêt. Glisse le PDF dedans, puis envoie toi-même', 'Ton appli de mail s’ouvre avec le texte et le PDF. Relis, puis envoie toi-même'], ['ton logiciel de mail s’ouvre avec le texte prêt : glisse le PDF dedans, puis envoie toi-même', 'ton appli de mail s’ouvre avec le texte et le PDF : relis, puis envoie toi-même'], ['ton logiciel de mail', 'ton appli de mail']];
+module.exports = t => MOTS.reduce((x, [a, b]) => x.replaceAll(a, b), String(t));

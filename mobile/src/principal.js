@@ -1,15 +1,16 @@
-// Le programme côté téléphone : les mêmes demandes que src/principal/main.js, pour le tableau de bord, les comptes et les réglages.
+// Le programme côté téléphone : les mêmes demandes que src/principal/main.js, pour toutes les pages sauf Accès IA.
 const fs = require('node:fs'), path = require('node:path');
-const { Donnees, ROLES, FICHIERS, REVIENNENT, nouvelId, remplacer } = require('../../src/principal/donnees'), Coffre = require('../../src/principal/coffre'), { Cours } = require('../../src/principal/cours'), Rel = require('../../src/principal/releves'), Loy = require('../../src/principal/loyers'), { importer } = require('../../src/principal/import'), K = require('../../src/commun/calcul');
-const { Nextcloud, Synchro } = require('./nextcloud'), LOGOS = require('./logos.json'), NOUVEAUTES = require('../nouveautes.json');
-const FICHIER = '/fichiers/Aurum.aurum', CONF = '/reglages.json', SAUVEGARDES = '/sauvegardes', IMPORT = '/import', DEPOT = 'VianneyDubourg/AURUM---finance-et-gestion', VEILLE = 5 * 6e4;
-const natif = globalThis.natif;
+const { Donnees, ROLES, FICHIERS, REVIENNENT, nouvelId, remplacer } = require('../../src/principal/donnees'), Coffre = require('../../src/principal/coffre'), { Cours } = require('../../src/principal/cours'), Rel = require('../../src/principal/releves'), { papiers, lien, IMAGES, OUVRABLES } = require('../../src/principal/papiers'), Logo = require('../../src/principal/logosite'), { importer } = require('../../src/principal/import'), K = require('../../src/commun/calcul');
+const { Nextcloud, Synchro } = require('./nextcloud'), { Documents, DOCS } = require('./documents'), AIDE = require('./aide.json'), LOGOS = require('./logos.json'), NOUVEAUTES = require('../nouveautes.json');
+const FICHIER = '/fichiers/Aurum.aurum', CONF = '/reglages.json', SAUVEGARDES = '/sauvegardes', IMPORT = '/import', VIGNETTES = '/vignettes', DEPOT = 'VianneyDubourg/AURUM---finance-et-gestion', VEILLE = 5 * 6e4;
+const natif = globalThis.natif; if (fs.fournis) fs.fournis['/ecran/police/hanken-grotesk-latin-wght-normal.woff2'] = require('../../src/ecran/police/hanken-grotesk-latin-wght-normal.woff2');
 
 // --- Le pont avec Android ---
 const attendus = new Map(); let numero = 0;
 globalThis.natifFini = n => { const f = attendus.get(n), r = JSON.parse(natif.prendre(n)); attendus.delete(n); f?.(r); };
 const demander = (action, x = {}) => new Promise(ok => { const n = String(++numero); attendus.set(n, ok); natif.demander(n, action, JSON.stringify(x)); });
 async function aller(url, { methode = 'GET', entetes = {}, corps, delai = 30 } = {}) { const r = await demander('http', { url, methode, entetes, corps, delai }); if (r.erreur) throw Object.assign(new Error('Pas de connexion à Internet.'), { reseau: true }); return r; }
+async function parFichier(action, x) { const r = await demander(action, x); if (r.erreur) throw Object.assign(new Error(r.erreur === 'place' ? 'Il n’y a plus de place sur ce téléphone.' : 'Pas de connexion à Internet.'), { reseau: r.erreur !== 'place' }); return r; }
 const commeFetch = async (url, o) => { const r = await aller(url, { delai: 12, entetes: o?.cache === 'no-store' ? { 'Cache-Control': 'no-cache' } : {} }); return { ok: r.statut >= 200 && r.statut < 300, status: r.statut, json: async () => JSON.parse(r.corps) }; };
 
 // --- L'état du programme ---
@@ -42,10 +43,14 @@ const ici = {
     if (y && y.rev === x.rev) return true; if (y && y.rev !== conf.memoire.rev) return false; conf.memoire.recu = true; remplacer(FICHIER, texte); return true;
   }
 };
-const synchro = new Synchro({ nuage: () => nuage, memoire: () => conf.memoire, garder: () => garder({}), ici, change: () => dire('nuage', synchro.etat) });
+const docs = new Documents({
+  nuage: () => nuage, adresse: () => conf.memoire?.url, file: () => conf.file || [], garder: file => garder({ file }),
+  envoyer: async (N, url, de) => parFichier('envoyer', { url: N.permis(url), entetes: { Authorization: N.cle }, de }), prendre: async (N, url, vers, etag) => parFichier('prendre', { url: N.permis(url), entetes: { Authorization: N.cle, 'Accept-Encoding': 'identity', ...(etag ? { 'If-None-Match': etag } : {}) }, vers })
+});
+const synchro = new Synchro({ docs, nuage: () => nuage, memoire: () => conf.memoire, garder: () => garder({}), ici, change: () => dire('nuage', synchro.etat) });
 
 function entrer(E, a) { E.sauvegardes = path.join(SAUVEGARDES, E.id); D = E; acces = a; essais = 0; garder({ dernier: a, idFichier: E.id }); D.sauver(fs.readFileSync(FICHIER, 'utf8')); if (conf.memoire?.recu) { conf.memoire.recu = false; garder({}); } cours.actualiser(D); setTimeout(() => synchro.lancer(), 0); setTimeout(avertir, 300); return etat(); }
-function verrouiller() { lus = null; D = null; acces = null; dire('verrou', debut()); }
+function verrouiller() { fs.rmSync(IMPORT); lus = null; D = null; acces = null; dire('verrou', debut()); }
 function debut() {
   const base = { infos: infos(), connecte: !!nuage, chemin: infos().chemin }; if (!conf.idFichier) return { ecran: 'premier', ...base };
   try { const x = local(); return { ecran: 'verrou', dernier: conf.dernier, hello: natif.empreinteDispo() ? Object.keys(conf.hello?.[x.id] || {}) : [], acces: Object.entries(x.serrures).filter(([, s]) => !s.sup).map(([id, s]) => ({ id, nom: s.nom })), ...base }; }
@@ -53,10 +58,23 @@ function debut() {
 }
 const refuser = () => { if (++essais >= 5) attente = Date.now() + 1e4; return { refuse: true }; }, patienter = () => { if (Date.now() < attente) throw new Error('Trop d’essais. Attends quelques secondes.'); };
 const quatre = m => { if (typeof m !== 'string' || m.length < 4) throw new Error('Le mot de passe doit avoir au moins 4 caractères.'); };
-const enAttente = () => { try { return !!conf.idFichier && ici.rev() !== conf.memoire?.rev; } catch { return !!oubliee(); } };
+const enAttente = () => { if (docs.attend) return true; try { return !!conf.idFichier && ici.rev() !== conf.memoire?.rev; } catch { return !!oubliee(); } };
 const releveOuvert = jeton => { moi(); D.exiger(acces, 'releves'); if (lus?.jeton !== jeton || lus.D !== D) throw new Error('Ouvre le relevé à nouveau.'); };
 
+// --- Fichiers, PDF et mails, à la façon du téléphone ---
+const nommer = t => { const d = fs.mkdtempSync(IMPORT + '/'); return path.join(d, t); };
+async function enPdf(html, photos = {}) { // la page est imprimée par Android, sans script ni Internet ; photos : les seules images qu'elle peut lire
+  const page = nommer('page.html'), vers = path.join(path.dirname(page), 'page.pdf'); fs.writeFileSync(page, html.replaceAll('aurum-pdf://photo/', 'https://aurum.local/photo/'));
+  try { const r = await demander('pdf', { page, vers, photos }); if (!r.fait) throw new Error('Le PDF n’a pas pu être fabriqué. Réessaie.'); return fs.readFileSync(vers); } finally { fs.rmSync(path.dirname(page)); }
+}
+async function mail({ a, sujet, corps, fichier, doc }) { const joint = fichier ? { fichier: await docs.assurer(fichier), nom: D.lire(...doc)?.nom } : {}; const r = await demander('mail', { a, sujet, corps, ...joint }); if (!r.fait) throw new Error('Aucune appli de mail n’est installée. Utilise « Copier le texte ».'); }
+const { P, fichierDoc } = papiers({ get D() { return D; }, get acces() { return acces; }, moi, admin, toucher, fait, etat, enPdf, mail, docs: () => DOCS, vignettes: () => VIGNETTES, temp: () => IMPORT, existe: p => docs.existe(p), jeter: async p => docs.jeter(p), cours: () => cours.actualiser(D), signaler: () => { fait(); pousser(); }, range: (f, vieux) => docs.range(f, vieux), deranger: l => docs.deranger(l) });
+const choisir = async x => { const r = await demander('choisir', { dossier: path.dirname(nommer('x')), ...x }); if (r.erreur) throw new Error(r.erreur); return r.fichiers?.length ? r.fichiers : null; };
+// Une image réduite pour un logo, dessinée par la page.
+const dessiner = async b => { try { return await createImageBitmap(new Blob([b])); } catch { const g = Logo.icoPng(b); try { return g && await createImageBitmap(new Blob([g])); } catch { return null; } } };
+const petite = i => { const q = Math.min(1, 128 / Math.max(i.width, i.height)), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(i.width * q)); c.height = Math.max(1, Math.round(i.height * q)); const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(i, 0, 0, c.width, c.height); return c.toDataURL('image/png'); };
 const F = {
+  ...P,
   debut: async () => { const d = debut(); if (d.ecran === 'introuvable' && nuage && !d.recent) { await synchro.lancer(); return debut(); } return d; },
   // Nextcloud
   connecter: async tape => { const n = ++connexion; const c = await Nextcloud.connecter(aller, tape, u => natif.ouvrir(u), () => new Promise(r => setTimeout(r, 2000)), () => n === connexion); if (!c) return null; const N = new Nextcloud(aller, c), qui = await N.moi(); natif.secretPoser('nextcloud', c.motdepasse); garder({ compte: { serveur: c.serveur, identifiant: c.identifiant, qui } }); brancher(); return F.fichiers(); },
@@ -66,12 +84,12 @@ const F = {
     const f = trouves?.[i]; if (!f || !nuage) throw new Error('Cherche ton fichier à nouveau.'); const { texte, etag } = await nuage.lire(f.url), x = Coffre.entete(texte), nom = encodeURIComponent(f.chemin);
     if (conf.idFichier === x.id) { garder({ memoire: { ...conf.memoire, url: f.url, nom, etag: null } }); await synchro.lancer(); return debut(); } // le même fichier, déplacé ou après une reconnexion : ce qui n'était pas envoyé est gardé
     if (enAttente()) throw new Error('Des changements faits ici ne sont pas encore sur Nextcloud. Reprends d’abord ton fichier habituel.');
-    D = null; acces = null; remplacer(FICHIER, texte); garder({ idFichier: x.id, dernier: null, memoire: { url: f.url, nom, etag, rev: x.rev, recu: true } }); synchro.quand = Date.now(); synchro.poser('ajour'); return debut();
+    D = null; acces = null; docs.oublier(); fs.rmSync(VIGNETTES); remplacer(FICHIER, texte); garder({ idFichier: x.id, dernier: null, memoire: { url: f.url, nom, etag, rev: x.rev, recu: true } }); synchro.quand = Date.now(); synchro.poser('ajour'); return debut();
   },
   synchroniser: async () => { await synchro.lancer(); return { etat: D ? etat() : null, nuage: synchro.etat, detail: synchro.detail }; },
   deconnecter: async force => {
     if (enAttente() && !force) return { attente: true }; connexion++; const N = nuage; nuage = null; try { await N?.oublier(); } catch { /* hors ligne : l'accès se retire aussi depuis Nextcloud */ }
-    natif.secretPoser('nextcloud', ''); natif.empreinteOublier(); for (const p of [FICHIER, SAUVEGARDES, IMPORT]) fs.rmSync(p, { recursive: true, force: true }); conf = {}; garder({}); synchro.poser('local'); verrouiller(); return {};
+    natif.secretPoser('nextcloud', ''); natif.empreinteOublier(); for (const p of [FICHIER, SAUVEGARDES, IMPORT, VIGNETTES]) fs.rmSync(p); docs.oublier(); conf = {}; garder({}); synchro.poser('local'); verrouiller(); return {};
   },
   // Ouvrir
   ouvrir: async (a, mdp) => { patienter(); const E = await Donnees.ouvrir(FICHIER, a, mdp, {}); return E ? entrer(E, a) : refuser(); },
@@ -81,17 +99,12 @@ const F = {
   helloDispo: () => ({ dispo: natif.empreinteDispo(), actif: !!conf.hello?.[D?.id]?.[acces] }),
   helloActiver: async oui => { moi(); const h = structuredClone(conf.hello || {}), E = D, a = acces; h[E.id] ||= {}; if (oui) { const r = await demander('empreinteGarder', { nom: E.lie(a), valeur: E.cle.toString('base64'), titre: 'Activer l’empreinte pour Aurum' }); if (!r.fait) throw new Error('L’empreinte n’a pas été confirmée.'); h[E.id][a] = 1; } else delete h[E.id][a]; garder({ hello: h }); return !!oui; },
   reprendre: date => { if (D || !conf.idFichier || !K.estDate(date)) throw new Error('Ouvre ton fichier normalement.'); const t = fs.readFileSync(path.join(SAUVEGARDES, conf.idFichier, `aurum-${date}.aurum`), 'utf8'); if (Coffre.entete(t).id !== conf.idFichier) throw new Error('Cette sauvegarde vient d’un autre fichier.'); garder({ memoire: { ...conf.memoire, etag: null } }); /* Nextcloud sera relu et réuni avant tout envoi */ remplacer(FICHIER, t); return debut(); },
-  // Écrire
-  ecrire: (l, titre) => { const a = moi(); for (const { c, id } of l) { D.exiger(acces, c); if (!/^[\w-]{1,80}$/.test(id) || FICHIERS[c] || c === 'acces') throw new Error('Changement refusé.'); } D.ecrire(D.permettre(acces, l), titre, a.nom); if (l.some(x => ['comptes', 'reglages', 'releves'].includes(x.c))) cours.actualiser(D); return fait(); },
-  supprimer: (c, id, titre) => { const a = moi(); toucher(c, id); const l = D.dependants(c, id, acces); if (c === 'acces' || l.some(x => FICHIERS[x.c])) throw new Error('Fais-le depuis ton ordinateur : des documents sont rangés avec.'); D.ecrire(l, titre, a.nom); return fait(); },
-  annuler: id => { const a = moi(); if (!D.vue(acces).journal && D.lire('journal', id)?.par !== a.nom) throw new Error('Ton accès ne permet pas d’annuler ce changement.'); D.annuler(id, l => D.permettre(acces, l)); return fait(); },
-  annulerDernier: () => { moi(); const k = D.miens.findLast(k => { const j = D.lire('journal', k); return j && !j.annule && j.faits.length; }); if (!k) throw new Error('Rien à annuler depuis l’ouverture. Les changements plus anciens sont dans Réglages, Fichier.'); const { titre } = D.lire('journal', k); try { D.annuler(k, l => D.permettre(acces, l)); } catch (e) { if (e.passer) D.miens = D.miens.filter(x => x !== k); throw e; } return { titre, etat: fait() }; },
   motDePasse: async (ancien, neuf) => { moi(); quatre(neuf); if (!await Donnees.ouvrir(FICHIER, acces, ancien, {})) throw new Error('Le mot de passe actuel n’est pas le bon.'); moi(); await D.motDePasse(acces, neuf); return fait(); },
   nouveauSecours: async () => { admin(); const s = await D.nouveauSecours(); if (D) fait(); return s; },
   // Relevés
-  releveChoisir: async compte => { moi(); D.exiger(acces, 'releves'); fs.rmSync(IMPORT); const r = await demander('choisir', { dossier: IMPORT }); if (r.erreur) throw new Error(r.erreur); return r.fichiers.length ? F.releveOuvrir(r.fichiers, compte) : null; },
+  releveChoisir: async compte => { moi(); D.exiger(acces, 'releves'); const l = await choisir({ max: 3e7 }); return l && F.releveOuvrir(l, compte); },
   releveOuvrir: (chemins, compte) => {
-    moi(); D.exiger(acces, 'releves'); const lots = [], refus = []; for (const c of chemins.slice(0, 40)) try { if (fs.statSync(c).size > 3e7) throw new Error('Ce fichier est trop gros.'); lots.push(...Rel.lire(fs.readFileSync(c), c)); } catch (e) { refus.push(`${path.basename(c)} : ${e.code ? 'ce fichier ne se laisse pas lire.' : e.message}`); } fs.rmSync(IMPORT);
+    moi(); D.exiger(acces, 'releves'); const lots = [], refus = []; for (const c of chemins.slice(0, 40)) try { if (fs.statSync(c).size > 3e7) throw new Error('Ce fichier est trop gros.'); lots.push(...Rel.lire(fs.readFileSync(c), c)); } catch (e) { refus.push(`${path.basename(c)} : ${e.code ? 'ce fichier ne se laisse pas lire.' : e.message}`); } for (const c of chemins) fs.rmSync(path.dirname(c));
     lus = { D, jeton: nouvelId(), lots }; const comptes = Rel.destinations(D, lots, compte); lus.vus = importer(D, moi(), lots, comptes.map(k => ({ compte: k }))).apercus; return { jeton: lus.jeton, refus, comptes, apercus: lus.vus };
   },
   releveVoir: (jeton, choix) => { releveOuvert(jeton); return lus.vus = importer(D, moi(), lus.lots, choix).apercus; },
@@ -99,8 +112,20 @@ const F = {
     const a = moi(); D.exiger(acces, 'comptes'); releveOuvert(jeton); const r = importer(D, a, lus.lots, choix), f = r.apercus.find((x, i) => choix[i]?.compte && (x.erreur || x.besoin || (x.confirmer && choix[i].confirme !== x.solde))); if (JSON.stringify(r.apercus) !== JSON.stringify(lus.vus)) { lus.vus = r.apercus; return { apercus: r.apercus }; } if (f) throw new Error(f.erreur || (f.besoin ? 'Il manque un solde.' : 'Confirme le solde.'));
     if (!r.changements.length) return { rien: true, etat: etat() }; D.ecrire(r.changements, r.titre, a.nom); lus = null; cours.actualiser(D); return { etat: fait() };
   },
-  loyersConfirmer: l => { const a = moi(); for (const c of ['recettes', 'virements', 'baux']) D.exiger(acces, c); for (const x of l) toucher('virements', x.id); const r = Loy.confirmer(D, l); D.permettre(acces, r.changements); D.ecrire(r.changements, r.titre, a.nom); return { titre: r.titre, etat: fait() }; },
-  loyerIgnorer: id => { const a = moi(); toucher('virements', id); const v = D.lire('virements', id); if (!v) throw new Error('Ce paiement n’existe plus.'); D.ecrire([{ c: 'virements', id, v: { ...v, ecarte: true } }], `Virement de ${K.format(v.montant, D.lire('biens', v.bien).devise)} mis de côté`, a.nom); return fait(); },
+  // Photos et documents
+  fichiersChoisir: async photo => { moi(); return choisir({ photo: !!photo, camera: true, max: 2e8 }); },
+  fichiersAjouter: (c, parent, chemins, quoi) => { const r = P.fichiersAjouter(c, parent, chemins, quoi); for (const x of chemins) if (x.startsWith(IMPORT + '/')) fs.rmSync(path.dirname(x)); return r; },
+  fichierOuvrir: async (c, id) => { const x = fichierDoc(c, id); if (!OUVRABLES.test(x)) throw new Error('Ce type de fichier s’ouvre seulement sur ton ordinateur.'); const p = await docs.assurer(x); const r = await demander('voir', { fichier: p, nom: D?.lire(c, id)?.nom }); if (!r.fait) throw new Error('Aucune appli de ce téléphone ne peut ouvrir ce fichier.'); },
+  // Une vignette : celle déjà faite ici, sinon celle de Nextcloud, sinon la photo entière, que la page réduit. Pour un PDF, toujours la vraie photo.
+  photo: async (c, id, taille) => {
+    const p = fichierDoc(c, id), v = path.join(VIGNETTES, `${id}${taille}.jpg`); if (!IMAGES.test(p)) throw new Error('Ce fichier n’est pas une photo.'); if (['v', 'b', 'p'].includes(taille) && fs.existsSync(v)) return { petite: fs.readFileSync(v) };
+    if (['v', 'b'].includes(taille) && !fs.existsSync(p) && nuage && conf.memoire?.nom) { const E = D, u = `${decodeURIComponent(conf.memoire.nom).replace(/\.aurum$/i, '')} documents/${docs.de(p)}`; try { const r = await parFichier('prendre', { url: nuage.apercu(u, taille === 'v' ? 640 : 1800), entetes: { Authorization: nuage.cle }, vers: v + '.x', delai: 40 }); const b = r.statut === 200 && fs.readFileSync(v + '.x'); if (b && b[0] === 0xff && b[1] === 0xd8 && b.length < 4e6 && D === E) { fs.renameSync(v + '.x', v); return { petite: b }; } } catch { /* pas d'aperçu : la photo entière */ } finally { fs.rmSync(v + '.x'); } }
+    return { photo: fs.readFileSync(await docs.assurer(p, true)) };
+  },
+  photoReduite: (c, id, taille, octets) => { fichierDoc(c, id); if (!['v', 'b', 'p'].includes(taille) || !(octets instanceof Uint8Array) || octets.length > 4e6 || octets[0] !== 0xff || octets[1] !== 0xd8) throw new Error('Image refusée.'); fs.writeFileSync(path.join(VIGNETTES, `${id}${taille}.jpg`), octets); },
+  logoImage: async () => { D.exiger(acces, 'banques'); const l = await choisir({ photo: true, max: 3e7 }); if (!l) return null; const i = await dessiner(fs.readFileSync(l[0])); for (const x of l) fs.rmSync(path.dirname(x)); if (!i) throw new Error('Cette image ne se laisse pas lire.'); return petite(i); },
+  logoSite: async site => { D.exiger(acces, 'banques'); return Logo.chercher(site, { image: dessiner, petit: petite, large: i => i.width, lire: async url => { const vers = nommer('logo'); try { const r = await parFichier('prendre', { url, entetes: {}, vers, suivre: true, delai: 10 }); if (r.statut !== 200 || fs.statSync(vers).size > 5e6) throw new Error('Pas de réponse.'); return { b: fs.readFileSync(vers), url: r.url || url }; } finally { fs.rmSync(path.dirname(vers)); } } }); },
+  aide: () => { moi(); return AIDE; }, aideLien: u => { moi(); natif.ouvrir(lien(u)); },
   // Sauvegardes du téléphone
   sauvegardes: () => { admin(); return datesSauvegardes(D.id); },
   restaurer: date => {
@@ -122,8 +147,10 @@ const F = {
 };
 function plusRecent(a, b) { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i]; return false; }
 
+const surTelephone = require('./mots');
+globalThis.surTelephone = surTelephone;
 globalThis.aurum = {
-  appel: async (nom, ...x) => { try { if (!Object.hasOwn(F, nom)) throw new Error('Ce n’est pas encore possible sur le téléphone.'); return { ok: cloner(await F[nom](...cloner(x))) }; } catch (e) { return { erreur: e.message }; } },
+  appel: async (nom, ...x) => { try { if (!Object.hasOwn(F, nom) || nom.startsWith('ia')) throw new Error('Ce n’est pas encore possible sur le téléphone.'); return { ok: cloner(await F[nom](...cloner(x))) }; } catch (e) { return { erreur: surTelephone(e.code === 'ENOSPC' ? 'Il n’y a plus de place sur ce téléphone : rien n’a été enregistré.' : e.message) }; } },
   sur: f => { ecouteurs.push(f); }, chemin: () => ''
 };
 
@@ -131,4 +158,4 @@ globalThis.aurum = {
 let cachee = 0; const visible = () => document.visibilityState === 'visible';
 document.addEventListener('visibilitychange', () => { if (!visible()) { cachee = Date.now(); return; } if (D && cachee && Date.now() - cachee > VEILLE) verrouiller(); synchro.lancer(); if (D) cours.direct(D); });
 setInterval(() => visible() && synchro.lancer(), 2e4); setInterval(() => visible() && D && cours.direct(D), 3e5); setInterval(() => visible() && D && cours.actualiser(D), 36e5);
-setTimeout(() => synchro.lancer(), 0); setTimeout(() => F.majVerifier(), 4000); setInterval(() => visible() && F.majVerifier(), 216e5);
+fs.rmSync(IMPORT); setTimeout(() => synchro.lancer(), 0); setTimeout(() => F.majVerifier(), 4000); setInterval(() => visible() && F.majVerifier(), 216e5);

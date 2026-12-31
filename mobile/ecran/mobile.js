@@ -1,8 +1,8 @@
 // Ce qui change sur le téléphone, chargé juste avant app.js. Le reste vient des écrans du logiciel, tels quels.
 'use strict';
-const surTelephone = t => String(t).replace(/un autre ordinateur/g, 'un autre appareil').replace(/deux ordinateurs/g, 'deux appareils').replace(/L’autre ordinateur/g, 'L’autre appareil').replace(/(sur|de|à) cet ordinateur/g, '$1 ce téléphone');
+I.plusmenu = '<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="4.5" cy="10" r="1.3"/><circle cx="10" cy="10" r="1.3"/><circle cx="15.5" cy="10" r="1.3"/></svg>';
 { const dire = message; message = (t, a) => dire(surTelephone(t).replace('Windows Hello est activé', 'L’empreinte est activée').replace('Windows Hello est désactivé', 'L’empreinte est désactivée'), a); }
-blocRetards = blocEcheances = () => ''; brancherRetards = brancherEcheances = brancherRappels = () => {}; montrerBilans = async () => {}; // l'immobilier et les rappels viendront avec leurs pages
+{ const e = Camera.etat; Camera.etat = () => { const x = e(); return { ...x, panne: x.panne && (/bloque la caméra/.test(x.panne) ? 'Aurum n’a pas le droit d’utiliser la caméra. Dans Android : Paramètres, Applis, Aurum, Autorisations, Appareil photo.' : surTelephone(x.panne).replace('par Windows', 'par Android')) }; }; }
 
 // Première fois : relier Nextcloud, puis trouver le fichier.
 premier = d => {
@@ -42,4 +42,5 @@ const direNuage = r => { if (r.nuage !== 'erreur') return message(r.nuage === 'a
 function quitter(perte) { saisir({ titre: 'Déconnecter ce téléphone ?', champs: [{ n: 'x', nom: '', type: 'html', html: perte ? '<p><b>Attention :</b> des changements faits ici ne sont pas encore sur Nextcloud. Ils seront perdus.</p>' : '<p>Tes données sont effacées de ce téléphone. Rien ne change sur ton Nextcloud ni sur ton ordinateur.</p>' }], ok: perte ? 'Déconnecter et les perdre' : 'Déconnecter', surOk: async () => { const r = await appel('deconnecter', perte); if (r.attente) { quitter(true); return false; } } }); }
 
 // Le bouton retour d'Android : ferme la fenêtre ouverte, sinon revient à la page d'avant, sinon rend la main à Android.
-window.retourAndroid = () => { const B = $('#boite'); if (B.open) { $('[data-fermer]', B)?.click(); return true; } if (!S) { const b = $('#porte [data-annuler], #porte [data-retour]'); if (!b) return false; b.click(); return true; } const [p] = route(); if (p === 'compte') { aller('comptes'); return true; } if (p !== 'tableau' && droit('tableau')) { aller('tableau'); return true; } return false; };
+window.retourAndroid = () => { const B = $('#boite'); if (B.open) { $('[data-fermer]', B)?.click(); return true; } if (!S) { const b = $('#porte [data-annuler], #porte [data-retour]'); if (!b) return false; b.click(); return true; } const [p, k] = route(), page = MENU.some(m => m[0] === p) && !k; if (!page && piste.length > 1) { aller(piste.at(-2)); return true; } if (!page) { aller(ZONE[p] || p); return true; } if (p !== 'tableau' && droit('tableau')) { aller('tableau'); return true; } return false; };
+const piste = []; window.addEventListener('hashchange', () => { const r = location.hash.slice(1); if (piste.at(-2) === r) piste.pop(); else if (MENU.some(m => m[0] === r)) piste.splice(0, piste.length, r); else if (piste.at(-1) !== r) piste.push(r); }); // les pages traversées depuis le dernier onglet
