@@ -12,7 +12,7 @@ test('la clé, la banque, la première lecture, puis la suite toute seule', asyn
     assert.deepEqual((await L.banques('FR')).map(b => b.nom), ['Boursorama Banque', 'Fortuneo']); const k = await relier(), dem = B.vus.find(v => v.u === '/auth').corps; assert.equal(dem.redirect_url, RETOUR); assert.ok(Date.parse(dem.access.valid_until) < Date.now() + 180 * 864e5); await assert.rejects(L.retour(`${RETOUR}?state=${B.etat}&code=bon`), /trop long/);
     // rien de lisible sur le disque, et rien de secret vers l'écran
     const disque = fs.readdirSync(path.join(T, 'profil')).map(f => fs.readFileSync(path.join(T, 'profil', f), 'utf8')).join(''); assert.doesNotMatch(disque, /PRIVATE|sess-|Boursorama/); const vu = JSON.stringify([L.resume(), L.x.sessions]); assert.doesNotMatch(vu, /FR76/); assert.doesNotMatch(JSON.stringify(L.resume()), /PRIVATE|sess-/); assert.equal(L.resume().banques[0].cartes, 1);
-    const { lots } = await L.lire(k); assert.equal(lots.length, 2); assert.equal(lots[0].ops.length, 4); assert.equal(lots[0].devise, 'EUR'); assert.deepEqual(lots[1].ancre, { d: auj, v: 5000, sur: true });
+    const { lots } = await L.lire(k); assert.equal(lots.length, 2); assert.equal(lots[0].ops.length, 4); assert.equal(lots[0].devise, 'EUR'); assert.deepEqual(lots[1].ancre, { d: auj, v: 5000, banque: true, ferme: true });
     let v = importer(D, a, lots, [{ compte: courant }, { compte: livret }]); assert.equal(v.apercus[0].solde, 2549.5); noter(lots, [{ compte: courant, solde: 2549.5 }, { compte: livret }]); assert.equal(solde(courant, j(1)), 2549.5); assert.equal(solde(livret, auj), 5000);
     // le lendemain : deux opérations de plus, le solde se suit sans question
     B.ops.unshift(B.op(0, -49.5, 'CARTE LIBRAIRIE')); B.solde = 2500; L.x.sessions[0].essai = 0; assert.deepEqual(L.aLire(), [k]); const r = await L.lire(k, true), choix = L.destinations(r.lots).map(c => ({ compte: c })); assert.equal(choix[0].compte, courant); v = importer(D, a, r.lots, choix); assert.ok(propre(v.apercus[0]), JSON.stringify(v.apercus[0])); noter(r.lots, choix); assert.equal(solde(courant, auj), 2500); assert.deepEqual(L.aLire(), []);
@@ -32,6 +32,21 @@ test('refus, accord terminé, trop de lectures, opération illisible', async () 
   } finally { B.fermer(); }
 });
 test('le bon solde et le bon sens', () => {
-  const b = (t, a, d, s) => ({ balance_type: t, reference_date: d, balance_amount: { amount: a, currency: 'EUR' }, credit_debit_indicator: s }); assert.equal(soldeDe([b('XPCD', '1', auj), b('CLBD', '12.5', auj, 'DBIT')], auj).n, -12.5); assert.equal(soldeDe([b('CLBD', '9', j(30)), b('ITAV', '3', auj)], auj).n, 3); assert.equal(soldeDe([], auj), null);
+  const b = (t, a, d, s) => ({ balance_type: t, reference_date: d, balance_amount: { amount: a, currency: 'EUR' }, credit_debit_indicator: s }); assert.equal(soldeDe([b('XPCD', '1', auj), b('CLBD', '12.5', auj, 'DBIT')], auj).n, -12.5); assert.deepEqual([b('CLBD', '9', j(30)), b('ITAV', '3', auj)].map(x => soldeDe([x], auj).ferme), [false, false]); assert.equal(soldeDe([b('CLBD', '9', j(30)), b('ITAV', '3', auj)], auj).n, 3); assert.equal(soldeDe([b('CLBD', '9', j(1)), b('ITBD', '7', auj)], auj).n, 7); assert.equal(soldeDe([], auj), null);
   assert.throws(() => operations([{ status: 'BOOK', transaction_amount: { amount: '' }, credit_debit_indicator: 'DBIT' }], auj));
+});
+test('la banque ajoute une opération à une date passée, ou donne le solde d’hier', async () => {
+  const { B, D, L, a, nom, relier, noter, solde } = await pret(), courant = nom('Courant'); try {
+    await L.cle(B.pem, B.id); const k = await relier(), lire = async seul => { const r = await L.lire(k, seul), choix = r.lots.map(x => ({ compte: x.hash === 'h1' ? courant : null })); return { r, choix, v: importer(D, a, r.lots, choix).apercus[0] }; };
+    B.quand = j(1); B.solde = 2549.5; B.ops.unshift(B.op(0, -49.5, 'CARTE')); let x = await lire(); assert.equal(x.v.solde, 2500); assert.equal(x.v.quand, j(1)); noter(x.r.lots, [{ compte: courant, solde: 2500 }, { compte: null }]); assert.equal(solde(courant, auj), 2500); assert.equal(solde(courant, j(1)), 2549.5);
+    B.quand = null; B.ops.push(B.op(7, -200, 'PRLV TARDIF')); B.ops.sort((p, q) => p.booking_date < q.booking_date ? 1 : -1); B.solde = 2300; x = await lire(true); assert.ok(propre(x.v), JSON.stringify(x.v)); assert.equal(x.v.solde, 2300); noter(x.r.lots, x.choix); assert.equal(solde(courant, auj), 2300); assert.equal(solde(courant, j(20)), 1919.5);
+    B.solde = 2000; x = await lire(true); assert.equal(propre(x.v), false); assert.equal(x.v.solde, 2000); // rien n'explique l'écart : on demande
+  } finally { B.fermer(); }
+});
+test('livret ancien, deux clients de la même banque, pas d’Internet', async () => {
+  const { B, D, L, a, nom, relier, noter, solde } = await pret(), livret = nom('Livret'); try {
+    await L.cle(B.pem, B.id); const k = await relier(); let r = await L.lire(k); noter(r.lots, [{ compte: null }, { compte: livret }]); B.quand = j(60); B.livret = 4000; r = await L.lire(k, true); const v = importer(D, a, r.lots, [{ compte: livret }]); assert.equal(propre(v.apercus[0]), false); assert.equal(v.apercus[0].fin, j(60)); assert.equal(solde(livret, auj), 5000);
+    B.autre = true; await relier(); assert.equal(L.x.sessions.length, 2); B.autre = false; await relier(); assert.equal(L.x.sessions.length, 2);
+    const vrai = L.aller; L.x.sessions.forEach(s => { s.essai = 0; s.comptes[0].compte = 'c'; }); L.aller = async () => { throw new Error('coupé'); }; const n = L.aLire().length; await assert.rejects(L.lire(L.aLire()[0]), /connexion à Internet/); assert.equal(L.aLire().length, n); L.aller = vrai; await L.connecter('Fortuneo', 'FR').catch(() => {}); L.aller = async () => { throw new Error('coupé'); }; const url = `${RETOUR}?state=${B.etat}&code=bon`; await assert.rejects(L.retour(url), /connexion à Internet/); L.aller = vrai; await L.retour(url);
+  } finally { B.fermer(); }
 });

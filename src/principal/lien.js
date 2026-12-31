@@ -1,6 +1,6 @@
 // Le lien avec les banques, en lecture seule, par Enable Banking. Chacun y crée son accès et importe sa propre clé : Aurum n'en contient aucune.
 // Aucun mot de passe de banque ne passe ici, aucun IBAN n'est gardé. La clé reste sur cet ordinateur, chiffrée avec celle du fichier Aurum : sans ton mot de passe, elle ne se lit pas.
-const crypto = require('node:crypto'), fs = require('node:fs'), path = require('node:path'), K = require('../commun/calcul'), { remplacer } = require('./donnees');
+const crypto = require('node:crypto'), fs = require('node:fs'), path = require('node:path'), K = require('../commun/calcul'), Rel = require('./releves'), { remplacer } = require('./donnees');
 const API = 'https://api.enablebanking.com', RETOUR = 'https://localhost:47615/aurum', JOUR = 864e5, PAUSE = 6 * 36e5; // plusieurs banques n'acceptent que quatre lectures par jour
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, FINI = ['EXPIRED_SESSION', 'CLOSED_SESSION', 'REVOKED_SESSION', 'SESSION_DOES_NOT_EXIST'];
 const DITES = { REDIRECT_URI_NOT_ALLOWED: 'L’adresse de retour n’est pas celle de ton application Enable Banking. Copie celle d’Aurum, puis recommence.', ASPSP_RATE_LIMIT_EXCEEDED: 'Ta banque n’accepte que quelques lectures par jour. Réessaie dans quelques heures.', ASPSP_ERROR: 'Ta banque n’a pas répondu correctement. Réessaie plus tard.', WRONG_ASPSP_PROVIDED: 'Enable Banking ne connaît plus cette banque. Choisis-la à nouveau.', EXPIRED_AUTHORIZATION_CODE: 'C’était trop long : recommence la connexion.', WRONG_AUTHORIZATION_CODE: 'Cette adresse a déjà servi : recommence la connexion.', NO_ACCOUNTS_ADDED: 'Aucun compte n’est relié à ton application. Dans Enable Banking, utilise « Link accounts », puis recommence.' };
@@ -13,10 +13,11 @@ function lireCle(texte) {
 }
 function jeton({ id, pem }, ici = Date.now()) { const t = Math.floor(ici / 1000), c = `${b64({ typ: 'JWT', alg: 'RS256', kid: id })}.${b64({ iss: 'enablebanking.com', aud: 'api.enablebanking.com', iat: t - 10, exp: t + 3000 })}`; return `${c}.${crypto.sign('RSA-SHA256', Buffer.from(c), pem).toString('base64url')}`; }
 
-// Le solde qui correspond le mieux aux opérations déjà passées. Un type inconnu vaut mieux que rien : tu confirmes le premier.
+// Le solde comptable le plus récent, avec sa vraie date : il dit ce que les opérations passées doivent donner. Un autre (disponible, prévu, ancien) peut compter un découvert ou des paiements en attente : ferme reste faux, et tu confirmes.
 function soldeDe(l, auj) {
-  const v = (l || []).map(b => { const n = Number(b.balance_amount?.amount), d = String(b.reference_date || '').slice(0, 10); return { t: b.balance_type, n: b.credit_debit_indicator === 'DBIT' ? -Math.abs(n) : n, d: K.estDate(d) ? d : '', dev: monnaie(b.balance_amount?.currency) }; }).filter(b => Number.isFinite(b.n)), frais = b => !b.d || K.num(auj) - K.num(b.d) <= 4;
-  for (const t of ['CLBD', 'ITBD', 'XPCD', 'ITAV', 'CLAV']) { const x = v.filter(b => b.t === t && frais(b)).sort((a, b) => a.d < b.d ? 1 : -1)[0]; if (x) return x; } return v.sort((a, b) => a.d < b.d ? 1 : -1)[0] || null;
+  const v = (l || []).map(b => { const n = Number(b.balance_amount?.amount), d = String(b.reference_date || '').slice(0, 10); return { t: b.balance_type, n: b.credit_debit_indicator === 'DBIT' ? -Math.abs(n) : n, d: K.estDate(d) && d <= auj ? d : '', dev: monnaie(b.balance_amount?.currency) }; }).filter(b => b.n !== null && Number.isFinite(b.n)), rang = ['CLBD', 'ITBD', 'XPCD', 'ITAV', 'CLAV'], r = b => rang.includes(b.t) ? rang.indexOf(b.t) : 9;
+  const tri = x => x.sort((a, b) => a.d === b.d ? r(a) - r(b) : a.d < b.d ? 1 : -1)[0], bon = tri(v.filter(b => ['CLBD', 'ITBD'].includes(b.t) && b.d && K.num(auj) - K.num(b.d) <= 4)); if (bon) return { ...bon, ferme: true };
+  const x = tri(v.filter(b => !b.d || K.num(auj) - K.num(b.d) <= 4)) || tri(v); return x ? { ...x, d: x.d || auj, ferme: false } : null;
 }
 // Seules les opérations passées comptent : une ligne en attente peut encore changer, ou arriver deux fois.
 function operations(l, auj) {
@@ -56,17 +57,17 @@ class Lien {
   async banques(pays) { if (!/^[A-Z]{2}$/.test(pays)) throw erreur('Pays inconnu.'); const j = await this.demander(`/aspsps?country=${pays}&psu_type=personal&service=AIS`), l = (j.aspsps || []).filter(b => b.name && b.country && (!b.psu_types || b.psu_types.includes('personal'))); this.liste = l; return l.map(b => ({ nom: b.name, pays: b.country })).sort((a, b) => a.nom.localeCompare(b.nom, 'fr')); }
 
   // La banque s'ouvre dans le navigateur. Renvoie son adresse ; l'état ne sert qu'une fois, pendant une demi-heure.
-  async connecter(nom, pays) {
+  async connecter(nom, pays, renouer) {
     const b = this.liste?.find(b => b.name === nom && b.country === pays) || this.x.sessions.find(s => s.banque.name === nom && s.banque.country === pays)?.banque; if (!b) throw erreur('Choisis ta banque dans la liste.'); const D = this.D, duree = Math.min(180 * JOUR, (Number(b.maximum_consent_validity) || 90 * 86400) * 1000) - 36e5, banque = { name: b.name, country: b.country, maximum_consent_validity: b.maximum_consent_validity }, etat = crypto.randomUUID();
     const j = await this.demander('/auth', { methode: 'POST', corps: { access: { valid_until: new Date(Date.now() + duree).toISOString(), balances: true, transactions: true }, aspsp: { name: b.name, country: b.country }, state: etat, redirect_url: RETOUR, psu_type: 'personal', language: 'fr' } }); if (this.D !== D) throw erreur('Aurum est verrouillé.');
-    if (!/^https:\/\//.test(j.url || '')) throw erreur('Enable Banking n’a pas donné d’adresse de connexion.'); this.x.attente = { etat, banque, jusque: Date.now() + 18e5 }; this.garder(); return j.url;
+    if (!/^https:\/\//.test(j.url || '')) throw erreur('Enable Banking n’a pas donné d’adresse de connexion.'); this.x.attente = { etat, banque, renouer, jusque: Date.now() + 18e5 }; this.garder(); return j.url;
   }
   estRetour(t) { const a = this.x?.attente; if (!a || typeof t !== 'string' || t.length > 6000 || !t.trim().startsWith(RETOUR + '?')) return false; try { return new URL(t.trim()).searchParams.get('state') === a.etat; } catch { return false; } }
   async retour(t) {
     const a = this.x?.attente, D = this.D; if (!a || a.jusque < Date.now()) throw erreur('C’était trop long : recommence la connexion.'); if (!this.estRetour(t)) throw erreur('Ce n’est pas la bonne adresse. Copie toute l’adresse de la dernière page, en haut du navigateur.');
     const q = new URL(t.trim()).searchParams; delete this.x.attente; this.garder(); if (q.get('error') || !q.get('code')) throw erreur(q.get('error') === 'access_denied' ? 'Tu as refusé ou annulé dans la page de ta banque. Rien n’a changé.' : 'Ta banque n’a pas terminé la connexion. Recommence.');
-    const j = await this.demander('/sessions', { methode: 'POST', corps: { code: q.get('code') } }); if (this.D !== D) throw erreur('Aurum est verrouillé.'); const l = (j.accounts || []).filter(c => UUID.test(c.uid || '') && c.identification_hash), cartes = l.filter(c => c.cash_account_type === 'CARD').length, vus = new Set();
-    const vieux = this.x.sessions.filter(s => s.banque.name === a.banque.name && s.banque.country === a.banque.country), connus = Object.fromEntries(vieux.flatMap(s => s.comptes).map(c => [c.hash, c.compte]));
+    const j = await this.demander('/sessions', { methode: 'POST', corps: { code: q.get('code') } }).catch(e => { if (e.reseau && this.D === D && !this.x.attente) { this.x.attente = a; this.garder(); } throw e; }); if (this.D !== D) throw erreur('Aurum est verrouillé.'); const l = (j.accounts || []).filter(c => UUID.test(c.uid || '') && c.identification_hash), cartes = l.filter(c => c.cash_account_type === 'CARD').length, vus = new Set();
+    const vieux = this.x.sessions.filter(s => s.k === a.renouer || (s.banque.name === a.banque.name && s.banque.country === a.banque.country && s.comptes.some(c => l.some(q => q.identification_hash === c.hash)))), connus = Object.fromEntries(vieux.flatMap(s => s.comptes).map(c => [c.hash, c.compte]));
     const comptes = l.filter(c => c.cash_account_type !== 'CARD' && !vus.has(c.identification_hash) && vus.add(c.identification_hash)).map(c => ({ uid: c.uid, hash: c.identification_hash, nom: net(c.product) || net(c.details) || net(c.name) || 'Compte', devise: monnaie(c.currency), compte: connus[c.identification_hash] || '' }));
     if (!comptes.length) { this.demander('/sessions/' + encodeURIComponent(j.session_id), { methode: 'DELETE' }).catch(() => {}); throw erreur('Ta banque a dit oui, mais Enable Banking ne montre aucun compte. Relie d’abord ce compte à ton application avec « Link accounts », puis recommence ici.'); }
     const s = { k: crypto.randomUUID(), id: j.session_id, banque: a.banque, fin: Date.parse(j.access?.valid_until) || Date.now() + 90 * JOUR, comptes, cartes, neuve: true }; this.x.sessions = [...this.x.sessions.filter(q => !vieux.includes(q)), s]; this.x.app.actif = true; this.garder();
@@ -85,22 +86,27 @@ class Lien {
     try {
       for (const c of s.comptes) {
         if (seulement && (!c.compte || !D.lire('comptes', c.compte) || D.lire('comptes', c.compte).ferme)) continue;
-        const der = c.compte && releves.filter(r => r.compte === c.compte && r.auto > 0).map(r => r.date).sort().at(-1), plancher = K.plus(auj, -89), essais = der ? [[K.plus(der, -3) > plancher ? K.plus(der, -3) : plancher, false]] : [[K.plus(auj, -730), true], [plancher, false], [K.plus(auj, -30), false]]; let t = null;
+        const der = c.compte && releves.filter(r => r.compte === c.compte && r.auto > 0).map(r => r.date).sort().at(-1), plancher = K.plus(auj, -89), loin = n => K.plus(der, -n) > plancher ? K.plus(der, -n) : plancher, essais = der ? [[loin(3), false], [loin(30), false], [plancher, false]] : [[K.plus(auj, -730), true], [plancher, false], [K.plus(auj, -30), false]]; let t = null;
         try {
-          const S = soldeDe((await this.demander(`/accounts/${encodeURIComponent(c.uid)}/balances`)).balances, auj);
-          for (const [i, [d, longue]] of essais.entries()) try { t = await this.pages(c, d, longue); break; } catch (e) { if (i === essais.length - 1 || !['WRONG_TRANSACTIONS_PERIOD', 'ASPSP_ERROR'].includes(e.c)) throw e; }
-          const { ops, dev } = operations(t, auj); if (dev.length > 1) throw erreur('ce compte mélange plusieurs monnaies.'); const devise = dev[0] || S?.dev || c.devise || 'EUR', x = { hash: c.hash, lien: k, fichier: s.banque.name, numero: '', nom: c.nom, devise, jusque: K.plus(auj, -1) }, v = S && (!S.dev || S.dev === devise) ? S.n : null;
-          if (ops.length) lots.push({ ...x, ops, ...(v === null ? {} : { ancre: { d: auj, v } }) }); else if (!der && v !== null) lots.push({ ...x, seul: true, ops: [{ d: auj, m: 0, lib: '' }], ancre: { d: auj, v, sur: true } }); // un livret sans opérations : son solde du jour
+          let lot = null; const S = soldeDe((await this.demander(`/accounts/${encodeURIComponent(c.uid)}/balances`)).balances, auj);
+          for (const [i, [d, longue]] of essais.entries()) {
+            try { t = await this.pages(c, d, longue); } catch (e) { if (lot && !e.fini && !e.reseau) break; if (i === essais.length - 1 || !['WRONG_TRANSACTIONS_PERIOD', 'ASPSP_ERROR'].includes(e.c)) throw e; continue; }
+            const { ops, dev } = operations(t, auj); if (dev.length > 1) throw erreur('ce compte mélange plusieurs monnaies.'); const devise = dev[0] || S?.dev || c.devise || 'EUR', x = { hash: c.hash, lien: k, fichier: s.banque.name, numero: '', nom: c.nom, devise, jusque: K.plus(auj, -1) }, v = S && (!S.dev || S.dev === devise) ? S.n : null;
+            if (ops.length) lot = { ...x, ops, ...(v === null ? {} : { ancre: { d: S.d, v: ops.reduce((q, o) => o.d > S.d ? q + o.m : q, v), banque: true, ferme: S.ferme } }) }; // le solde de la banque, plus ce qui est passé depuis
+            else if (!der && v !== null) lot = { ...x, seul: true, ops: [{ d: S.d, m: 0, lib: '' }], ancre: { d: S.d, v, banque: true, ferme: S.ferme } }; // un livret sans opérations : son solde, à sa date
+            if (!der || !lot || !lot.ancre?.ferme || propre(Rel.preparer(D, [lot], [{ compte: c.compte }]).apercus[0])) break; // le compte ne tombe pas juste : la banque a pu ajouter une opération à une date passée, on relit plus loin
+          }
+          if (lot) lots.push(lot);
         } catch (e) { if (e.fini || e.reseau || e.c === 'ASPSP_RATE_LIMIT_EXCEEDED') throw e; refus.push(`${c.nom} : ${e.message}`); }
       }
       if (this.D !== D) throw erreur('Aurum est verrouillé.'); Object.assign(s, { lu: Date.now(), erreur: refus[0] || '', essai: Date.now() }); delete s.neuve; this.garder(); return { lots, refus };
-    } catch (e) { if (this.D === D) { s.essai = Date.now(); s.erreur = e.message; if (e.fini) s.expiree = true; if (e.c === 'ASPSP_RATE_LIMIT_EXCEEDED') s.repos = Date.now() + PAUSE; this.garder(); } throw e; }
+    } catch (e) { if (this.D === D) { if (!e.reseau) s.essai = Date.now(); /* sans Internet, on réessaie bientôt */ s.erreur = e.message; if (e.fini) s.expiree = true; if (e.c === 'ASPSP_RATE_LIMIT_EXCEEDED') s.repos = Date.now() + PAUSE; this.garder(); } throw e; }
   }
   // Après un import : quel compte d'Aurum pour quel compte de la banque. Rien : ne pas suivre.
   ranger(lots, choix) { if (!this.x) return; lots.forEach((x, i) => { const s = this.x.sessions.find(q => q.k === x.lien), c = s?.comptes.find(q => q.hash === x.hash); if (!c) return; c.compte = choix[i]?.compte || ''; delete s.verifier; }); this.garder(); }
   destinations(lots) { return lots.map(x => { const c = this.x.sessions.find(q => q.k === x.lien)?.comptes.find(q => q.hash === x.hash)?.compte; return c && this.D.lire('comptes', c) ? c : null; }); }
   aLire(ici = Date.now()) { return (this.x?.sessions || []).filter(s => !s.expiree && s.fin > ici && !(s.repos > ici) && ici - (s.essai || 0) > this.pause && s.comptes.some(c => c.compte)).map(s => s.k); }
-  aVerifier(k) { const s = this.x?.sessions.find(q => q.k === k); if (s) { s.verifier = true; this.garder(); } }
+  aVerifier(k, oui) { const s = this.x?.sessions.find(q => q.k === k); if (s && !!s.verifier !== oui) { s.verifier = oui; this.garder(); } }
 }
 // Un relevé de banque qui tombe juste, sans rien demander et sans toucher à un solde écrit à la main.
 const propre = a => !(a.erreur || a.besoin || a.confirmer || a.conflits?.length || a.ecart || a.suite || a.garde || a.trous);

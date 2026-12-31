@@ -2,7 +2,7 @@
 'use strict';
 const Releves = (() => {
   const D = K.dateLongue, s = (n, m) => `${n.toLocaleString('fr-FR')} ${m}${n > 1 ? 's' : ''}`;
-  const SUR = { fichier: 'Écrit dans le fichier, vérifié opération par opération.', ecrit: 'Écrit dans le fichier.', suite: 'Calculé à partir de ton dernier import.', note: 'Calculé à partir du solde que tu avais noté', zero: 'Calculé en partant de zéro, si ce fichier contient tout depuis le début.', export: 'Le fichier donne le solde du jour où tu l’as exporté.', banque: 'Donné par ta banque aujourd’hui.' };
+  const SUR = { fichier: 'Écrit dans le fichier, vérifié opération par opération.', ecrit: 'Écrit dans le fichier.', suite: 'Calculé à partir de ton dernier import.', note: 'Calculé à partir du solde que tu avais noté', zero: 'Calculé en partant de zéro, si ce fichier contient tout depuis le début.', export: 'Le fichier donne le solde du jour où tu l’as exporté.', banque: 'Donné par ta banque' };
   const montrer = r => {
     if (!r) return; if (!r.apercus.length) return message(r.refus.join(' ') || 'Aucune opération dans ce fichier.');
     const B = $('#boite'), choix = r.comptes.map(k => ({ compte: k })), options = tri(S.banques).flatMap(([b, x]) => tri(S.comptes).filter(([, c]) => c.banque === b && !c.ferme).map(([k, c]) => [k, `${x.nom}, ${c.nom} (${c.devise})`])); let A = r.apercus, n = 0, attend = false;
@@ -16,7 +16,7 @@ const Releves = (() => {
         const L = lot(i), q = choix[i], c = S.comptes[q.compte], fmt = v => K.format(v, c.devise), t = [], champ = $('[data-solde]', L); $('[data-zone]', L).hidden = !c || !!a.erreur; if (!c) { $('[data-suite]', L).innerHTML = ''; return; } if (document.activeElement !== champ && q.solde === undefined && !q.texte) champ.value = a.solde === undefined ? '' : K.ecrit(a.solde);
         if (a.erreur) t.push(['alerte', a.erreur]); else if (a.besoin) t.push(['alerte', a.apres ? `Ce relevé commence après ton dernier import. Exporte plutôt à partir du ${D(a.apres)}, ou écris le solde du ${D(a.fin)}.` : `Ce fichier ne donne pas le solde. Écris celui que ta banque affichait le ${D(a.fin)}.`]);
         else {
-          t.push(['g', q.solde !== undefined ? 'Écrit par toi.' : SUR[r.lien && a.sur === 'export' ? 'banque' : a.sur] + (a.depuis ? ` le ${D(a.depuis)}.` : '')]); if (a.importe && a.nouvelles < a.nombre) t.push(['g', a.nouvelles ? `Déjà importé jusqu’au ${D(a.importe)}. ${s(a.nouvelles, 'opération')} après cette date.` : `Déjà importé jusqu’au ${D(a.importe)}.`]);
+          t.push(['g', q.solde !== undefined ? 'Écrit par toi.' : SUR[r.lien && a.sur === 'export' ? 'banque' : a.sur] + (a.depuis ? ` le ${D(a.depuis)}.` : r.lien && ['export', 'banque'].includes(a.sur) ? `${a.quand ? ` le ${D(a.quand)}` : ''}${a.quand < a.fin ? ', plus les opérations passées depuis' : ''}.` : '')]); if (a.importe && a.nouvelles < a.nombre) t.push(['g', a.nouvelles ? `Déjà importé jusqu’au ${D(a.importe)}. ${s(a.nouvelles, 'opération')} après cette date.` : `Déjà importé jusqu’au ${D(a.importe)}.`]);
           if (a.neufs) t.push(['ok', `${s(a.neufs, 'jour')} de plus dans la courbe.`]); else if (a.rien && !a.conflits.length) t.push(['ok', 'Tout est déjà dans Aurum.']);
           if (a.interets) t.push(['ok', `${fmt(a.interets)} d’intérêts reçus dans ce relevé.`]);
           if (a.garde) t.push(['g', `Le ${D(a.garde.d)}, Aurum connaît plus d’opérations que ce fichier et garde ${fmt(a.garde.note)}.`]);

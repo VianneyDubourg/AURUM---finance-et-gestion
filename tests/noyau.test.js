@@ -83,7 +83,7 @@ test('horloges décalées : la correction faite en dernier gagne', async () => {
 test('deux champs du même compte changés chacun de son côté : les deux restent ; le même champ : on le dit', async () => {
   const { D, acces, chemin, dir } = await neuf(); appliquer(D, acces, 'compte | B | Un | epargne\nsolde | B | Un | 10'); const E = conflit(chemin, D, dir);
   appliquer(D, acces, 'taux | B | Un | 3\nsolde | B | Un | 20'); appliquer(E, acces, 'note | compte | B / Un | bonjour\nsolde | B | Un | 30'); assert.equal(reunir(D), 1);
-  const c = Object.values(D.liste('comptes'))[0]; assert.deepEqual([c.taux, c.note], [3, 'bonjour']); assert.equal(D.avis.length, 1); assert.match(D.avis[0], /« Un ».*solde : gardé 30, l’autre disait 20/); assert.ok(D.vue(acces).journal.some(j => j.fixe && /vérifier/.test(j.titre)));
+  const c = Object.values(D.liste('comptes'))[0]; assert.deepEqual([c.taux, c.note], [3, 'bonjour']); assert.equal(D.avis.length, 1); assert.match(D.avis[0], /« Un ».*solde : gardé 30,00.€, l’autre disait 20,00.€/); assert.ok(D.vue(acces).journal.some(j => j.fixe && /vérifier/.test(j.titre)));
   const F = await Donnees.ouvrir(chemin, acces, '1234'); assert.equal(F.relire(), false); appliquer(F, acces, 'projet | P'); D.synchroniser(); const r = D.rev; D.synchroniser(); F.synchroniser(); assert.equal(D.rev, r, 'pas de ping-pong'); assert.equal(F.rev, r);
 });
 test('le disque a perdu une saisie : elle lui est rendue', async () => {

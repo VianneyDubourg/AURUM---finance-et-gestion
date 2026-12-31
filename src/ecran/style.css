@@ -232,3 +232,9 @@ body:has(main.p-guide){grid-template-columns:0 1fr}body:has(main.p-guide) .menu{
 .banques-liste{height:230px;overflow:auto;border:1px solid var(--filet);border-radius:10px;padding:6px}.banques-liste label{display:flex;gap:10px;align-items:center;padding:8px 10px;border-radius:8px;cursor:pointer;margin:0;font-weight:400}.banques-liste label:hover{background:var(--fond)}.banques-liste p{padding:8px 10px;margin:0}
 
 .montants-caches #ia-etat{filter:blur(7px);user-select:none}
+
+/* L'œil : un flou qui respire, puis devient net */
+m-f{display:inline-block;white-space:nowrap}m-c:not(.net) m-f{user-select:none;filter:blur(clamp(4px,.24em,9px));animation:flou-vient .45s ease-out,flou-bouge 2.6s .45s ease-in-out infinite alternate}m-c:not(.net) m-f::before{content:"8 888"}
+svg .flou{filter:blur(3.5px);animation:flou-bouge-petit 2.6s ease-in-out infinite alternate}m-c.net m-f,svg .net{animation:flou-part .55s ease-out}
+@keyframes flou-vient{from{filter:blur(0);opacity:.15}}@keyframes flou-bouge{from{filter:blur(clamp(4px,.24em,9px));opacity:.95;transform:none}to{filter:blur(clamp(5px,.34em,12px));opacity:.7;transform:translateX(.06em)}}@keyframes flou-bouge-petit{from{opacity:.95}to{opacity:.6}}@keyframes flou-part{from{filter:blur(clamp(5px,.34em,12px));opacity:.6}}
+@media (prefers-reduced-motion:reduce){m-f,svg .flou,svg .net{animation:none!important}}

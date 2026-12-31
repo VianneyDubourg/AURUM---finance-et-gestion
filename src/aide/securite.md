@@ -128,7 +128,7 @@ Tes données ne bougent pas. Avec plusieurs ordinateurs, mets-les tous à jour :
 
 ## Les yeux indiscrets
 
-À chaque ouverture, tes montants sont cachés par des points. L’œil, dans le menu, les montre ou les cache. Tu préfères les voir tout de suite ? Change-le dans [Réglages](aurum:reglages). Les champs que tu remplis, tes fichiers et tes PDF gardent toujours les vrais chiffres.
+À chaque ouverture, tes montants sont floutés. L’œil, dans le menu, les montre ou les cache. Tu préfères les voir tout de suite ? Change-le dans [Réglages](aurum:reglages). Les champs que tu remplis, tes fichiers et tes PDF gardent toujours les vrais chiffres.
 
 ## En résumé
 

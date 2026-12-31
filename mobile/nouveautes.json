@@ -2,7 +2,7 @@
   { "version": "1.2.0", "points": [
     { "icone": "rappels", "nom": "Notifications", "detail": "Rappels, loyers, baux, projets, soldes à mettre à jour : ton téléphone te prévient, même quand Aurum est fermé." },
     { "icone": "reglages", "nom": "À ta façon", "detail": "Dans Réglages, choisis l’heure, ce que tu veux recevoir, et si les détails se voient." },
-    { "icone": "oeil", "nom": "Montants cachés", "detail": "Aurum s’ouvre avec tes montants cachés. L’œil en haut les montre. Tu peux changer ça dans Réglages." },
+    { "icone": "oeil", "nom": "Montants floutés", "detail": "Aurum s’ouvre avec tes montants floutés. L’œil en haut les montre. Tu peux changer ça dans Réglages." },
     { "icone": "tableau", "nom": "Nouvelle icône", "detail": "Bien centrée, même quand ton téléphone la découpe en rond." }
   ] },
   { "version": "1.1.0", "points": [

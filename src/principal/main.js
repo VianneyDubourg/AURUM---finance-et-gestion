@@ -52,8 +52,8 @@ async function enPdf(html, photos = {}) { // photos : les seules images qu'elle 
 let relit = false;
 async function relire() {
   if (relit || !D || !D.droits(acces)?.admin) return; relit = true; const E = D; try {
-    for (const k of lienBanque.aLire()) { let r; try { r = await lienBanque.lire(k, true); } catch { continue; } finally { if (D === E) pousser(); } if (D !== E) return; D.synchroniser(); const choix = lienBanque.destinations(r.lots).map(c => ({ compte: c })), a = moi(), bons = importer(D, a, r.lots, choix).apercus.map((x, i) => choix[i].compte && propre(x) ? choix[i] : { compte: null }), x = importer(D, a, r.lots, bons);
-      if (x.changements.length) { D.ecrire(x.changements, `Lu à la banque. ${x.titre}`, a.nom); cours.actualiser(D); fait(); } if (r.refus.length || bons.some((b, i) => !b.compte && choix[i].compte)) lienBanque.aVerifier(k); pousser(); }
+    for (const k of lienBanque.aLire()) { let r; try { r = await lienBanque.lire(k, true); } catch (e) { if (e.reseau) setTimeout(relire, 3e5); continue; } finally { if (D === E) pousser(); } if (D !== E) return; D.synchroniser(); const choix = lienBanque.destinations(r.lots).map(c => ({ compte: c })), a = moi(), bons = importer(D, a, r.lots, choix).apercus.map((x, i) => choix[i].compte && propre(x) ? choix[i] : { compte: null }), x = importer(D, a, r.lots, bons);
+      if (x.changements.length) { D.ecrire(x.changements, `Lu à la banque. ${x.titre}`, a.nom); cours.actualiser(D); fait(); } lienBanque.aVerifier(k, !!r.refus.length || bons.some((b, i) => !b.compte && !!choix[i].compte)); pousser(); }
   } catch (e) { if (!e.code && D === E) dire('message', e.message); } finally { relit = false; }
 }
 const adminLien = () => { admin(); D.exiger(acces, 'releves'); D.exiger(acces, 'comptes'); };
@@ -113,7 +113,7 @@ const F = {
   lienGarder: async id => { adminLien(); if (cleLue?.D !== D) throw new Error('Choisis à nouveau le fichier de la clé.'); await lienBanque.cle(cleLue.t, id); cleLue = null; return etat(); },
   lienActif: async () => { adminLien(); await lienBanque.activer(); return etat(); },
   lienBanques: pays => { adminLien(); return lienBanque.banques(pays); },
-  lienConnecter: async (nom, pays) => { adminLien(); await shell.openExternal(await lienBanque.connecter(nom, pays)); return etat(); },
+  lienConnecter: async (nom, pays, k) => { adminLien(); await shell.openExternal(await lienBanque.connecter(nom, pays, k)); return etat(); },
   lienPresse: async () => { adminLien(); const t = await clipboard.readText(); return lienBanque.estRetour(t) ? t : ''; }, // seulement si c'est l'adresse attendue
   lienRetour: async t => { adminLien(); const k = await lienBanque.retour(t); if (String(await clipboard.readText()).trim() === String(t).trim()) await clipboard.clear(); return { k, etat: etat() }; },
   lienLire: async k => {
