@@ -6,7 +6,7 @@ const csv = l => Buffer.from('Date;Libellé;Montant;Solde\n' + l.map(x => x.join
 const lignes = D => Object.values(D.liste('mouvements')).sort((a, b) => a.date < b.date ? -1 : 1).flatMap(x => x.lignes.map(o => [x.date, o.t, o.m])), analyse = D => A.analyser({ mouvements: D.liste('mouvements'), classements: D.liste('classements'), comptes: D.liste('comptes'), cours: D.liste('cours') }, 'EUR');
 
 test('un libellé ne garde ni IBAN, ni carte, ni longue référence, ni date', () => {
-  for (const [a, b] of [['CARTE 12/11/26 CARREFOUR MARKET LYON CB*1234', 'CARTE CARREFOUR MARKET LYON CB'], ['PRLV SEPA EDF FR76 3000 6000 0112 3456 7890 189', 'PRLV SEPA EDF'], ['VIR FR7630006000011234567890189 Loyer', 'VIR Loyer'], ['Card xx1234 COLES 0423', 'COLES 0423'], ['4974 1234 5678 9012 SHOP', 'SHOP'], ['CARTE X1234 03/11 LIDL', 'CARTE LIDL'], ['EFTPOS 0012345 7-ELEVEN 2034', 'EFTPOS 7-ELEVEN 2034'], ['', 'Opération'], ['CARREFOUR 12 rue', 'CARREFOUR 12 rue']]) assert.equal(A.propre(a), b);
+  for (const [a, b] of [['CARTE 12/11/26 CARREFOUR MARKET LYON CB*1234', 'CARTE CARREFOUR MARKET LYON CB'], ['PRLV SEPA EDF FR76 3000 6000 0112 3456 7890 189', 'PRLV SEPA EDF'], ['VIR FR7630006000011234567890189 Loyer', 'VIR Loyer'], ['Card xx1234 COLES 0423', 'Card COLES 0423'], ['4974 1234 5678 9012 SHOP', 'SHOP'], ['CARTE X1234 03/11 LIDL', 'CARTE LIDL'], ['EFTPOS 0012345 7-ELEVEN 2034', 'EFTPOS 7-ELEVEN 2034'], ['', 'Opération'], ['CARREFOUR 12 rue', 'CARREFOUR 12 rue']]) assert.equal(A.propre(a), b);
 });
 test('les catégories : commerçants connus, remboursements, argent reçu, inconnu jamais deviné', () => {
   const c = (t, m = -5, g) => A.classer({ t, m, g });
