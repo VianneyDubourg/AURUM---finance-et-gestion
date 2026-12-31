@@ -48,7 +48,7 @@ public class Ecran extends Activity {
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
-        if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false); else getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE); // tes montants ne s'affichent pas dans la liste des applis ouvertes
+        if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false); // les captures d'écran sont permises, mais rien ne se voit dans la liste des applis ouvertes
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG);
         vue = new WebView(this);
         WebSettings r = vue.getSettings();
