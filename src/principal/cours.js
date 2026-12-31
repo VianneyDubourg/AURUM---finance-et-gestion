@@ -30,7 +30,10 @@ class Cours {
   }
   async direct(D) { // prix du moment, gardé en mémoire et enregistré avec la prochaine modification
     const l = this.codes(D).filter(c => K.CRYPTOS[c]); if (!l.length) return; const r = {}; for (const c of l) { try { r[c] = 1 / await this.crypto(c); this.info.direct[c] = Date.now(); } catch { /* le dernier prix connu reste affiché, avec sa date */ } }
-    if (Object.keys(r).length && this.donnees() === D) { D.noterCours(K.jourLocal(), r, false); this.change(); }
+    if (!Object.keys(r).length || this.donnees() !== D) return; const auj = K.jourLocal(), la = D.lire('cours', auj) || {}, premier = {}, comptes = D.liste('comptes'); let entree = false;
+    for (const x of Object.values(D.liste('releves'))) if (!(premier[x.compte] <= x.date)) premier[x.compte] = x.date;
+    for (const [k, d] of Object.entries(premier)) if (d === auj && r[comptes[k]?.devise] && !(la['=' + k] > 0)) { r['=' + k] = r[comptes[k].devise]; entree = true; } // crypto notée aujourd'hui : son prix de départ, pour que le gain bouge dès le premier jour
+    D.noterCours(auj, r, entree); this.change();
   }
 }
 module.exports = { Cours };

@@ -178,3 +178,11 @@ test('banques connues : noms, couleurs lisibles, couleur d’un logo', () => {
 test('taux de change : redemandés à chaque fois, jamais relus dans la copie gardée par le navigateur', async () => {
   const { Cours } = require('../src/principal/cours'), vus = [], C = new Cours({ aller: async (u, o) => { vus.push(o.cache); return { ok: true, json: async () => ({ date: '2026-12-26', eur: { aud: 1.7 } }) }; }, donnees: () => null, change() {} }); await C.jour({ reglage: () => 'AUD', liste: () => ({}) }, 'latest'); assert.deepEqual(vus, ['no-store']);
 });
+
+test('crypto notée aujourd’hui : le total et le gain suivent le prix tout de suite', async () => {
+  const { Cours } = require('../src/principal/cours'), { D, acces } = await Donnees.creer(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'aurum-btc-')), 'x.aurum'), { nom: 'T', motdepasse: '1234', reglages: { devise1: 'EUR', devise2: 'AUD' } }, {}), j = K.jourLocal(), C = new Cours({ aller: null, donnees: () => D, change() {} }); let prix = 80000; C.crypto = async () => prix;
+  D.ecrire([{ c: 'banques', id: 'b', v: { nom: 'B' } }, { c: 'comptes', id: 'k', v: { banque: 'b', nom: 'BTC', devise: 'BTC', type: 'crypto' } }, { c: 'releves', id: 'k_' + j, v: { compte: 'k', date: j, montant: .1 } }], 'x', 'T');
+  const voir = async p => { prix = p; await C.direct(D); const z = D.vue(acces).tableau.serie.at(-1); return [Math.round(z.v), Math.round(z.c)]; };
+  assert.deepEqual(await voir(80000), [8000, 0]); assert.deepEqual(await voir(90000), [9000, 1000]); assert.deepEqual(await voir(70000), [7000, -1000]);
+  const demain = K.plus(j, 1), T = K.total(D.liste('comptes'), D.liste('releves'), { ...D.liste('cours'), [demain]: { BTC: 1 / 100000 } }, 'EUR', demain).serie.at(-1); assert.deepEqual([Math.round(T.v), Math.round(T.c)], [10000, 2000]); // le prix de départ reste le même le lendemain
+});

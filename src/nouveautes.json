@@ -1,5 +1,30 @@
 [
  {
+  "version": "1.11.0",
+  "points": [
+   {
+    "icone": "comptes",
+    "nom": "Lien avec tes banques",
+    "detail": "Dans Réglages, Banques : Aurum lit tes soldes et tes opérations tout seul, en lecture seule, sans jamais demander ton mot de passe de banque."
+   },
+   {
+    "icone": "oeil",
+    "nom": "Montants floutés",
+    "detail": "Aurum s’ouvre avec tes montants floutés. L’œil en bas du menu les montre. Tu peux changer ça dans Réglages."
+   },
+   {
+    "icone": "tableau",
+    "nom": "Gain des cryptos",
+    "detail": "Sur le tableau de bord, le gain suit le prix en direct dès le jour où tu ajoutes une crypto."
+   },
+   {
+    "icone": "maj",
+    "nom": "Nouvelle icône",
+    "detail": "Bien centrée, la même que sur ton téléphone."
+   }
+  ]
+ },
+ {
   "version": "1.10.0",
   "points": [
    {

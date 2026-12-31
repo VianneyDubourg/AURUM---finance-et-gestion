@@ -70,7 +70,8 @@
         while (pos[i] < x.h.length && x.h[pos[i]].d <= d) pos[i]++;
         if (!pos[i]) return; const e = C.convertir(x.h[pos[i] - 1].v, x.dev, devise, d);
         if (e === null) { manque.add(x.id); trous++; return; } vus++;
-        if (!(x.id in base)) base[x.id] = comptes[x.id].vire ? 0 : e; v += e; c += e - base[x.id]; parCompte[x.id] = e;
+        if (!(x.id in base)) { const p = cours[d]?.['=' + x.id]; base[x.id] = comptes[x.id].vire ? 0 : p > 0 ? e * C.lire(x.dev, d).v / p : e; } // « =compte » : prix de la crypto au moment où elle a été notée ; sans lui, le gain resterait à zéro toute la première journée
+        v += e; c += e - base[x.id]; parCompte[x.id] = e;
       });
       if (trous && d !== aujourdhui) partiel = d; return vus || d === aujourdhui ? { d, v, c } : null;
     }).filter(Boolean);
