@@ -65,17 +65,19 @@ const Recu = (() => {
     if (!S || la) return; let r; try { r = await appel('partage'); } catch (e) { return message(e.message); } if (!r || !S) return;
     if ($('#boite').open && $('#boite').className === 'bilans') return $('#boite').close(); /* il reviendra : le fichier passe d'abord, dès que cette fenêtre est fermée */
     if ($('#boite').open) return message('Ferme cette fenêtre pour ranger le fichier que tu viens de partager.');
+    if (r.lien) { await appel('partageFini', r.n).catch(() => {}); if (!peutEstimer() || droit('immobilier') !== 2) return message('Ton accès ne permet pas d’estimer un logement.'); return estimerLien(r.lien); }
     if (la) return; la = r.n; if (r.releve && droit('comptes') === 2) { const x = await appel('partageReleve', r.n).catch(e => message(e.message)); if (!S) return void (la = null); if (x?.apercus.length) { la = null; return Releves.montrer(x); } if (x?.refus.length) message(x.refus.join(' ')); }
     demander(r);
   };
   const demander = r => {
-    const lieux = [['biens', 'immobilier', 'Un bien'], ['projets', 'projets', 'Un projet']].flatMap(([c, z]) => droit(z) === 2 ? tri(S[c]).map(([k, x]) => [`${c}/${k}`, x.nom]) : []), n = r.fichiers.length, images = r.fichiers.every(f => f.image);
+    const lieux = [['biens', 'immobilier', 'Un bien'], ['projets', 'projets', 'Un projet']].flatMap(([c, z]) => droit(z) === 2 ? tri(S[c]).map(([k, x]) => [`${c}/${k}`, x.nom]) : []), n = r.fichiers.length, images = r.fichiers.every(f => f.image); if (images && peutEstimer() && droit('immobilier') === 2) lieux.push(['estimation/', 'Une nouvelle estimation']);
     if (!lieux.length) { finir(); return message(droit('immobilier') === 2 || droit('projets') === 2 ? 'Crée d’abord un bien ou un projet, puis partage ton fichier à nouveau.' : 'Ton accès ne permet pas de ranger un fichier.'); }
     const ici = location.hash.slice(1).replace(/^bien\//, 'biens/').replace(/^projet\//, 'projets/'), choisi = [ici, dernier].find(x => lieux.some(([k]) => k === x)) || lieux[0][0];
-    const sortes = ou => [...(images ? [['photo', n > 1 ? 'Des photos' : 'Une photo']] : []), ['document', n > 1 ? 'Des documents' : 'Un document'], ...(ou.startsWith('biens/') ? [['frais', 'Une facture, avec son montant']] : [])];
+    const sortes = ou => ou === 'estimation/' ? [['annonce', n > 1 ? 'Des captures d’une annonce' : 'La capture d’une annonce']] : [...(images ? [['photo', n > 1 ? 'Des photos' : 'Une photo']] : []), ['document', n > 1 ? 'Des documents' : 'Un document'], ...(ou.startsWith('biens/') ? [['frais', 'Une facture, avec son montant']] : [])];
     saisir({ titre: n > 1 ? `Ranger ${n} fichiers` : 'Ranger ce fichier', ok: 'Ranger', champs: [{ n: 'x', nom: '', type: 'html', html: `<ul class="joints">${r.fichiers.slice(0, 5).map(f => `<li>${h(f.nom)}</li>`).join('')}${n > 5 ? `<li>et ${n - 5} de plus</li>` : ''}</ul>` }, { n: 'ou', nom: 'Où', type: 'choix', options: lieux, v: choisi }, { n: 'sorte', nom: 'C’est', type: 'choix', options: sortes(choisi) }],
       apres: f => { f.elements.ou.onchange = () => { const q = f.elements.sorte, v = q.value, l = sortes(f.elements.ou.value); q.innerHTML = l.map(([k, t]) => `<option value="${k}">${h(t)}</option>`).join(''); if (l.some(([k]) => k === v)) q.value = v; }; f.elements.ou.focus(); return 'garde'; },
       surOk: async q => {
+        if (q.ou === 'estimation/') { const l = await appel('partageLire', r.n); await finir(); estimerImages(l); return false; }
         const [c, k] = q.ou.split('/'), z = c === 'biens' ? 'documents' : 'pieces'; dernier = q.ou;
         if (q.sorte === 'frais') { editerLigne('biens', k, null, r.fichiers.map(f => f.nom), i => appel('partageRanger', r.n, z, k, { frais: i })); return false; }
         recevoir(await appel('partageRanger', r.n, z, k, q.sorte === 'photo' ? { photo: true } : {})); la = null; aller(`${c === 'biens' ? 'bien' : 'projet'}/${k}`); message(n > 1 ? `${n} fichiers rangés` : 'Fichier rangé');
@@ -83,3 +85,4 @@ const Recu = (() => {
   };
   return { voir };
 })();
+choisirImages = async une => { const l = await appel('captures'); return une ? l?.slice(0, 1) : l; };

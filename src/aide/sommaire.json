@@ -11,6 +11,7 @@
   { "id": "tableau", "pages": ["tableau"] },
   { "id": "projets", "pages": ["projets", "projet"] } ] },
  { "nom": "Louer un bien", "chapitres": [
+  { "id": "estimations", "pages": ["estimations"] },
   { "id": "mots" },
   { "id": "bien", "pages": ["immobilier", "bien"] },
   { "id": "dossier", "pages": ["dossier"] },

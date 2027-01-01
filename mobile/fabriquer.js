@@ -7,6 +7,8 @@ const aide = path.join(racine, 'src/aide'), sommaire = JSON.parse(fs.readFileSyn
 fs.writeFileSync(path.join(__dirname, 'src/aide.json'), JSON.stringify({ sommaire, textes })); fs.cpSync(path.join(aide, 'images'), path.join(but, 'aide/images'), { recursive: true });
 for (const d of ['ecran', 'commun', 'logos']) if (fs.existsSync(path.join(racine, 'src', d))) fs.cpSync(path.join(racine, 'src', d), path.join(but, d), { recursive: true });
 for (const f of fs.readdirSync(path.join(__dirname, 'ecran'))) fs.copyFileSync(path.join(__dirname, 'ecran', f), path.join(but, 'ecran', f));
+// La lecture du texte d'une image : le moteur, et le français dans un fichier que l'ouvrier sait charger.
+const lettres = path.join(racine, 'src/lettres'); fs.mkdirSync(path.join(but, 'lettres'), { recursive: true }); fs.copyFileSync(path.join(lettres, 'tesseract-core-simd-lstm.wasm.js'), path.join(but, 'lettres/tesseract-core-simd-lstm.wasm.js')); fs.writeFileSync(path.join(but, 'lettres/fra.js'), `self.FRA='${require('node:zlib').gunzipSync(fs.readFileSync(path.join(lettres, 'fra.traineddata.gz'))).toString('base64')}';`);
 const mots = require('./src/mots'); for (const f of fs.readdirSync(path.join(racine, 'src/ecran')).filter(f => f.endsWith('.js'))) fs.writeFileSync(path.join(but, 'ecran', f), mots(fs.readFileSync(path.join(racine, 'src/ecran', f), 'utf8')));
 let page = fs.readFileSync(path.join(racine, 'src/ecran/index.html'), 'utf8'); const mettre = (a, b) => { if (page.split(a).length !== 2) throw new Error('index.html a changé : ' + a); page = page.replace(a, b); };
 mettre('<meta charset="utf-8">', '<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">');

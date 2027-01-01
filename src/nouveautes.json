@@ -1,5 +1,25 @@
 [
  {
+  "version": "1.13.0",
+  "points": [
+   {
+    "icone": "estimations",
+    "nom": "Estimer un logement",
+    "detail": "Nouvelle page Estimations : colle le lien d’une annonce ou choisis des captures. Aurum lit le prix, la surface et les charges, puis calcule la rentabilité nette."
+   },
+   {
+    "icone": "tableau",
+    "nom": "Le prêt",
+    "detail": "Mensualité sur 5, 10, 15, 20 et 25 ans, et ce qu’il te reste chaque mois après le loyer."
+   },
+   {
+    "icone": "reglages",
+    "nom": "Tes critères",
+    "detail": "Seuils rouge et vert, notaire, charges, entretien, taux : tout se change, et tout se recalcule."
+   }
+  ]
+ },
+ {
   "version": "1.12.0",
   "points": [
    {

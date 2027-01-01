@@ -1,7 +1,7 @@
 const { app, BrowserWindow, ipcMain, dialog, shell, net, clipboard, nativeImage, Menu, session } = require('electron');
 const fs = require('node:fs'), path = require('node:path');
 if (process.env.AURUM_DOSSIER && !app.isPackaged) app.setPath('userData', process.env.AURUM_DOSSIER);
-const { Donnees, deplace, ROLES, FICHIERS, REVIENNENT, nouvelId, remplacer } = require('./donnees'), { papiers, dedans, lien, IMAGES, OUVRABLES } = require('./papiers'), Cmd = require('./commandes'), { Nuage, dossiersNextcloud } = require('./nuage'), { Cours } = require('./cours'), Hello = require('./hello'), { Maj } = require('./maj'), Rel = require('./releves'), { importer } = require('./import'), { Lien, propre } = require('./lien'), Banques = require('../commun/banques'), K = require('../commun/calcul');
+const { Donnees, deplace, ROLES, FICHIERS, REVIENNENT, nouvelId, remplacer } = require('./donnees'), { papiers, dedans, lien, IMAGES, OUVRABLES } = require('./papiers'), Cmd = require('./commandes'), Annonce = require('./annonce'), { Nuage, dossiersNextcloud } = require('./nuage'), { Cours } = require('./cours'), Hello = require('./hello'), { Maj } = require('./maj'), Rel = require('./releves'), { importer } = require('./import'), { Lien, propre } = require('./lien'), Banques = require('../commun/banques'), K = require('../commun/calcul');
 const CONFLIT = /\(conflicted copy |_conflict-|\(case clash from |\(copie en conflit|\(\d+\)\.aurum$/i;
 
 let lus = null; // relevés ouverts, en mémoire seulement
@@ -125,6 +125,10 @@ const F = {
   lienAide: async quoi => { adminLien(); await shell.openExternal(quoi === 'comptes' ? 'https://enablebanking.com/cp/applications' : 'https://enablebanking.com/sign-in/'); },
 
   logoImage: async () => { D.exiger(acces, 'banques'); const r = await dialog.showOpenDialog(fen, { title: 'Logo de la banque', filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp', 'ico', 'bmp'] }], properties: ['openFile'] }); if (r.canceled) return null; const i = nativeImage.createFromPath(r.filePaths[0]); if (i.isEmpty()) throw new Error('Cette image ne se laisse pas lire.'); return petit(i).toDataURL(); },
+  // une annonce à estimer, lue dans une fenêtre à part
+  annonceLire: async u => { D.exiger(acces, 'estimations'); return Annonce.lire(u, fen); }, annonceArreter: () => Annonce.arreter(),
+  annonceVoir: async k => { moi(); const u = D.voit(acces, 'estimations', k) && D.lire('estimations', k)?.lien; if (!u) throw new Error('Cette estimation n’a pas de lien.'); await shell.openExternal(u); },
+  lettres: async () => { moi(); return require('node:zlib').gunzipSync(await fs.promises.readFile(path.join(__dirname, '../lettres/fra.traineddata.gz'))); },
   logoSite: async site => { D.exiger(acces, 'banques'); return (await logoDuSite(site)).toDataURL(); },
 
   deplacer: async () => {

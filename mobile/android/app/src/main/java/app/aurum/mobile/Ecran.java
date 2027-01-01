@@ -82,14 +82,17 @@ public class Ecran extends Activity {
         String a = i == null ? null : i.getAction();
         if (!Intent.ACTION_SEND.equals(a) && !Intent.ACTION_SEND_MULTIPLE.equals(a) || (i.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return false;
         final List<Uri> l = lus(i, a);
+        final String texte = l.isEmpty() ? i.getStringExtra(Intent.EXTRA_TEXT) : null; // le lien d'une annonce
         final String n = String.valueOf(++tour), dossier = PARTAGE + "/" + n, genre = String.valueOf(i.getType());
         numero = n;
         new Thread(() -> {
             JSONObject r;
             try {
                 JSONArray f = new JSONArray();
+                if (texte != null) { r = Pont.objet("texte", texte.length() > 4000 ? texte.substring(0, 4000) : texte); } else {
                 for (int k = 0; k < l.size(); k++) { String t = getContentResolver().getType(l.get(k)); f.put(copier(l.get(k), dossier + "/" + k, (t == null ? genre : t).startsWith("image/"), 200_000_000)); }
                 r = f.length() > 0 ? Pont.objet("fichiers", f) : Pont.objet("erreur", "Aurum range des fichiers. Il n’y en avait pas dans ce partage.");
+                }
             } catch (TropGros e) { r = Pont.objet("erreur", "« " + e.getMessage() + " » est trop gros."); }
             catch (Exception | OutOfMemoryError e) { if (BuildConfig.DEBUG) android.util.Log.w("Aurum", "partage", e); r = Pont.objet("erreur", "Ce fichier ne se laisse pas lire."); }
             if (!n.equals(numero)) { pont.oter(dossier); return; } // un autre partage est arrivé entre-temps
@@ -109,6 +112,13 @@ public class Ecran extends Activity {
     }
     String partage() { String t = partage; return t == null ? "" : t; }
     void partageFini(String n) { String t = partage; if (n == null || !n.matches("\\d{1,20}")) return; if (t != null && t.contains("\"n\":\"" + n + "\"")) partage = null; pont.oter(PARTAGE + "/" + n); }
+    private Annonce annonce;
+    void annonceArreter() { if (annonce != null) annonce.finir(""); annonce = null; }
+    void annonce(String n, String url, String script) {
+        annonceArreter();
+        if (!url.startsWith("https://") || isFinishing() || isDestroyed()) { pont.repondre(n, Pont.objet("page", "")); return; }
+        try { annonce = new Annonce(this, pont, n, url, script); } catch (RuntimeException e) { pont.repondre(n, Pont.objet("page", "")); }
+    }
     String depart() { String t = ou; ou = ""; return t; }
     /** Demande le droit d'afficher des notifications ; si Android ne le demande plus, ouvre ses réglages. */
     void permettre(String demande) {
@@ -283,5 +293,5 @@ public class Ecran extends Activity {
     // Avant Android 13 : protégé seulement quand on quitte Aurum, pour que les captures d'écran marchent.
     @Override protected void onPause() { if (Build.VERSION.SDK_INT < 33) getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE); super.onPause(); vue.onPause(); }
     @Override protected void onResume() { super.onResume(); if (Build.VERSION.SDK_INT < 33) getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE); vue.onResume(); }
-    @Override protected void onDestroy() { pont.fermer(); vue.destroy(); super.onDestroy(); }
+    @Override protected void onDestroy() { annonceArreter(); pont.fermer(); vue.destroy(); super.onDestroy(); }
 }

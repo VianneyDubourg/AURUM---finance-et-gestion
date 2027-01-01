@@ -1,6 +1,6 @@
 {
   "name": "aurum-android",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "private": true,
   "description": "Aurum pour Android : le même cœur que le logiciel, dans une page.",
   "scripts": {
