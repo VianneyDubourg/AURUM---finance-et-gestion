@@ -1,10 +1,11 @@
 // L'appli installée dans un vrai Android (émulateur) : connexion, ouverture, changement, fermeture forcée, hors ligne, retour, relevé.
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path'), assert = require('node:assert/strict'), faux = require('./faux-nuage'), { Donnees } = require('../../src/principal/donnees'), Cmd = require('../../src/principal/commandes'), K = require('../../src/commun/calcul'), appareil = require('./appareil');
-const [, , cap, apkEssai, apkSortie] = process.argv, T = fs.mkdtempSync(path.join(os.tmpdir(), 'aurum-t-')), { PKG, adb, dormir, photo, devant, attendre, ecran, toucher, page, connecter } = appareil(cap);
+const [, , cap, apkEssai, apkSortie] = process.argv, T = fs.mkdtempSync(path.join(os.tmpdir(), 'aurum-t-')), { limite, PKG, adb, dormir, photo, devant, attendre, ecran, toucher, page, connecter } = appareil(cap);
 let p, etape = '';
 const doigts = () => +(/"count":(\d+)/.exec(adb('shell dumpsys fingerprint'))?.[1] || 0), doigt = () => adb('emu finger touch 1');
 async function enregistrerDoigt() { adb('shell locksettings set-pin 1111'); adb('shell am start -a android.settings.FINGERPRINT_ENROLL'); await dormir(3000); for (let i = 0; i < 30 && !doigts(); i++) { if (/password="true"|Re-enter your PIN|Enter your PIN/i.test(ecran().replace(/password="false"/g, ''))) { adb('shell input text 1111'); adb('shell input keyevent 66'); await dormir(2000); } else if (!toucher(/^(more|i agree|agree|next|start|continue|got it)$/i)) { doigt(); await dormir(700); } } return doigts() > 0; }
 (async () => {
+  limite(() => etape, 9);
   const pc = path.join(T, 'Aurum.aurum'), { D: P, acces } = await Donnees.creer(pc, { nom: 'Alex', motdepasse: '1234', reglages: { devise1: 'EUR', devise2: 'AUD' } }, {}), r = Cmd.analyser(P, acces, `compte | BoursoBank | Compte courant | courant | EUR\nsolde | BoursoBank | Compte courant | 2000 | ${K.plus(K.jourLocal(), -90)}\nsolde | BoursoBank | Compte courant | 3080,5\ncompte | Westpac | Life | epargne | AUD | 4,5\nsolde | Westpac | Life | 9000`); assert.ok(r.lignes.every(l => l.ok)); P.ecrire(r.changements, 'x', 'Alex');
   const F = await faux(8098), A = 'Argent/Aurum.aurum'; F.poser(A, fs.readFileSync(pc, 'utf8')); const lire = () => { fs.writeFileSync(pc, F.fichiers.get(A).t); P.synchroniser(); };
   adb('shell settings put global hide_error_dialogs 1'); // l'accueil de l'émulateur se fige parfois ; Aurum, lui, est surveillé dans le journal
