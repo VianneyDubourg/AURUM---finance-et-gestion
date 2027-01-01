@@ -11,12 +11,14 @@ import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import java.io.ByteArrayInputStream;
 import org.json.JSONObject;
 import org.json.JSONTokener;
 
@@ -69,6 +71,7 @@ final class Annonce {
         v.setWebChromeClient(new WebChromeClient() { @Override public void onPermissionRequest(PermissionRequest q) { q.deny(); } });
         v.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView w, WebResourceRequest q) { return !"https".equals(q.getUrl().getScheme()); } // jamais une autre appli
+            @Override public WebResourceResponse shouldInterceptRequest(WebView w, WebResourceRequest q) { String s = q.getUrl().getScheme(), h = q.getUrl().getHost(); return "data".equals(s) || "blob".equals(s) || ("https".equals(s) && dehors(h)) ? null : new WebResourceResponse("text/plain", "utf-8", new ByteArrayInputStream(new byte[0])); } // rien ne touche le réseau de la maison
             @Override public void onReceivedError(WebView w, WebResourceRequest q, WebResourceError x) { if (q.isForMainFrame()) panne = true; }
             @Override public boolean onRenderProcessGone(WebView w, RenderProcessGoneDetail x) { finir(dernier); return true; }
         });
@@ -79,9 +82,12 @@ final class Annonce {
         d.show();
         v.loadUrl(url);
         fil.postDelayed(this::voir, 900);
+        fil.postDelayed(() -> lire.setVisibility(View.VISIBLE), 20_000);
+        fil.postDelayed(() -> finir(dernier), 200_000); // même si la page ne répond plus
     }
     private Button bouton(Ecran e, String t, Runnable f) { Button b = new Button(e, null, android.R.attr.borderlessButtonStyle); b.setText(t); b.setAllCaps(false); b.setTextSize(16); b.setTextColor(0xff1f63e0); b.setOnClickListener(x -> f.run()); return b; }
 
+    private static boolean dehors(String h) { return h != null && h.matches("(?i).*\\.[a-z]{2,}") && !h.matches("(?i)(.*\\.)?(local|localhost|lan|internal|home|arpa)"); }
     private void voir() {
         if (fini) return;
         if (panne) { finir(""); return; }

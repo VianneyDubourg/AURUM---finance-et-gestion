@@ -77,3 +77,24 @@ test('le fichier, l’IA et les droits', async () => {
   assert.equal(D.vue(acces).criteres.rouge, 5); D.ecrire([{ c: 'reglages', id: 'estim_rouge', v: { valeur: 4 } }], 'critère', 'Alex'); assert.equal(D.vue(acces).criteres.rouge, 4);
   cmd('supprimer | estimation | Studio test'); assert.deepEqual(D.liste('estimations'), {});
 });
+
+test('lire : centimes, prix au m², ancien prix, honoraires, annonces du bas', () => {
+  const L = (texte, plus) => E.lire({ texte, ...plus });
+  assert.equal(L('Charges de copropriété : 1 234,56 €/an').copro, 1234.56); assert.equal(L('Taxe foncière : 1 234,56 €').taxe, 1234.56); assert.equal(L('150 000,00 €\n40 m²').prix, 150000);
+  assert.equal(L('Prix au m² : 5 000 €\nPrix : 200 000 €\n40 m²').prix, 200000); assert.equal(L('200 000 €\n5 000 €/m²\n40 m²\nPrix au m²\n6 250 €').prix, 200000); assert.equal(L('Ancien prix : 220 000 €\nPrix : 200 000 €').prix, 200000);
+  assert.equal(L('Prix de vente honoraires inclus : 212 000 €\nPrix hors honoraires : 200 000 €\n40 m²').prix, 212000);
+  const long = 'Bel appartement\n250 000 €\n40 m²\n' + 'Lumineux et calme. '.repeat(30) + '\nAnnonces similaires\n199 000 €\n30 m²\n199 000 €'; assert.equal(L(long).prix, 250000); assert.equal(L(long, { donnees: '{"similar":[{"price":199000}],"offer":{"price":250000}}' }).prix, 250000);
+});
+test('lire : charges au mois ou au trimestre, loyer hors charges, surfaces', () => {
+  const c = t => E.lire({ texte: t }).copro; assert.equal(c('Charges de copropriété : 300 € par trimestre'), 1200); assert.equal(c('Charges de copropriété : 300 €/trimestre'), 1200); assert.equal(c('Montant mensuel des charges de copropriété : 120 €'), 1440); assert.equal(c('Charges de copropriété\n100 €\npar mois'), 1200); assert.equal(c('Loyer mensuel 400 €, charges de copropriété 1 200 €'), 1200);
+  const r = E.lire({ texte: 'Loyer hors charges 550 €, charges comprises 600 €' }); assert.equal(r.loyer, 550); assert.equal(r.cc, undefined); assert.equal(E.lire({ texte: 'Loué 480 € charges comprises' }).cc, true); assert.equal(E.lire({ texte: 'Loyer : 480 €/mois CC' }).cc, true);
+  const s = t => E.lire({ texte: t }).surface; assert.equal(s('Surface habitable 1 200 m²'), 1200); assert.equal(s('Maison 6 pièces, 800 m² de terrain, surface de 120 m²'), 120); assert.equal(s('Terrain de 800 m²\n120 m² habitables'), 120); assert.equal(s('Terrain\n800 m²\nSurface\n120 m²'), 120); assert.equal(s('1 pièce 22,3 m²'), 22.3);
+});
+test('garder : la description, le texte et les photos, sans les annonces du bas', () => {
+  const d = 'Studio lumineux au troisième étage, proche du lycée, avec un grand balcon plein sud et une place de parking.', texte = `Studio\n55 000 €\n22 m²\n\nDescription\n${d}\nVoir plus\nCharges : 100 €\n${'Encore un peu de texte. '.repeat(20)}\nCes biens pourraient vous plaire\nAutre studio`;
+  const a = E.garder({ texte }); assert.equal(a.description, d); assert.match(a.page, /55 000 €/); assert.doesNotMatch(a.page, /Autre studio/);
+  const b = E.garder({ texte, donnees: JSON.stringify({ description: 'Le site numéro un des annonces, pour acheter, vendre ou louer partout en France, tous les jours.' }) + '\n\u0001\n' + JSON.stringify({ ad: { body: d.replace('étage, ', 'étage,<br>') + ' <b>À voir vite.</b>' } }) }); assert.match(b.description, /étage,\nproche[\s\S]*À voir vite\.$/);
+  const u = n => `https://img.exemple.fr/${n}.jpg`, donnees = JSON.stringify({ logos: [u('l1'), u('l2')], ad: { images: { urls_thumb: [u('t1'), u('t2')], urls: [u('a'), u('b')], urls_large: [u('A'), u('B')] } }, similar: [{ images: [u('x'), u('y'), u('z')] }] });
+  assert.deepEqual(E.photos({ donnees, image: u('og') }), [u('A'), u('B')]); assert.deepEqual(E.photos({ image: u('og'), images: [u('1'), u('1'), 'https://192.168.1.1/a.jpg', 'http://img.exemple.fr/c.jpg', u('2')] }), [u('og'), u('1'), u('2')]);
+  assert.deepEqual(E.photos({ donnees: '{cassé', images: [] }), []); for (const h of ['127.0.0.1', 'localhost', 'nas.local', '[::1]', 'box.lan']) assert.equal(E.dehors(h), false); assert.equal(E.dehors('www.exemple.fr'), true);
+});

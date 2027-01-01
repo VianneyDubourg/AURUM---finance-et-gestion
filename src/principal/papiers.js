@@ -53,6 +53,11 @@ const P = {
       for (const x of l) h.range?.(x.v.fichier); if (l.length) h.D.ecrire([...l, ...(papier ? [papier] : [])], null, a.nom); }
     catch (e) { for (const p of copies) fs.rmSync(p, { force: true }); h.deranger?.(l.map(x => x.v.fichier)); throw e; } if (quoi.banniere && l.length) h.D.ecrire([{ c: pc, id: parent, v: { ...h.D.lire(pc, parent), banniere: l[0].id } }], `${b.nom} : bannière changée`, a.nom); return h.fait();
   },
+  // Les photos d'une annonce, gardées avec son estimation. Ce qui n'est pas une vraie photo est laissé de côté.
+  annonceRanger: (k, images) => {
+    h.moi(); h.D.exiger(h.acces, 'vues'); if (!h.D.lire('estimations', k)) throw new Error('Cette estimation n’existe plus.'); const d = fs.mkdtempSync(path.join(h.temp(), 'aurum-')), l = [], deja = new Set();
+    try { for (const x of images) { const b = Buffer.from(x || []), t = b.subarray(0, 12).toString('latin1'), e = t.startsWith('\xff\xd8\xff') ? 'jpg' : t.startsWith('\x89PNG') ? 'png' : t.startsWith('RIFF') && t.slice(8) === 'WEBP' ? 'webp' : /^....ftypavi[fs]/s.test(t) ? 'avif' : null, c = b.toString('base64'); if (!e || b.length < 3000 || deja.has(c)) continue; deja.add(c); const f = path.join(d, `Photo ${String(l.length + 1).padStart(2, '0')}.${e}`); fs.writeFileSync(f, b); l.push(f); } if (l.length) P.fichiersAjouter('vues', k, l, { photo: true }); return { n: l.length, etat: h.fait() }; } finally { fs.rmSync(d, { recursive: true, force: true }); }
+  },
   // Photo prise dans Aurum : rangée comme les autres, avec ce qu'elle montre et l'heure dans son nom.
   photoPrendre: (quoi, octets) => {
     h.moi(); h.D.exiger(h.acces, 'documents'); const l = quoi?.lieu && h.D.lire('lieux', quoi.lieu), e = h.D.lire('etats', l ? l.etat : quoi?.releve); if (!e) throw new Error('Cet état des lieux n’existe plus.'); const b = Buffer.from(octets || []); if (b.length < 1000 || b.length > 3e7) throw new Error('La photo n’a pas marché. Réessaie.');

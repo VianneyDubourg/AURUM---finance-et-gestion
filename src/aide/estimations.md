@@ -17,6 +17,11 @@ Sur ton téléphone, c’est encore plus court : dans l’appli de l’annonce, 
 
 Vérifie ce qu’Aurum a lu. Le loyer est rarement écrit dans une annonce de vente : c’est souvent la seule chose à taper.
 
+## Si l’annonce disparaît
+Avec un lien, Aurum garde aussi la description, tout le texte et jusqu’à 15 photos. Les photos se rangent dans ton Nextcloud, comme celles de tes biens. Tu peux donc relire une vieille annonce et la comparer à une nouvelle.
+
+Certains sites ne montrent que leurs premières photos. Tu peux en ajouter d’autres dans la fiche.
+
 ## Lire le résultat
 La rentabilité nette, c’est ce qui reste des loyers dans l’année, divisé par tout ce que tu as payé :
 
