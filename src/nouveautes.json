@@ -1,5 +1,20 @@
 [
  {
+  "version": "1.14.0",
+  "points": [
+   {
+    "icone": "estimations",
+    "nom": "Le loyer estimé tout seul",
+    "detail": "L’annonce ne dit pas le loyer ? Aurum l’estime avec la ville, la surface et la carte officielle des loyers, et calcule la rentabilité. Il le signale toujours, et ton chiffre le remplace."
+   },
+   {
+    "icone": "immobilier",
+    "nom": "Le loyer du marché",
+    "detail": "Tu as noté un loyer ? La fiche montre aussi la fourchette de la commune, pour savoir s’il est réaliste."
+   }
+  ]
+ },
+ {
   "version": "1.13.0",
   "points": [
    {

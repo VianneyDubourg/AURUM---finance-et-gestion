@@ -1,6 +1,6 @@
 // La mémoire d'Aurum : lit, contrôle, enregistre, fusionne et annule. Une seule instance par fichier ouvert.
 const fs = require('node:fs'), path = require('node:path'), crypto = require('node:crypto');
-const coffre = require('./coffre'), K = require('../commun/calcul'), Argent = require('../commun/argent'), Estimation = require('../commun/estimation'), Contrat = require('../commun/contrat');
+const coffre = require('./coffre'), K = require('../commun/calcul'), Argent = require('../commun/argent'), Estimation = require('../commun/estimation'), Loyers = require('../commun/loyers'), Contrat = require('../commun/contrat');
 
 const COLLECTIONS = ['banques', 'comptes', 'releves', 'mouvements', 'classements', 'projets', 'depenses', 'biens', 'frais', 'documents', 'epargnes', 'etapes', 'postes', 'taches', 'textes', 'recettes', 'baux', 'virements', 'relances', 'etats', 'lieux', 'retenues', 'contacts', 'dossiers', 'papiers', 'rappels', 'memos', 'estimations', 'vues', 'pieces', 'acces', 'reglages', 'cours', 'journal'], FICHIERS = { documents: 'bien', pieces: 'projet', vues: 'estimation' };
 const ZONE = { banques: 'comptes', comptes: 'comptes', releves: 'comptes', mouvements: 'comptes', classements: 'comptes', projets: 'projets', depenses: 'projets', biens: 'immobilier', frais: 'immobilier', documents: 'immobilier', epargnes: 'projets', etapes: 'projets', postes: 'projets', taches: 'projets', textes: 'projets', pieces: 'projets', recettes: 'immobilier', baux: 'immobilier', virements: 'immobilier', relances: 'immobilier', etats: 'immobilier', lieux: 'immobilier', retenues: 'immobilier', contacts: 'immobilier', dossiers: 'immobilier', papiers: 'immobilier', rappels: 'immobilier', memos: 'immobilier', estimations: 'immobilier', vues: 'immobilier' };
@@ -66,6 +66,8 @@ const FORME = {
   documents: { bien: texte(40, 1), nom: texte(200, 1), fichier: texte(400, 1), taille: nombre(0, G), date: date(1), photo: oui, frais: texte(40), empreinte: texte(16), lieu: texte(80), etat: texte(80), releve: texte(80), element: texte(80), papier: texte(80) }, // papier : range ce fichier dans un dossier ou avec un diagnostic. releve : photo d'un compteur ou des clés de cet état des lieux. element : ce qu'elle montre. empreinte : document fabriqué par Aurum. lieu : photo d'une pièce d'un état des lieux. etat : PDF de cet état des lieux
   acces: { nom: texte(40, 1), role: parmi(Object.keys(ROLES)), droits: v => { const r = {}; for (const [k, max] of [['tableau', 1], ['comptes', 2], ['projets', 2], ['immobilier', 2], ['ia', 1]]) r[k] = Number.isInteger(v?.[k]) && v[k] >= 0 && v[k] <= max ? v[k] : 0; return r; }, biens: liste(ident, 500) } /* biens : pour un accès « proprio », les seuls qu'il voit */,
   reglages: { valeur: v => ['string', 'number', 'boolean'].includes(typeof v) && String(v).length < 500 ? v : erreur('réglage invalide') } };
+// Le loyer probable d'une estimation : la carte des loyers compte les charges du locataire, Aurum les enlève.
+function loyerProbable(x, C) { const d = Estimation.defauts(x, C), copro = d.copro ?? 0, reste = x.reste ?? d.reste ?? 0; return Loyers.estimer(x, { meuble: C.meuble, charges: Math.max(0, copro - reste) / 12 }); }
 const NOM = { banques: 'Banque', comptes: 'Compte', releves: 'Solde', mouvements: 'Opérations', classements: 'Catégorie', projets: 'Projet', depenses: 'Dépense', biens: 'Bien', frais: 'Frais', documents: 'Document', epargnes: 'Épargne', etapes: 'Étape', postes: 'Budget', taches: 'Tâche', textes: 'Texte', pieces: 'Fichier', recettes: 'Recette', baux: 'Bail', virements: 'Virement', relances: 'Relance', etats: 'État des lieux', lieux: 'Pièce', retenues: 'Retenue', contacts: 'Contact', dossiers: 'Dossier', papiers: 'Papier', rappels: 'Échéance', memos: 'Rappel', estimations: 'Estimation', vues: 'Photo', acces: 'Accès', reglages: 'Réglage' };
 function valider(c, v) {
   const f = FORME[c]; if (!f) erreur('collection inconnue'); const r = {};
@@ -287,6 +289,7 @@ class Donnees {
     if (a.droits.tableau && a.droits.immobilier) v.patrimoine = K.patrimoine(this.liste('biens'), cours, v.reglages.devise1, auj);
     if (a.droits.immobilier) { v.delais = Object.fromEntries(Object.entries(K.DELAIS).map(([k, n]) => [k, this.reglage('relance_' + k, n)])); v.enRetard = K.relances(Object.fromEntries(['biens', 'baux', 'recettes', 'virements', 'comptes', 'relances'].map(c => [c, a.biens && c !== 'comptes' ? v[c] : this.liste(c)])), ici, v.delais, !a.biens); } // un accès limité note ses loyers à la main : aucun relevé à attendre, sauf si ce bail est suivi par relevés
     if (a.droits.immobilier) v.criteres = Object.fromEntries(Object.entries(Estimation.DEPART).map(([k, n]) => { const x = this.reglage('estim_' + k, n); return [k, typeof x === 'number' && Number.isFinite(x) ? x : n]; }));
+    if (a.droits.immobilier) v.loyers = Object.fromEntries(Object.entries(v.estimations).map(([k, x]) => [k, loyerProbable(x, v.criteres)]).filter(([, x]) => x)); // jamais enregistré : recalculé à chaque fois
     v.jour = auj; // un solde noté dans un autre fuseau horaire peut être daté de demain vu de France
     if (a.droits.tableau) v.tableau = { serie: T.serie, incomplet: T.manque.length, partiel: T.partiel, tendance: K.tendance(T.serie, Object.values(this.liste('releves')).map(r => r.date), auj) };
     v.cours = a.droits.comptes || a.droits.projets || a.droits.immobilier || a.droits.tableau ? cours : {}; v.valeurs = a.droits.comptes ? T.parCompte : {};
@@ -294,4 +297,4 @@ class Donnees {
     return v;
   }
 }
-module.exports = { Donnees, deplace, ROLES, ZONE, FICHIERS, LIENS, REVIENNENT, nouvelId, sansBien, remplacer, valider };
+module.exports = { loyerProbable, Donnees, deplace, ROLES, ZONE, FICHIERS, LIENS, REVIENNENT, nouvelId, sansBien, remplacer, valider };

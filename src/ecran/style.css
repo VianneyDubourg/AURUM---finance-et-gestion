@@ -253,3 +253,4 @@ svg .flou{filter:blur(3.5px)}m-c.net m-f,svg .net{animation:flou-part .55s ease-
 @media(max-width:900px){.p-estimations .est-tete{grid-template-columns:minmax(0,1fr);gap:16px}.p-estimations .grand{font-size:42px}}
 .p-estimations .page-e{margin-top:22px}.p-estimations .page-e summary{cursor:pointer;color:var(--bleu);min-height:44px;display:flex;align-items:center}.p-estimations .texte-e{white-space:pre-line;max-width:75ch;line-height:1.6;overflow-wrap:anywhere}
 .p-estimations section.large{margin-top:30px}.p-estimations section[data-section=photos]{margin-top:30px}
+.p-estimations .marche{margin-top:10px}.p-estimations .marche small{display:block;margin-top:3px;font-size:12px;color:var(--gris)}

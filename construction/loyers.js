@@ -1,0 +1,10 @@
+// Prépare src/loyers/loyers.txt.gz, la carte des loyers lue par Aurum. À refaire une fois par an, quand la nouvelle carte sort (en décembre).
+// node construction/loyers.js <dossier des 3 fichiers pred-app12, pred-app3 et pred-mai> <communes.json de @etalab/decoupage-administratif>
+const fs = require('node:fs'), path = require('node:path'), zlib = require('node:zlib'), [, , dossier, communes] = process.argv;
+const nb = s => Number(String(s).replace(',', '.')), lire = motif => {
+  const f = fs.readdirSync(dossier).find(x => motif.test(x)); if (!f) throw new Error('Il manque ' + motif); const [tete, ...l] = fs.readFileSync(path.join(dossier, f), 'latin1').split(/\r?\n/).filter(Boolean).map(x => x.split(';').map(y => y.replace(/^"|"$/g, ''))), i = n => { const k = tete.findIndex(x => n.test(x)); if (k < 0) throw new Error(`${f} : colonne ${n} absente de ${tete}`); return k; };
+  const C = [/^INSEE/i, /^loypredm2/i, /^lwr/i, /^upr/i, /^TYPPRED/i, /^nbobs_com/i, /^R2/i].map(i); return new Map(l.map(x => { const [code, v, a, b, type, n, r2] = C.map(k => x[k]), m = [v, a, b].map(y => Math.round(nb(y) * 100)); if (!m.every(y => y > 100 && y < 20000)) throw new Error(`${f} : ligne ${x}`); return [code.padStart(5, '0'), [...m, /^commune/i.test(type) && nb(n) >= 30 && nb(r2) >= .5 ? 1 : 0].join('|')]; }));
+};
+const T = [/app12/i, /app3/i, /mai/i].map(lire), lignes = [], vus = new Set(), L = JSON.parse(fs.readFileSync(communes, 'utf8'));
+for (const c of L) { if (!['commune-actuelle', 'arrondissement-municipal'].includes(c.type) || !c.codesPostaux?.length) continue; const v = T.map(M => M.get(c.code)); if (!v.some(Boolean)) continue; vus.add(c.code); lignes.push([c.nom.replace(/\|/g, ' '), c.codesPostaux.join(','), c.population || 0, ...v.map(x => x || '|||')].join('|')); }
+const but = path.join(__dirname, '../src/loyers/loyers.txt.gz'); fs.writeFileSync(but, zlib.gzipSync(lignes.sort().join('\n'), { level: 9 })); console.log(lignes.length, 'communes,', fs.statSync(but).size, 'octets ; sans correspondance :', [...new Set(T.flatMap(M => [...M.keys()]))].filter(k => !vus.has(k)).slice(0, 20).join(' '));

@@ -1,7 +1,7 @@
 const { app, BrowserWindow, ipcMain, dialog, shell, net, clipboard, nativeImage, Menu, session } = require('electron');
 const fs = require('node:fs'), path = require('node:path');
 if (process.env.AURUM_DOSSIER && !app.isPackaged) app.setPath('userData', process.env.AURUM_DOSSIER);
-const { Donnees, deplace, ROLES, FICHIERS, REVIENNENT, nouvelId, remplacer } = require('./donnees'), { papiers, dedans, lien, IMAGES, OUVRABLES } = require('./papiers'), Cmd = require('./commandes'), Annonce = require('./annonce'), { Nuage, dossiersNextcloud } = require('./nuage'), { Cours } = require('./cours'), Hello = require('./hello'), { Maj } = require('./maj'), Rel = require('./releves'), { importer } = require('./import'), { Lien, propre } = require('./lien'), Banques = require('../commun/banques'), K = require('../commun/calcul');
+const { Donnees, deplace, ROLES, FICHIERS, REVIENNENT, nouvelId, remplacer, loyerProbable } = require('./donnees'), { papiers, dedans, lien, IMAGES, OUVRABLES } = require('./papiers'), Cmd = require('./commandes'), Annonce = require('./annonce'), { Nuage, dossiersNextcloud } = require('./nuage'), { Cours } = require('./cours'), Hello = require('./hello'), { Maj } = require('./maj'), Rel = require('./releves'), { importer } = require('./import'), { Lien, propre } = require('./lien'), Banques = require('../commun/banques'), K = require('../commun/calcul');
 const CONFLIT = /\(conflicted copy |_conflict-|\(case clash from |\(copie en conflit|\(\d+\)\.aurum$/i;
 
 let lus = null; // relevés ouverts, en mémoire seulement
@@ -15,6 +15,7 @@ const moi = () => { const a = D && D.droits(acces); if (!a) throw new Error('Aur
 const admin = () => { if (!moi().admin) throw new Error('Réservé à l’administrateur.'); };
 const LOGOS = (() => { try { return JSON.parse(fs.readFileSync(path.join(__dirname, '../logos/liste.json'), 'utf8')); } catch { return {}; } })(); // logos et couleurs rangés dans le logiciel à sa fabrication
 const { logoDuSite, petit } = require('./logos');
+require('../commun/loyers').source(() => { try { return require('node:zlib').gunzipSync(fs.readFileSync(path.join(__dirname, '../loyers/loyers.txt.gz'))).toString('utf8'); } catch { return ''; } });
 const infos = () => ({ version: app.getVersion(), chemin: conf.chemin, nuage: nuage.etat, maj: maj.etat, cours: cours.info, roles: ROLES, logos: LOGOS, masquer: conf.masquer ?? !(!app.isPackaged && process.env.AURUM_MONTANTS), lien: D?.droits(acces)?.admin ? lienBanque.resume() : null });
 const etat = () => ({ ...D.vue(acces), infos: infos() });
 const pousser = () => { if (D) { if (!D.droits(acces)) return verrouiller(); dire('etat', etat()); } };
@@ -127,6 +128,7 @@ const F = {
   logoImage: async () => { D.exiger(acces, 'banques'); const r = await dialog.showOpenDialog(fen, { title: 'Logo de la banque', filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp', 'ico', 'bmp'] }], properties: ['openFile'] }); if (r.canceled) return null; const i = nativeImage.createFromPath(r.filePaths[0]); if (i.isEmpty()) throw new Error('Cette image ne se laisse pas lire.'); return petit(i).toDataURL(); },
   // une annonce à estimer, lue dans une fenêtre à part
   annonceLire: async u => { D.exiger(acces, 'estimations'); return Annonce.lire(u, fen); }, annonceArreter: () => Annonce.arreter(), annoncePhotos: async (k, jeton) => { const E = D; D.exiger(acces, 'vues'); const l = await Annonce.prises(jeton); if (D !== E) throw new Error('Aurum est verrouillé.'); return P.annonceRanger(k, l); },
+  loyerProbable: x => { D.exiger(acces, 'estimations'); return loyerProbable(x, D.vue(acces).criteres); },
   annonceVoir: async k => { moi(); const u = D.voit(acces, 'estimations', k) && D.lire('estimations', k)?.lien; if (!u) throw new Error('Cette estimation n’a pas de lien.'); await shell.openExternal(u); },
   lettres: async () => { moi(); return require('node:zlib').gunzipSync(await fs.promises.readFile(path.join(__dirname, '../lettres/fra.traineddata.gz'))); },
   logoSite: async site => { D.exiger(acces, 'banques'); return (await logoDuSite(site)).toDataURL(); },

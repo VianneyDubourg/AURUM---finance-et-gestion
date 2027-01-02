@@ -1,4 +1,8 @@
 [
+  { "version": "1.5.0", "points": [
+    { "icone": "estimations", "nom": "Le loyer estimé tout seul", "detail": "L’annonce ne dit pas le loyer ? Aurum l’estime avec la ville, la surface et la carte officielle des loyers, et calcule la rentabilité. Il le signale toujours, et ton chiffre le remplace." },
+    { "icone": "immobilier", "nom": "Le loyer du marché", "detail": "Tu as noté un loyer ? La fiche montre aussi la fourchette de la commune, pour savoir s’il est réaliste." }
+  ] },
   { "version": "1.4.0", "points": [
     { "icone": "estimations", "nom": "Estimer un logement", "detail": "Nouvelle page Estimations : colle le lien d’une annonce ou choisis des captures. Aurum lit le prix, la surface et les charges, puis calcule la rentabilité nette. Avec un lien, il garde aussi la description et les photos, au cas où l’annonce disparaisse." },
     { "icone": "trombone", "nom": "Partager une annonce", "detail": "Dans l’appli de l’annonce, touche « Partager » puis « Aurum » : l’estimation se prépare toute seule." },

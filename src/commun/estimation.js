@@ -5,7 +5,7 @@
   const arrondi = v => Math.round(v), fini = v => typeof v === 'number' && Number.isFinite(v);
 
   // Les critères de départ. Chacun les change dans la page Estimations ; ils sont rangés dans les réglages du fichier. [valeur, nom, unité, mini, maxi]
-  const CRITERES = { rouge: [5, 'Rouge en dessous de', '%', 0, 100], vert: [5.5, 'Vert à partir de', '%', 0, 100], notaire: [8, 'Frais de notaire, part du prix', '%', 0, 30], vides: [1, 'Mois sans locataire par an', '', 0, 11], copro: [25, 'Charges de copropriété par m² et par an', '€', 0, 500], reste: [25, 'Part de ces charges qui reste pour toi', '%', 0, 100], taxe: [1, 'Taxe foncière, en mois de loyer', '', 0, 12], assurance: [150, 'Assurance par an', '€', 0, 1e5], entretien: [250, 'Entretien par an', '€', 0, 1e6], autres: [0, 'Autres frais par an', '€', 0, 1e6], apport: [0, 'Ton apport', '€', 0, 1e9], assurancePret: [.3, 'Assurance du prêt par an', '%', 0, 10], ...Object.fromEntries(DUREES.map(n => ['taux' + n, [TAUX[n], `Taux du prêt sur ${n} ans`, '%', 0, 30]])) };
+  const CRITERES = { rouge: [5, 'Rouge en dessous de', '%', 0, 100], vert: [5.5, 'Vert à partir de', '%', 0, 100], notaire: [8, 'Frais de notaire, part du prix', '%', 0, 30], vides: [1, 'Mois sans locataire par an', '', 0, 11], copro: [25, 'Charges de copropriété par m² et par an', '€', 0, 500], reste: [25, 'Part de ces charges qui reste pour toi', '%', 0, 100], taxe: [1, 'Taxe foncière, en mois de loyer', '', 0, 12], assurance: [150, 'Assurance par an', '€', 0, 1e5], entretien: [250, 'Entretien par an', '€', 0, 1e6], autres: [0, 'Autres frais par an', '€', 0, 1e6], meuble: [10, 'Loyer en plus si c’est meublé', '%', 0, 100], apport: [0, 'Ton apport', '€', 0, 1e9], assurancePret: [.3, 'Assurance du prêt par an', '%', 0, 10], ...Object.fromEntries(DUREES.map(n => ['taux' + n, [TAUX[n], `Taux du prêt sur ${n} ans`, '%', 0, 30]])) };
   const DEPART = Object.fromEntries(Object.entries(CRITERES).map(([k, x]) => [k, x[0]]));
 
   // Ce qui est pris quand il manque quelque chose. C : les critères.
@@ -13,10 +13,13 @@
     const copro = e.copro ?? (['appartement', undefined].includes(e.type) ? fini(e.surface) ? arrondi(e.surface * C.copro / 10) * 10 : undefined : 0);
     return { notaire: fini(e.prix) ? arrondi(e.prix * C.notaire / 100) : undefined, copro, reste: copro === undefined ? undefined : e.cc ? copro : arrondi(copro * C.reste / 100), taxe: fini(e.loyer) ? arrondi(e.loyer * C.taxe) : undefined, vides: C.vides, assurance: C.assurance, entretien: C.entretien, autres: C.autres, travaux: 0, meubles: 0 };
   }
+  // Le loyer probable, pris quand aucun n'est noté. Il n'est jamais enregistré. L : ce que rend commun/loyers.js.
+  const completer = (e, L) => e.loyer > 0 || !(L?.loyer > 0) ? e : { ...e, loyer: L.loyer, loyerEstime: true };
   const SUPPOSES = ['notaire', 'copro', 'reste', 'taxe', 'vides', 'assurance', 'entretien', 'autres'];
   // Le calcul : (loyers reçus - ce qui reste à payer) / (prix + notaire + travaux + meubles). Avant impôts.
   function calculer(e, C = DEPART) {
     const d = defauts(e, C), v = Object.fromEntries(Object.entries(d).map(([k, x]) => [k, k === 'reste' && e.cc ? x : e[k] ?? x])), supposes = SUPPOSES.filter(k => k === 'reste' ? !e.cc && e.reste === undefined && v.copro !== 0 : e[k] === undefined && !(['copro', 'autres'].includes(k) && v[k] === 0)), manque = ['prix', 'loyer'].filter(k => !(e[k] > 0));
+    if (e.loyerEstime) supposes.unshift('loyer');
     const r = { v, supposes, manque }; if (e.prix > 0) r.cout = e.prix + v.notaire + v.travaux + v.meubles; if (manque.length) return r;
     r.loyers = e.loyer * (12 - v.vides); r.charges = (v.reste || 0) + v.taxe + v.assurance + v.entretien + v.autres; r.an = r.loyers - r.charges; r.net = r.an / r.cout * 100; r.brut = e.loyer * 12 / e.prix * 100; r.couleur = couleur(r.net, C); r.sansCopro = v.copro === undefined; return r;
   }
@@ -82,5 +85,5 @@
   function lien(t) { const m = /https?:\/\/[^\s<>"']+/i.exec(String(t || '')) || (/^(?:www\.)?[\w-]+(?:\.[\w-]+)+\/\S*$/.test(String(t || '').trim()) ? ['https://' + String(t).trim()] : null); if (!m) return null; try { const u = new URL(m[0].replace(/[),.;!?]+$/, '')); if (u.username || u.port || !dehors(u.hostname)) return null; u.protocol = 'https:'; return u.href.length <= 2000 ? u.href : null; } catch { return null; } }
   // Ce que la fenêtre de l'annonce exécute, sur l'ordinateur comme sur le téléphone. Elle lit, rien de plus. pret : on y voit un prix et une surface.
   const PAGE = `(()=>{try{const m=(n)=>document.querySelector('meta[property="'+n+'"],meta[name="'+n+'"]')?.content||'',t=(document.body?.innerText||'').slice(0,60000),d=[...document.querySelectorAll('script[type="application/ld+json"],script#__NEXT_DATA__')].map(s=>s.textContent).join('\\u0001').slice(0,4000000),b=[...document.querySelectorAll('h2,h3,h4')].filter(e=>/similaires|aimerez|pourraient|m[êe]me secteur/i.test(e.textContent)).map(e=>e.getBoundingClientRect().top)[0]??1e9,l=[...document.images].filter(i=>i.naturalWidth>=300&&i.naturalHeight>=180&&i.getBoundingClientRect().width>=200&&i.getBoundingClientRect().top<b).sort((a,b)=>a.getBoundingClientRect().top-b.getBoundingClientRect().top).map(i=>i.currentSrc).filter(x=>x.length<2000).slice(0,20);return JSON.stringify({texte:t,titre:(m('og:title')||document.title||'').slice(0,300),image:m('og:image').slice(0,2000),images:l,donnees:d,pret:/\\d[\\d\\s.]{3,}\\s?(€|EUR)/.test(t)&&/\\d\\s?m(²|2)/.test(t)})}catch(e){return ''}})()`;
-  return { TYPES, DUREES, CRITERES, DEPART, SUPPOSES, PAGE, defauts, calculer, couleur, viser, mensualite, prets, lire, lien, garder, photos, dehors };
+  return { TYPES, DUREES, CRITERES, DEPART, SUPPOSES, PAGE, defauts, completer, calculer, couleur, viser, mensualite, prets, lire, lien, garder, photos, dehors };
 });
